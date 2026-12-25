@@ -61,7 +61,7 @@ const sky = [[0, 1, 0]]; for (const [y, n] of [[0.72, 5], [0.3, 7], [-0.25, 5]])
  * by their real area, so that gaps between the boughs go dark by themselves. Returns `[{ open, toward: [x, y, z] }]`.
  */
 export function crownLight(shoots, { cell = 0.55, reach = 5, block = 0.5 } = {}) {
-  need(cell > 0 && reach > cell && block >= 0, 'cell, reach and block must be positive, reach more than one cell')
+  need(Number.isFinite(cell) && cell > 0 && Number.isFinite(reach) && reach > cell && Number.isFinite(block) && block >= 0, 'cell, reach and block must be finite, reach more than one cell')
   const cells = new Map(), key = (x, y, z) => ((Math.round(x / cell) + 512) * 1024 + Math.round(y / cell) + 512) * 1024 + Math.round(z / cell) + 512
   for (const { position: [x, y, z], size: [w, l] } of shoots) { const k = key(x, y, z); cells.set(k, (cells.get(k) ?? 0) + w * l * 0.55 / cell ** 3) }
   const seen = new Map(), steps = Math.floor(reach / cell)
@@ -105,15 +105,27 @@ export function growPalmateLeaves(shoots, { seed = 1, keep = 1, scale = 1, face 
   const g = build(leaf.p, leaf.n, leaf.u, leaf.c); g.userData.shootIndex = index; return g
 }
 
+const winds = new WeakMap()
 /**
  * Lets the leaves of `growPalmateLeaves` flutter: their stalks hold still, the tips lift and turn in gusts that run through the
  * crown. Patches a built-in material for `WebGLRenderer`, alone or instanced, and keeps an `onBeforeCompile` it already has.
  * `strength` is 0 for calm and 1 for a fresh breeze, `lift` the way of a tip in metres. Call `update(seconds, strength)` per frame.
+ * Calling it again on the same material returns the same wind and changes only the options given, with one shader patch.
  */
-export function createPalmateWind(material, { strength = 0.5, lift = 0.045, direction = [1, 0] } = {}) {
+export function createPalmateWind(material, options = {}) {
   if (!material?.isMaterial) throw new TypeError('material must be a material')
-  need(strength >= 0 && strength <= 2, 'strength must be from 0 to 2'); need(lift >= 0 && lift <= 0.5, 'lift must be from 0 to 0.5')
+  const { strength = 0.5, lift = 0.045, direction = [1, 0] } = options ?? {}, given = key => options != null && Object.hasOwn(options, key)
+  need(Number.isFinite(strength) && strength >= 0 && strength <= 2, 'strength must be from 0 to 2'); need(Number.isFinite(lift) && lift >= 0 && lift <= 0.5, 'lift must be from 0 to 0.5')
+  need(Array.isArray(direction) && direction.length === 2 && direction.every(Number.isFinite), 'direction must be two finite numbers')
   const l = Math.hypot(...direction); need(l > 0, 'direction must not be zero')
+  const wind = winds.get(material)
+  if (wind) {
+    const v = wind.uniforms.uPalmWind.value
+    if (given('strength')) v.z = strength
+    if (given('lift')) v.w = lift
+    if (given('direction')) v.x = direction[0] / l, v.y = direction[1] / l
+    return wind
+  }
   const uniforms = { uPalmTime: { value: 0 }, uPalmWind: { value: new THREE.Vector4(direction[0] / l, direction[1] / l, strength, lift) } }, before = material.onBeforeCompile, key = material.customProgramCacheKey
   material.onBeforeCompile = function (shader, renderer) {
     before?.call(this, shader, renderer); Object.assign(shader.uniforms, uniforms)
@@ -128,5 +140,7 @@ export function createPalmateWind(material, { strength = 0.5, lift = 0.045, dire
   }
   material.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '/palmate-wind' }
   material.needsUpdate = true
-  return { uniforms, update(seconds, force) { uniforms.uPalmTime.value = seconds; if (force !== undefined) uniforms.uPalmWind.value.z = force } }
+  const handle = { uniforms, update(seconds, force) { uniforms.uPalmTime.value = seconds; if (force !== undefined) uniforms.uPalmWind.value.z = force } }
+  winds.set(material, handle)
+  return handle
 }

@@ -30,6 +30,7 @@ test('bad amounts are refused',()=>{
   for(const o of [{size:100},{leaflets:6},{widest:1},{breadth:0},{teeth:1}])assert.throws(()=>palmatePixels(o),RangeError)
   for(const o of [{keep:0},{scale:-1},{face:2},{droop:-1},{cells:3},{light:[]}])assert.throws(()=>growPalmateLeaves(shoots,o),RangeError)
   assert.throws(()=>growPalmateLeaves({}),TypeError);assert.throws(()=>crownLight(shoots,{cell:0}),RangeError)
+  for(const o of [{cell:Infinity},{reach:Infinity},{block:Infinity},{block:NaN}])assert.throws(()=>crownLight(shoots.slice(0,2),o),RangeError,JSON.stringify(o))
 })
 test('the wind moves the tips and keeps what the material had',()=>{
   const m=new THREE.MeshStandardMaterial();let seen=0;m.onBeforeCompile=s=>{seen++;s.uniforms.mine={value:1}}
@@ -37,4 +38,17 @@ test('the wind moves the tips and keeps what the material had',()=>{
   assert.equal(seen,1);assert.ok(s.uniforms.mine&&s.uniforms.uPalmTime);assert.ok(s.vertexShader.includes('#include <begin_vertex>')&&s.vertexShader.includes('palmTip'));assert.match(m.customProgramCacheKey(),/palmate-wind$/)
   w.update(3,1);assert.equal(s.uniforms.uPalmTime.value,3);assert.equal(s.uniforms.uPalmWind.value.z,1)
   assert.throws(()=>createPalmateWind(m,{strength:9}),RangeError);assert.throws(()=>createPalmateWind({}),TypeError)
+})
+test('the wind is patched once and its settings can change',()=>{
+  const m=new THREE.MeshStandardMaterial(),a=createPalmateWind(m,{strength:.4,direction:[0,2]}),b=createPalmateWind(m)
+  assert.equal(a,b);assert.equal(a.uniforms.uPalmWind.value.z,.4);assert.deepEqual([a.uniforms.uPalmWind.value.x,a.uniforms.uPalmWind.value.y],[0,1])
+  const c=createPalmateWind(m,{strength:1.2,direction:[3,4]});assert.equal(c,a);assert.equal(a.uniforms.uPalmWind.value.z,1.2);assert.equal(a.uniforms.uPalmWind.value.w,.045)
+  assert.deepEqual([a.uniforms.uPalmWind.value.x,a.uniforms.uPalmWind.value.y],[.6,.8])
+  const s={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:''};m.onBeforeCompile(s)
+  assert.equal(s.vertexShader.match(/uniform float uPalmTime/g).length,1);assert.equal(s.vertexShader.match(/transformed \+= \(normal \* palmTurn/g).length,1);assert.equal(s.vertexShader.match(/float palmTip =/g).length,1)
+  assert.match(m.customProgramCacheKey(),/palmate-wind$/)
+})
+test('malformed wind directions are refused',()=>{
+  for(const direction of [[1],[1,0,0],[Infinity,0],[0,0],[NaN,1],['1',0],null,'x'])assert.throws(()=>createPalmateWind(new THREE.MeshStandardMaterial(),{direction}),RangeError,String(direction))
+  for(const o of [{strength:Infinity},{strength:NaN},{lift:-1},{lift:NaN}])assert.throws(()=>createPalmateWind(new THREE.MeshStandardMaterial(),o),RangeError)
 })
