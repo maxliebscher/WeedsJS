@@ -12,7 +12,7 @@ const palettes={
 }
 
 // Parallel transport keeps a wrapped cane continuous through vertical spans.
-function train(g,curve,options,index){
+function train(g,curve,options,index,secondary=false){
   const {species,seed,season,radius,density,fruit,level}=options
   const grape=species==='houseVine',rose=species==='climbingRose'
   const rng=random(cellSeed(seed,index,0))
@@ -20,11 +20,14 @@ function train(g,curve,options,index){
   const count=Math.max(2,Math.ceil(length/.085))
   const {normals,binormals}=curve.computeFrenetFrames(count,false)
   const phase=tau*rng(),speed=2.1+rng()
+  const start=secondary?Math.floor(count*.32):0
   const path=[],radii=[],directions=[]
   for(let i=0;i<=count;i++){
     const t=i/count,s=t*length,a=phase+s*speed+.34*Math.sin(5*s)
-    const d=normals[i].multiplyScalar(Math.cos(a)).addScaledVector(binormals[i],Math.sin(a))
-    const r=(.011+.023*Math.exp(-s*1.6))*(1-.79*t*t)
+    const split=Math.min(1,Math.max(0,(i-start)/9))
+    const angle=a+(secondary?split*2.85:0)
+    const d=normals[i].multiplyScalar(Math.cos(angle)).addScaledVector(binormals[i],Math.sin(angle))
+    const r=(.011+.023*Math.exp(-s*1.6))*(1-.79*t*t)*(secondary?1-.44*split:1)
     const p=curve.getPointAt(t)
     finite(p.lengthSq(),'curve point')
     directions.push(d)
@@ -32,7 +35,7 @@ function train(g,curve,options,index){
     radii.push(r)
   }
   const wood={color:new Color(0x71442b),kind:9}
-  g.tube(path,radii,[3,5,9][level],wood)
+  g.tube(path.slice(start),radii.slice(start),[3,5,9][level],wood)
   const stem={color:new Color(0x736531)}
   function twig(points,r){
     const widths=points.map((_,i)=>r*(1-.62*i/(points.length-1)))
@@ -42,10 +45,12 @@ function train(g,curve,options,index){
   const bare=season==='winter'&&species!=='ivy'
   const palette=palettes[species]
   const green=new Color('#'+palette[['spring','summer','autumn','winter'].indexOf(season)])
-  for(let i=1;i<count;i++){
+  if(!secondary)train(g,curve,options,index,true)
+  else for(let j=0;j<7;j++)rng()
+  for(let i=start+1;i<count;i++){
     const t=i/count
     if(rng()>Math.min(.94,density*(.14+.8*t))||rng()<.22+.2*Math.sin(i*.47+phase))continue
-    const shoot=random(cellSeed(seed,index,i))
+    const shoot=random(cellSeed(seed,index,secondary?-i:i))
     const d=directions[i],a=Math.atan2(d.z,d.x)
     const hanging=t>.64&&shoot()<.42
     const nodes=[path[i]],n=3+Math.floor(shoot()*5)
@@ -77,7 +82,7 @@ function train(g,curve,options,index){
       }
       twig(curl,.0012)
     }
-    if(grape&&fruit&&t>.38&&season!=='spring'&&cellSeed(seed,index,i)%4===0){
+    if(grape&&fruit&&t>.38&&season!=='spring'&&cellSeed(seed,index,secondary?-i:i)%7===0){
       const top=nodes[2].clone()
       top.y-=.056
       twig([nodes[2],top],.003)
