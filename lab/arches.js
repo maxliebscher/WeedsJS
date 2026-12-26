@@ -1,0 +1,68 @@
+import * as T from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {createClimbingPlant} from '../src/arches.js'
+import {guides} from './arch-guides.js'
+
+const params=new URLSearchParams(location.search)
+const form=document.querySelector('form')
+const choices={site:['arch','tunnel','pergola'],species:['houseVine','climbingRose','ivy'],
+  season:['summer','spring','autumn','winter'],lod:['near','mid','far'],view:['eye','close','far']}
+for(const [name,values] of Object.entries(choices)){
+  const select=document.createElement('select')
+  select.name=name
+  select.setAttribute('aria-label',name)
+  for(const value of values)select.add(new Option(value,value))
+  if(values.includes(params.get(name)))select.value=params.get(name)
+  form.insertBefore(select,form.querySelector('label'))
+}
+const renderer=new T.WebGLRenderer({antialias:true})
+document.body.append(renderer.domElement)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.01,100)
+const controls=new OrbitControls(camera,renderer.domElement)
+scene.background=new T.Color(0xe4edf0)
+scene.add(new T.HemisphereLight(0xfffaff,0xe3ceaa,1.8))
+const sun=new T.DirectionalLight(0xfff2d5,2.1)
+sun.position.set(4,6,2)
+scene.add(sun)
+const ground=new T.Mesh(new T.PlaneGeometry(120,120),new T.MeshStandardMaterial({color:0xb8bb9b}))
+ground.rotation.x=-Math.PI/2
+scene.add(ground)
+const metal=new T.MeshStandardMaterial({color:0x39463d})
+const frame=new T.Group()
+scene.add(frame)
+let plant
+function build(){
+  const {site,species,season,lod,view,fruit}=Object.fromEntries(new FormData(form))
+  if(plant){
+    scene.remove(plant.mesh)
+    plant.dispose()
+    for(const child of frame.children)child.geometry.dispose()
+    frame.clear()
+  }
+  const curves=guides(site)
+  for(const curve of curves)frame.add(new T.Mesh(new T.TubeGeometry(curve,64,.033,8,false),metal))
+  const start=performance.now()
+  plant=createClimbingPlant({curves,species,season,lod,fruit:!!fruit,seed:42})
+  const ms=performance.now()-start
+  scene.add(plant.mesh)
+  form.querySelector('output').value=Math.round(plant.mesh.geometry.index.count/3).toLocaleString()+' triangles · '+ms.toFixed(1)+' ms'
+  camera.position.set(...(view==='close'?[1.32,2.25,1.05]:view==='far'?[5,3,10]:[.34,1.7,4.7]))
+  controls.target.set(...(view==='close'?[.77,2.32,0]:[0,1.5,0]))
+  controls.update()
+}
+function resize(){
+  camera.aspect=innerWidth/innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth,innerHeight)
+}
+window.onresize=resize
+form.onchange=build
+resize()
+build()
+function render(t){
+  plant.update(t*.001)
+  renderer.render(scene,camera)
+  renderer.domElement.dataset.ready='true'
+  if(!params.has('pause'))requestAnimationFrame(render)
+}
+render(0)
