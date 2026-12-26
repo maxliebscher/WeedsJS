@@ -56,7 +56,9 @@ function train(g,curve,options,index,secondary=false){
     const nodes=[path[i]],n=3+Math.floor(shoot()*5)
     for(let j=1;j<=n;j++){
       const angle=a+.55*Math.sin(j+phase)
-      const step=v(Math.cos(angle),hanging?-.4-j*.39:.9-j*.19,Math.sin(angle)).normalize()
+      const step=v(Math.cos(angle),hanging?-.4-j*.39:.9-j*.19,Math.sin(angle))
+      // Leave the support radially before arching out or hanging down.
+      step.lerp(d,.76/j).normalize()
       nodes.push(offset(nodes.at(-1),step,.06+.04*shoot()))
     }
     twig(nodes,.004)
@@ -72,7 +74,13 @@ function train(g,curve,options,index,secondary=false){
       const size=(grape?.16:rose?.084:.113)*(.68+.56*shoot())*(j===n?.74:1)
       const part={color,tone,base,size}
       if(grape)blade(g,level,part,base,yaw,tilt,shoot()-.5,size)
-      else simpleLeaf(g,part,yaw,tilt,rose,level)
+      else{
+        simpleLeaf(g,part,yaw,tilt,rose)
+        if(rose)for(const sign of [-1,1]){
+          const side=nodes[j].clone().lerp(base,.64)
+          simpleLeaf(g,{...part,base:side,size:size*.8},yaw+sign*1.14,tilt-.18,true)
+        }
+      }
     }
     if(grape&&level&&shoot()<.55){
       const curl=[nodes[n]]
@@ -88,28 +96,30 @@ function train(g,curve,options,index,secondary=false){
       twig([nodes[2],top],.003)
       cluster(g,level,stem,top,cellSeed(seed,i,index))
     }
-    if(rose&&season!=='autumn')bloom(g,nodes[n],a,level)
+    if(rose&&toneForBloom(seed,index,i)&&season!=='autumn')bloom(g,nodes[n],a,level)
   }
 }
 
-function simpleLeaf(g,part,yaw,tilt,rose,level){
+function simpleLeaf(g,part,yaw,tilt,rose){
   const {base,size}=part
   const forward=v(Math.cos(yaw)*Math.cos(tilt),Math.sin(tilt),Math.sin(yaw)*Math.cos(tilt))
   const side=v(-Math.sin(yaw),0,Math.cos(yaw))
   const up=side.clone().cross(forward)
   const outline=rose?[[0,0],[.28,.25],[.33,.5],[.23,.77],[0,1]]:
-    [[0,0],[.31,-.08],[.24,.19],[.59,.38],[.23,.43],[0,1]]
+    [[0,0],[.21,-.08],[.41,-.09],[.32,.19],[.54,.32],[.61,.48],[.28,.45],[.22,.69],[0,1]]
   for(const sign of [-1,1]){
     const center=g.vertex(offset(base,forward,.33*size),up,part,0,0,1.3)
     let last
     for(const [x,y] of outline){
       const p=offset(base,forward,y*size).addScaledVector(side,x*sign*size).addScaledVector(up,-size*(x*x*.6+y*y*.14))
       const id=g.vertex(p,offset(up,side,sign*x).normalize(),part)
-      if(last!=null)g.indices.push(center,sign>0?id:last,sign>0?last:id)
+      if(last!=null)g.indices.push(center,sign>0?last:id,sign>0?id:last)
       last=id
     }
   }
 }
+
+const toneForBloom=(seed,index,i)=>cellSeed(seed,i,index)%3!==0
 
 function bloom(g,p,yaw,level){
   const axis=v(Math.cos(yaw),.54,Math.sin(yaw)).normalize()
