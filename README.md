@@ -13,6 +13,7 @@
   <a href="https://maxliebscher.github.io/WeedsJS/plants.html">Plant library</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/contact.html">Contact lab</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/climbers.html">Climber lab</a> ·
+  <a href="https://maxliebscher.github.io/WeedsJS/arches.html">Arches and pergolas</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/moss.html">Moss lab</a> ·
   <a href="#central-european-fields">Fields</a> ·
   <a href="#harvest">Harvest</a> ·
@@ -186,7 +187,7 @@ const lavender = createStandGeometry('lavender', {
 
 For uneven ground, [sample height and normal together](docs/API.md#terrain-and-fixed-roots) with `surfaceAt`. Use a [single indexed stand](docs/API.md#distant-stands) per distant patch in a custom renderer, or set `standAt` on an animated wild plant field.
 
-[Seasonal controls](docs/API.md#seasonal-collection) · [Geometry, materials and raw buffers](docs/API.md#individual-plant-geometry) · [Ground cover and mowing](docs/API.md#ground-cover-and-mowing) · [Wall plants](docs/API.md#wall-plants)
+[Seasonal controls](docs/API.md#seasonal-collection) · [Geometry, materials and raw buffers](docs/API.md#individual-plant-geometry) · [Ground cover and mowing](docs/API.md#ground-cover-and-mowing) · [Wall plants](docs/API.md#wall-plants) · [Arches and pergolas](docs/API.md#arches-and-pergolas)
 
 ## Explore the collection
 
