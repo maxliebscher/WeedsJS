@@ -1,6 +1,6 @@
-import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Mesh,MeshStandardMaterial,Vector3} from 'three'
+import {BufferGeometry,Color,DataTexture,LinearFilter,LinearMipmapLinearFilter,DoubleSide,Float32BufferAttribute,Mesh,MeshStandardMaterial,Vector3} from 'three'
 import {cellSeed,positive,random,finite} from './seed.js'
-import {blade,cluster,template,tau} from './vine-form.js'
+import {blade,cluster,template,tau,vinePixels} from './vine-form.js'
 
 const v=(...args)=>new Vector3(...args)
 const offset=(p,d,length)=>p.clone().addScaledVector(d,length)
@@ -138,10 +138,12 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
   positive(radius,'radius')
   positive(density,'density')
   finite(seed,'seed')
-  const positions=[],colors=[],normals=[],flex=[],indices=[]
+  const uv=[],positions=[],colors=[],normals=[],flex=[],indices=[]
   const grape=new Color(0x423157),bark=new Color(0x674023)
   const g=template({indices,vertex(p,n,part,u,w,light=1){
     const c=part.kind===3?grape:part.color??bark
+    if(part.base&&species==='houseVine')uv.push(u,w)
+    else uv.push(0,0)
     positions.push(p.x,p.y,p.z)
     normals.push(n.x,n.y,n.z)
     colors.push(c.r*light,c.g*light,c.b*light)
@@ -153,7 +155,20 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
   for(const [name,data] of Object.entries({position:positions,normal:normals,color:colors,flex}))
     geometry.setAttribute(name,new Float32BufferAttribute(data,name==='flex'?1:3))
   geometry.setIndex(indices)
-  const material=new MeshStandardMaterial({vertexColors:true,side:DoubleSide})
+  geometry.setAttribute('uv',new Float32BufferAttribute(uv,2))
+  const {data,width,height}=vinePixels()
+  for(let i=0;i<data.length;i+=4){
+    const value=Math.min(255,174+data[i]*.32+(data[i+1]-128)*.32)
+    data[i]=data[i+1]=data[i+2]=value
+    data[i+3]=255
+  }
+  data.fill(180,0,3)
+  const map=new DataTexture(data,width,height)
+  map.generateMipmaps=true
+  map.magFilter=LinearFilter
+  map.minFilter=LinearMipmapLinearFilter
+  map.needsUpdate=true
+  const material=new MeshStandardMaterial({map,color:new Color(1.42,1.42,1.42),vertexColors:true,side:DoubleSide})
   const time={value:0},wind={value:0}
   material.onBeforeCompile=shader=>{
     shader.uniforms.vineTime=time
@@ -169,6 +184,7 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
     time.value=seconds
     wind.value=strength
   },dispose(){
+    map.dispose()
     geometry.dispose()
     material.dispose()
   }}
