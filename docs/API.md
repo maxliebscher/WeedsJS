@@ -4,7 +4,7 @@
 
 [Plants](#individual-plant-geometry) · [Harvest](#harvest) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Staked vines](#staked-vines) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Contact](#plant-contact) · [Performance](#costs-and-limits)
 
-[Individual geometry](#individual-plant-geometry) · [Scientific names](#scientific-names) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Leaf coats](#leaf-coats) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Trees](#orchard-and-woodland-trees) · [Flowering shrubs](#flowering-shrubs) · [Sword-shaped leaves](#plants-with-sword-shaped-leaves) · [Turf for WebGL](#turf-for-the-classic-renderer) · [Row crops for WebGL](#row-crops-for-the-classic-renderer) · [Groves for WebGL](#groves-for-the-classic-renderer) · [Floating plants](#seats-for-floating-plants) · [Tree cards](#tree-cards) · [Wall plants](#wall-plants) · [Moss and lichens](#moss-and-lichens)
+[Individual geometry](#individual-plant-geometry) · [Scientific names](#scientific-names) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Leaf coats](#leaf-coats) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Trees](#orchard-and-woodland-trees) · [Flowering shrubs](#flowering-shrubs) · [Sword-shaped leaves](#plants-with-sword-shaped-leaves) · [Turf for WebGL](#turf-for-the-classic-renderer) · [Row crops for WebGL](#row-crops-for-the-classic-renderer) · [Groves for WebGL](#groves-for-the-classic-renderer) · [Floating plants](#seats-for-floating-plants) · [Tree cards](#tree-cards) · [Arches and pergolas](#arches-and-pergolas) · [Wall plants](#wall-plants) · [Moss and lichens](#moss-and-lichens)
 
 ## Individual plant geometry
 
@@ -904,6 +904,46 @@ const hedge = createCoat(boxFaces({ length: 6, width: 0.7, height: 0.9 }), { mat
 - **Detail** · `detail: 'full' | 'mid' | 'low'` keeps all, 40 % or 14 % of the leaves and enlarges them to the same cover.
 - **Raw data** · `growCoat(options)` returns `{ count, matrices, colours }` and `coatBlade(leaf, size)` one blade, for your own batches.
 - **Limits** · The leaves stand still. There are no stems, so a thin coat shows the bare wall between its leaves.
+
+## Arches and pergolas
+
+[Open the garden](https://maxliebscher.github.io/WeedsJS/arches.html) to compare a round arch, a 30-arch tunnel and a flat pergola. Drag to orbit. The [example guides](../lab/arch-guides.js) run from each post foot to the middle of the roof.
+
+```js
+import { CatmullRomCurve3, Vector3 } from 'three'
+import { createClimbingPlant } from 'weedsjs/arches'
+
+const curves = [-1, 1].map(side => new CatmullRomCurve3([
+  new Vector3(side, 0, 0),
+  new Vector3(side, 1.7, 0),
+  new Vector3(side * 0.71, 2.41, 0),
+  new Vector3(0, 2.7, 0)
+]))
+const vines = createClimbingPlant({
+  curves, species: 'houseVine', seed: 42, season: 'autumn',
+  radius: 0.033, fruit: true, lod: 'mid'
+})
+scene.add(vines.mesh)
+vines.update(seconds, 0.5) // call in the WebGL render loop
+// On removal, detach vines.mesh and call vines.dispose()
+```
+
+Supply one or more smooth Three.js curves in local meters, Y up. Each starts a trunk. The centerline and positive `radius` (default 0.033 m) describe your support. Draw it separately. The plant wraps each curve in input order. Avoid cusps, tight corners and closely overlapping guides. Shoots start outward and leaves tilt toward overhead light. There is no collision solver for neighboring shoots or other scene geometry.
+
+| Option | Default | Choices |
+| --- | --- | --- |
+| species | houseVine | houseVine, climbingRose, ivy |
+| season | summer | spring, summer, autumn, winter. Ivy stays evergreen. |
+| fruit | false | Enable grape clusters in summer and autumn. |
+| seed | 1 | Integer seed shared across levels |
+| density | 1 | Positive multiplier for lateral shoot probability |
+| lod | near | near, mid, far |
+
+Choose a level at construction. Rebuild with the same seed and ordered guides to switch levels. All guides share one indexed mesh and one material. Use separate batches for independent culling. Far detail keeps blade positions but simplifies outlines, replaces berry clusters with tapered hulls and omits tendrils. For a long tunnel, use near only for the closest bays. Keep batches and their guide order stable when switching.
+
+Wind uses a WebGLRenderer vertex shader. Pass elapsed seconds and wind strength (typically 0–1) to `update`. The update only changes two uniforms. Leaf motion increases from the petiole to the tip. Other renderers can use the static geometry and vertex colors.
+
+After `npm run build`, run `node scripts/verify-arches.mjs` with Chrome or set `CHROMIUM` to a Chromium executable. The check times mesh construction in Node and verifies submitted triangles and calls in the built example.
 
 ## Wall plants
 
