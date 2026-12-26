@@ -64,7 +64,7 @@ build()
 function render(t){
   plant.update(t*.001)
   renderer.render(scene,camera)
-  renderer.domElement.dataset.ready='true'
+  if(!t)Object.assign(renderer.domElement.dataset,{ready:true,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles})
   if(!params.has('pause'))requestAnimationFrame(render)
 }
 render(0)

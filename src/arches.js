@@ -147,6 +147,30 @@ function bloom(g,p,yaw,level){
   }
 }
 
+// Share the procedural pixels, with an independently disposable texture per mesh.
+let atlas
+function surfaceMap(){
+  if(atlas)return atlas.clone()
+  const {data:source,width,height}=vinePixels()
+  const data=new Uint8Array(source.length*2)
+  for(let i=0;i<source.length;i+=4){
+    const value=Math.min(255,174+source[i]*.32+(source[i+1]-128)*.32)
+    data[i]=data[i+1]=data[i+2]=value
+    data[i+3]=255
+    const k=source.length+i
+    data[k]=data[k+1]=data[k+2]=Math.min(255,45+source[i+3])
+    data[k+3]=255
+  }
+  data.fill(180,0,3)
+  const map=new DataTexture(data,width,height*2)
+  map.generateMipmaps=true
+  map.magFilter=LinearFilter
+  map.minFilter=LinearMipmapLinearFilter
+  map.needsUpdate=true
+  atlas=map
+  return map.clone()
+}
+
 export function createClimbingPlant({curves,species='houseVine',lod='near',seed=1,season='summer',radius=.033,density=1,fruit=false}={}){
   const level=levels.indexOf(lod)
   if(level<0||!Object.hasOwn(palettes,species)||!['spring','summer','autumn','winter'].includes(season))
@@ -174,22 +198,7 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
     geometry.setAttribute(name,new Float32BufferAttribute(data,name==='flex'?1:3))
   geometry.setIndex(indices)
   geometry.setAttribute('uv',new Float32BufferAttribute(uv,2))
-  const {data:source,width,height}=vinePixels()
-  const data=new Uint8Array(source.length*2)
-  for(let i=0;i<source.length;i+=4){
-    const value=Math.min(255,174+source[i]*.32+(source[i+1]-128)*.32)
-    data[i]=data[i+1]=data[i+2]=value
-    data[i+3]=255
-    const k=source.length+i
-    data[k]=data[k+1]=data[k+2]=Math.min(255,45+source[i+3])
-    data[k+3]=255
-  }
-  data.fill(180,0,3)
-  const map=new DataTexture(data,width,height*2)
-  map.generateMipmaps=true
-  map.magFilter=LinearFilter
-  map.minFilter=LinearMipmapLinearFilter
-  map.needsUpdate=true
+  const map=surfaceMap()
   const material=new MeshStandardMaterial({map,color:new Color(1.42,1.42,1.42),vertexColors:true,side:DoubleSide})
   const time={value:0},wind={value:0}
   material.onBeforeCompile=shader=>{
