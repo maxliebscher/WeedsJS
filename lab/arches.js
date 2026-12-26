@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createClimbingPlant} from '../src/arches.js'
 import {guides} from './arch-guides.js'
@@ -6,7 +7,7 @@ import {guides} from './arch-guides.js'
 const params=new URLSearchParams(location.search)
 const form=document.querySelector('form')
 const choices={site:['arch','tunnel','pergola'],species:['houseVine','climbingRose','ivy'],
-  season:['summer','spring','autumn','winter'],lod:['near','mid','far'],view:['eye','close','far']}
+  season:['summer','spring','autumn','winter'],lod:['near','mid','far'],view:['eye','close','far','foot']}
 for(const [name,values] of Object.entries(choices)){
   const select=document.createElement('select')
   select.name=name
@@ -40,14 +41,15 @@ function build(){
     frame.clear()
   }
   const curves=guides(site)
-  for(const curve of curves)frame.add(new T.Mesh(new T.TubeGeometry(curve,64,.033,8,false),metal))
+  const tubes=curves.map(curve=>new T.TubeGeometry(curve,64,.033,8,false))
+  frame.add(new T.Mesh(mergeGeometries(tubes),metal))
   const start=performance.now()
   plant=createClimbingPlant({curves,species,season,lod,fruit:!!fruit,seed:42})
   const ms=performance.now()-start
   scene.add(plant.mesh)
   form.querySelector('output').value=Math.round(plant.mesh.geometry.index.count/3).toLocaleString()+' triangles · '+ms.toFixed(1)+' ms'
-  camera.position.set(...(view==='close'?[1.32,2.25,1.05]:view==='far'?[5,3,10]:[.34,1.7,4.7]))
-  controls.target.set(...(view==='close'?[.77,2.32,0]:[0,1.5,0]))
+  camera.position.set(...(view==='foot'?[1.32,.37,1]:view==='close'?[1.32,2.25,1.05]:view==='far'?[5,3,10]:[.34,1.7,4.7]))
+  controls.target.set(...(view==='foot'?[1,.4,0]:view==='close'?[.77,2.32,0]:[0,1.5,0]))
   controls.update()
 }
 function resize(){

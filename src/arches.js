@@ -34,7 +34,12 @@ function train(g,curve,options,index,secondary=false){
     path.push(offset(p,d,radius+r+.004))
     radii.push(r)
   }
-  const wood={color:new Color(0x71442b),kind:9}
+  if(!secondary){
+    // Flare the root and seat the first ring just below the foot.
+    path.unshift(offset(path[0],curve.getTangentAt(0),-.018))
+    radii.unshift(radii[0]*1.3)
+  }
+  const wood={color:new Color(0x71442b),kind:9,scale:.44/(3.24*(length+.1))}
   g.tube(path.slice(start),radii.slice(start),[3,5,9][level],wood)
   const stem={color:new Color(0x736531)}
   function twig(points,r){
@@ -96,7 +101,7 @@ function train(g,curve,options,index,secondary=false){
       twig([nodes[2],top],.003)
       cluster(g,level,stem,top,cellSeed(seed,i,index))
     }
-    if(rose&&toneForBloom(seed,index,i)&&season!=='autumn')bloom(g,nodes[n],a,level)
+    if(rose&&hasBloom(seed,index,i)&&season!=='autumn')bloom(g,nodes[n],a,level)
   }
 }
 
@@ -119,7 +124,7 @@ function simpleLeaf(g,part,yaw,tilt,rose){
   }
 }
 
-const toneForBloom=(seed,index,i)=>cellSeed(seed,i,index)%3!==0
+const hasBloom=(seed,index,i)=>cellSeed(seed,i,index)%3!==0
 
 function bloom(g,p,yaw,level){
   const axis=v(Math.cos(yaw),.54,Math.sin(yaw)).normalize()
@@ -134,7 +139,9 @@ function bloom(g,p,yaw,level){
     const tip=offset(p,radial,r).addScaledVector(axis,.02+.031*f)
     for(let j=-2;j<=2;j++){
       const q=offset(tip,tangent,r*.34*j).addScaledVector(radial,-r*.09*j*j)
-      const id=g.vertex(q,offset(axis,radial,-f).normalize(),part,0,0,1.2)
+      q.addScaledVector(axis,.004*Math.sin(i*3+j)-.002*j*j)
+      const normal=offset(axis,radial,-.4-f).addScaledVector(tangent,.42*j).normalize()
+      const id=g.vertex(q,normal,part,0,0,1.2)
       if(j>-2)g.indices.push(base,id-1,id)
     }
   }
@@ -152,8 +159,9 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
   const grape=new Color(0x423157),bark=new Color(0x674023)
   const g=template({indices,vertex(p,n,part,u,w,light=1){
     const c=part.kind===3?grape:part.color??bark
-    if(part.base&&species==='houseVine')uv.push(u,w)
-    else uv.push(0,0)
+    if(part.base&&species==='houseVine')uv.push(u,w*.5)
+    else if(part.kind===9)uv.push(u,.51+w*part.scale)
+    else uv.push(.002,.001)
     positions.push(p.x,p.y,p.z)
     normals.push(n.x,n.y,n.z)
     colors.push(c.r*light,c.g*light,c.b*light)
@@ -166,14 +174,18 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
     geometry.setAttribute(name,new Float32BufferAttribute(data,name==='flex'?1:3))
   geometry.setIndex(indices)
   geometry.setAttribute('uv',new Float32BufferAttribute(uv,2))
-  const {data,width,height}=vinePixels()
-  for(let i=0;i<data.length;i+=4){
-    const value=Math.min(255,174+data[i]*.32+(data[i+1]-128)*.32)
+  const {data:source,width,height}=vinePixels()
+  const data=new Uint8Array(source.length*2)
+  for(let i=0;i<source.length;i+=4){
+    const value=Math.min(255,174+source[i]*.32+(source[i+1]-128)*.32)
     data[i]=data[i+1]=data[i+2]=value
     data[i+3]=255
+    const k=source.length+i
+    data[k]=data[k+1]=data[k+2]=Math.min(255,45+source[i+3])
+    data[k+3]=255
   }
   data.fill(180,0,3)
-  const map=new DataTexture(data,width,height)
+  const map=new DataTexture(data,width,height*2)
   map.generateMipmaps=true
   map.magFilter=LinearFilter
   map.minFilter=LinearMipmapLinearFilter
