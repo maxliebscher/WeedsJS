@@ -36,6 +36,7 @@
     "./grove": "./src/grove.js",
     "./floating": "./src/floating.js",
     "./coat": "./src/coat.js",
+    "./arches": "./src/arches.js",
     "./cards": "./src/cards.js"
   },
   "files": [
