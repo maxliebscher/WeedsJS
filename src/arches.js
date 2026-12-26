@@ -86,3 +86,85 @@ function train(g,curve,options,index){
     if(rose&&season!=='autumn')bloom(g,nodes[n],a,level)
   }
 }
+
+function simpleLeaf(g,part,yaw,tilt,rose,level){
+  const {base,size}=part
+  const forward=v(Math.cos(yaw)*Math.cos(tilt),Math.sin(tilt),Math.sin(yaw)*Math.cos(tilt))
+  const side=v(-Math.sin(yaw),0,Math.cos(yaw))
+  const up=side.clone().cross(forward)
+  const outline=rose?[[0,0],[.28,.25],[.33,.5],[.23,.77],[0,1]]:
+    [[0,0],[.31,-.08],[.24,.19],[.59,.38],[.23,.43],[0,1]]
+  for(const sign of [-1,1]){
+    const center=g.vertex(offset(base,forward,.33*size),up,part,0,0,1.3)
+    let last
+    for(const [x,y] of outline){
+      const p=offset(base,forward,y*size).addScaledVector(side,x*sign*size).addScaledVector(up,-size*(x*x*.6+y*y*.14))
+      const id=g.vertex(p,offset(up,side,sign*x).normalize(),part)
+      if(last!=null)g.indices.push(center,sign>0?id:last,sign>0?last:id)
+      last=id
+    }
+  }
+}
+
+function bloom(g,p,yaw,level){
+  const axis=v(Math.cos(yaw),.54,Math.sin(yaw)).normalize()
+  const side=v(-Math.sin(yaw),0,Math.cos(yaw))
+  const count=[6,11,21][level]
+  for(let i=0;i<count;i++){
+    const f=i/count,r=.053*(1-.82*f)
+    const radial=side.clone().applyAxisAngle(axis,i*2.4)
+    const tangent=axis.clone().cross(radial)
+    const part={color:new Color(0xf65775).lerp(new Color(0x860f34),f)}
+    const base=g.vertex(p,axis,part,0,0,.4)
+    const tip=offset(p,radial,r).addScaledVector(axis,.02+.031*f)
+    for(let j=-2;j<=2;j++){
+      const q=offset(tip,tangent,r*.34*j).addScaledVector(radial,-r*.09*j*j)
+      const id=g.vertex(q,offset(axis,radial,-f).normalize(),part,0,0,1.2)
+      if(j>-2)g.indices.push(base,id-1,id)
+    }
+  }
+}
+
+export function createClimbingPlant({curves,species='houseVine',lod='near',seed=1,season='summer',radius=.033,density=1,fruit=false}={}){
+  const level=levels.indexOf(lod)
+  if(level<0||!Object.hasOwn(palettes,species)||!['spring','summer','autumn','winter'].includes(season))
+    throw new RangeError('Invalid climber lod, species or season')
+  if(!Array.isArray(curves)||!curves.length)throw new TypeError('Supply support curves')
+  positive(radius,'radius')
+  positive(density,'density')
+  finite(seed,'seed')
+  const positions=[],colors=[],normals=[],flex=[],indices=[]
+  const grape=new Color(0x423157),bark=new Color(0x674023)
+  const g=template({indices,vertex(p,n,part,u,w,light=1){
+    const c=part.kind===3?grape:part.color??bark
+    positions.push(p.x,p.y,p.z)
+    normals.push(n.x,n.y,n.z)
+    colors.push(c.r*light,c.g*light,c.b*light)
+    flex.push(part.base?p.distanceTo(part.base)/part.size:0)
+    return flex.length-1
+  }})
+  curves.forEach((curve,i)=>train(g,curve,{species,seed,season,radius,density,fruit,level},i))
+  const geometry=new BufferGeometry()
+  for(const [name,data] of Object.entries({position:positions,normal:normals,color:colors,flex}))
+    geometry.setAttribute(name,new Float32BufferAttribute(data,name==='flex'?1:3))
+  geometry.setIndex(indices)
+  const material=new MeshStandardMaterial({vertexColors:true,side:DoubleSide})
+  const time={value:0},wind={value:0}
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.vineTime=time
+    shader.uniforms.vineWind=wind
+    shader.vertexShader='attribute float flex; uniform float vineTime, vineWind;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+      float phase=position.x*3.+position.z*2.+vineTime*2.;
+      transformed.x+=vineWind*(.004*sin(phase)*smoothstep(0.,1.,position.y)+.018*flex*sin(phase*2.+position.y*4.));
+      transformed.y+=vineWind*.013*flex*cos(phase*2.3);`)
+  }
+  const mesh=new Mesh(geometry,material)
+  return {mesh,update(seconds,strength=.5){
+    time.value=seconds
+    wind.value=strength
+  },dispose(){
+    geometry.dispose()
+    material.dispose()
+  }}
+}
