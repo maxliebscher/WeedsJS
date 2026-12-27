@@ -92,7 +92,7 @@ export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=f
   const skin=(m,leaf,band)=>{const k=m.uuid+leaf+(band?band.x+","+band.y:"");if(!mats.has(k))mats.set(k,moving(m,shared,leaf?glow:null,band));return mats.get(k)}
   const shapes=l=>l.card?[l.card.geometry]:[l.tree.wood,l.tree.leaves]
   const rows=places.map(p=>{const k=p.scale??1;o.position.set(...p.at);o.rotation.set(0,p.turn??0,0);o.scale.set(k,k*(p.tall??1),k);o.updateMatrix();return{at:new THREE.Vector3(...p.at),kind:p.tree??0,size:Math.max(k,.01),tone:p.tone??1,matrix:o.matrix.clone(),level:-1,ball:null}})
-  const sets=species.map((levels,kind)=>{const mine=rows.filter(r=>r.kind===kind);return{levels,mine,meshes:levels.map((l,j)=>shapes(l).map((g,i)=>{const m=new THREE.InstancedMesh(g,l.card?.material??skin(i?l.leaves??leaves:l.wood??wood,i,g.attributes.willowSway?new THREE.Vector2(j?levels[j-1].upTo:-1,l.upTo===Infinity?1e20:l.upTo):null),Math.max(1,mine.length));m.setColorAt(0,tone.setScalar(1));m.count=0;m.castShadow=true;m.receiveShadow=!l.card;if(l.card)m.customDepthMaterial=l.card.shadow;m.frustumCulled=false;group.add(m)
+  const sets=species.map((levels,kind)=>{const mine=rows.filter(r=>r.kind===kind),fade=levels.every(l=>l.tree?.wood.attributes.willowSway);return{levels,mine,fade,meshes:levels.map((l,j)=>shapes(l).map((g,i)=>{const m=new THREE.InstancedMesh(g,l.card?.material??skin(i?l.leaves??leaves:l.wood??wood,i,g.attributes.willowSway?new THREE.Vector2(fade&&j?levels[j-1].upTo:-1,!fade||l.upTo===Infinity?1e20:l.upTo):null),Math.max(1,mine.length));m.setColorAt(0,tone.setScalar(1));m.count=0;m.castShadow=true;m.receiveShadow=!l.card;if(l.card)m.customDepthMaterial=l.card.shadow;m.frustumCulled=false;group.add(m)
     // Trees behind the viewer still throw shadows into the picture: they follow after the visible ones in the buffer.
     if(cull){m.userData.all=0;m.onBeforeShadow=()=>{m.userData.seen=m.count;m.count=m.userData.all};m.onAfterShadow=()=>{m.count=m.userData.seen}}
     return m}))}})
@@ -106,7 +106,6 @@ export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=f
   const STEP=1,TURN=.055,inside=r=>{ball.copy(r.ball);ball.radius=ball.radius*1.05+2*STEP+ball.center.distanceTo(eye)*TURN*1.5;return frustum.intersectsSphere(ball)}
   shared.uEye={value:eye}
   for(const s of sets){
-    s.fade=s.levels.every(l=>l.tree?.wood.attributes.willowSway)
     s.n=new Uint32Array(s.levels.length)
     s.shown=s.n.slice()
   }

@@ -17,12 +17,13 @@ function batch() {
 }
 
 // Keep the blade bases and summer colours. Reversible growth never moves a bud.
+const seasons = ['spring','summer','autumn','winter']
 function calendar(leaves, bases, season) {
   const { position, color } = leaves.attributes, summer = color.array.slice(), rest = position.array.slice()
   const gold = new Color(0xc89936), lime = new Color(0xa6bc56)
   leaves.computeBoundingBox(); leaves.computeBoundingSphere()
   function setSeason(value) {
-    const s = typeof value === 'string' ? ['spring','summer','autumn','winter'].indexOf(value) : value
+    const s = typeof value === 'string' ? seasons.indexOf(value) : value
     if (!(s >= 0 && s <= 4 && Number.isFinite(s))) throw new RangeError('Expected spring through winter or 0 to 4')
     const size = s < 1 ? .68 + .32*s : s < 2 ? 1 : s < 3 ? 3-s : .68*(s-3)
     const tint = s < 1 || s > 3 ? lime : gold, mix = s < 1 ? .55*(1-s) : s > 3 ? .55 : Math.min(.86, s-1)
@@ -123,10 +124,11 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
   if (poll) {
     for (let i=0;i<rods;i++) {
       const a = i*2.4+lean+.25*r(), q = Math.sqrt((i+.5)/rods), age = 1+Math.floor(r()*3)
-      const base = head.clone().add(radial(a,girth*(.94+.34*q),girth*(.33+.25*Math.sin(i))))
-      if (!far && i%10===0) knot(base,girth*(.82+.32*Math.cos(i)),true)
+      const base = head.clone().add(radial(a,girth*(.8+.26*q),girth*(.16+.15*Math.sin(i))))
+      if (!far && i%10===0) knot(base.clone().add(radial(a,girth*.24,girth*.34)),girth*(.82+.32*Math.cos(i)),true)
       const len = (height-trunk)*(.49+.17*age)*r.range(.87,1.03)*(1-.13*q)
-      if (!far || i%2===0) shoot(base,a,len*q*spread*r.range(.92,1.63),len,i,age)
+      const reach = len*q*spread*r.range(.92,1.63)
+      if (!far || i%2===0) shoot(far ? head : base,a,reach,len,i,age)
     }
   } else {
     for (let i=0;i<8;i++) {
