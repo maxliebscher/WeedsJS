@@ -44,7 +44,7 @@ shade.position.set(96,.004,0)
 shade.rotation.x=-Math.PI/2
 scene.add(shade)
 const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-const grove=createGrove(species,places,{wood:material,leaves:material,glow:.26,cull:true})
+const grove=createGrove(species,places,{wood:material,leaves:material,glow:.58,cull:true})
 scene.add(grove.group)
 const slider=document.querySelector('input'), stats=document.querySelector('output')
 const views=[[-7,1.7,13,0,4.7,-3],[1,1.7,2,0,1.45,0],[-4.7,1.7,-5,-.75,2.3,-9],[-6,1.7,13,0,4.7,-3],[-5,1.7,6,0,3,0],[-44,1.7,21,0,4,-26]]

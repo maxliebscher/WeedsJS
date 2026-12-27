@@ -66,21 +66,21 @@ function moving(source,shared,glow,band){
         varying float vRange;`).replace('#include <color_fragment>',`#include <color_fragment>
         float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         if(vRange>uBand.y*(.88+.24*noise)||vRange<=uBand.x*(.88+.24*noise)) discard;
-        ${leaf?'if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.53,.39),.37);':`
+        ${leaf?'if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.68,.49),.31*(1.-smoothstep(.2,.62,diffuseColor.r)));':`
         if(vBark.w>=0. && vRange<30.){
           vec3 q=vBark.xyz;
-          vec2 p=vec2(q.x+.52*q.z,q.y)*vec2(17.,5.);
-          vec2 r=vec2(q.z-.6*q.x,q.y)*vec2(14.,4.);
+          vec2 p=vec2(q.x+.52*q.z,q.y)*vec2(23.,3.2);
+          vec2 r=vec2(q.z-.6*q.x,q.y)*vec2(21.,3.3);
           float patchiness=grain(p*.32)+.5*grain(r*.65);
-          p.x+=2.5*patchiness+.45*grain(p*2.)+.13*grain(r*5.);
+          p.x+=1.3*patchiness+.27*grain(p*2.)+.19*grain(q.xz*36.);
           r.x+=1.8*grain(r*.45)-.32*p.y;
           float crack=abs(grain(p)-.5);
-          float seam=min(crack,abs(grain(r*1.6)-.48)*1.6);
-          float grit=grain(p*5.)+.72*grain(r*13.);
-          float ridge=.24+smoothstep(.015,.16,seam+.07*(grit-.9));
+          float seam=min(crack+.16*grain(r*2.),abs(grain(r*1.6)-.48)*1.6+.21*grain(p));
+          float grit=grain((q.xz+q.y*vec2(.31,.77))*210.)+.72*grain(r*9.);
+          float ridge=.27+smoothstep(.09,.27,seam+.095*(grit-.9));
           vec3 bark=diffuseColor.rgb*ridge*(.65+.65*grit+.18*patchiness);
           float moss=smoothstep(.86,1.35,.72*vDamp+.52*patchiness+.42*grit-.47*q.y);
-          bark=mix(bark,vec3(.11,.17,.028)*grit*ridge,moss);
+          bark=mix(bark,vec3(.072,.101,.022)*grit*ridge,moss);
           diffuseColor.rgb=mix(bark,diffuseColor.rgb,smoothstep(9.,30.,vRange));
         }`}`)
     }

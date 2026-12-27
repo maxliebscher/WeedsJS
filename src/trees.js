@@ -13,7 +13,7 @@ export const treeForms = {
   plane: { trunk: 3.6, crown: [5.0, 5.8, 5.0], centre: 10.4, points: 1000, step: 0.42, reach: 2.3, kill: 0.72, crook: 0.26, leaf: [0.24, 0.27], lobes: 5, clusters: 14, green: [0x4f6b30, 0x5e7c3a, 0x425b2a], bark: 0x8d8571, flakes: [0xb9b293, 0xa39b80, 0x777261, 0xcac3a6], tip: 0.013 },
   umbrellaPine: { trunk: 8.6, crown: [5.2, 1.6, 5.2], centre: 11.2, points: 1000, step: 0.4, reach: 2.2, kill: 0.6, crook: 0.14, leaf: [0.34, 0.075], clusters: 48, green: [0x3c5a30, 0x48683a, 0x314b28], bark: 0x6d5140, tip: 0.012 },
   poplar: { trunk: 1.4, crown: [1.7, 9.5, 1.7], centre: 11, points: 900, step: 0.4, reach: 1.9, kill: 0.55, crook: 0.08, leaf: [0.17, 0.15], clusters: 16, green: [0x40592c, 0x4f6a34, 0x354c27], bark: 0x5c5648, tip: 0.012, up: 0.55, leader: 17 },
-  willow: { trunk: 1.7, crown: [4.3, 3.9, 4.3], centre: 5.6, points: 1500, step: 0.3, reach: 1.9, kill: 0.46, crook: 0.3, leaf: [0.2, 0.046], clusters: 46, green: [0x72824d, 0x84925c, 0x5f6f3f], bark: 0x5b5243, tip: 0.01 },
+  willow: { trunk: 1.7, crown: [4.3, 3.9, 4.3], centre: 5.6, points: 1500, step: 0.3, reach: 1.9, kill: 0.46, crook: 0.3, leaf: [0.2, 0.046], clusters: 46, green: [0x619626, 0x86b637, 0x457623], bark: 0x5b5243, tip: 0.01 },
   alder: { trunk: 1.5, crown: [2.5, 5.0, 2.5], centre: 6.6, points: 1250, step: 0.33, reach: 1.8, kill: 0.46, crook: 0.14, leaf: [0.15, 0.125], clusters: 25, green: [0x34502a, 0x405f31, 0x2b4424], bark: 0x4c453b, tip: 0.01, up: 0.25, leader: 10.6 },
   oak: { trunk: 2.9, crown: [5.8, 4.6, 5.8], centre: 7.6, points: 1500, step: 0.37, reach: 2.2, kill: 0.54, crook: 0.42, leaf: [0.2, 0.125], clusters: 27, green: [0x41592a, 0x506a33, 0x354a24], bark: 0x544b3e, tip: 0.013 },
   citrus: { trunk: 0.95, crown: [0.56, 0.5, 0.56], centre: 1.5, points: 420, step: 0.07, reach: 0.38, kill: 0.115, crook: 0.3, leaf: [0.078, 0.042], clusters: 9, green: [0x2f4f1f, 0x3b5f26, 0x28431b], bark: 0x5f5a48, tip: 0.0028, fruit: { size: 0.036, long: 0.96, colour: [0xd9821f, 0xe0972b, 0xcf6f1a] } },
@@ -212,7 +212,7 @@ export function plantTrees(prototypes, places, { wood, leaves }) {
  * `height` is the total height, `trunk` the height of the head, `girth` the radius of the trunk, `spread` how far the rods lean out (0 to 1).
  * `density: 0` shows bare rods as in winter. Returns `{ wood, leaves, nodes }` like `growTree`.
  */
-export function growPollard({ season, seed = 1, height = 4.6, trunk = 1.8, girth = 0.24, rods = 64, spread = 0.55, density = 1, detail = 'full', leaf = [0.11, 0.022], green = [0x7d8a4e, 0x8d9a5c, 0x6a7842], bark = 0x5d5344 } = {}) {
+export function growPollard({ season, seed = 1, height = 4.6, trunk = 1.8, girth = 0.24, rods = 64, spread = 0.55, density = 1, detail = 'full', leaf = [0.11, 0.022], green = [0x659730, 0x87ae40, 0x477829], bark = 0x5d5344 } = {}) {
   for (const [k, v] of Object.entries({ height, trunk, girth, rods })) if (!(v > 0) || !Number.isFinite(v)) throw new RangeError(k + ' must be more than zero')
   if (trunk >= height) throw new RangeError('trunk must be shorter than the whole tree')
   if (!(density >= 0) || !Number.isFinite(density)) throw new RangeError('density must be zero or more')
