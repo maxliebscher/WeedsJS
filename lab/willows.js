@@ -9,10 +9,10 @@ const scene = new T.Scene(), camera = new T.PerspectiveCamera(49,1,.05,300)
 scene.background = new T.Color(0xc4dfef)
 scene.fog = new T.FogExp2(scene.background,.009)
 const sun = new T.DirectionalLight(0xffedc1,3.55)
-sun.position.set(-14,17,-12)
+sun.position.set(-3,12,-29)
 sun.target.position.set(0,0,-5)
 scene.add(sun.target)
-scene.add(sun,new T.HemisphereLight(0xe4f3ff,0xba9561,1.26))
+scene.add(sun,new T.HemisphereLight(0xe4f3ff,0xba9561,1.56))
 const draw=riverbank(scene,renderer,sun)
 const species = [3,7,11,13].map((seed,i)=>['close','full','mid','low','far'].map((detail,j)=>{
   const options={seed,detail}
@@ -23,7 +23,7 @@ const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}
 const grove=createGrove(species,places,{wood:material,leaves:material,glow:.58,cull:true})
 scene.add(grove.group)
 const slider=document.querySelector('input'), stats=document.querySelector('output')
-const views=[[-9,1.7,15,0,3.8,-3],[1,1.7,2,0,1.45,0],[-4.7,1.7,-5,-.75,2.3,-9],[-6,1.7,13,0,4.7,-3],[-5,1.7,6,0,3,0],[-44,1.7,21,0,4,-26]]
+const views=[[-10,1.7,15,0,3.8,-3],[1,1.7,2,0,1.45,0],[-5.25,1.7,-4.5,-.75,2.38,-9],[-6,1.7,13,0,4.7,-3],[-5,1.7,6,0,3,0],[-44,1.7,21,0,4,-26]]
 const wind=new T.Vector3()
 let lastTriangles=-1,lastCalls=-1
 function season(){
@@ -48,7 +48,7 @@ resize()
 select(0)
 renderer.setAnimationLoop(time=>{
   grove.update(camera,time*.001,wind)
-  draw(camera,time*.001)
+  draw(camera,time*.001,+slider.value)
   const {triangles,calls}=renderer.info.render
   if(lastTriangles!==triangles||lastCalls!==calls){
     lastTriangles=triangles; lastCalls=calls
