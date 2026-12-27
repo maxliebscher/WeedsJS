@@ -76,11 +76,15 @@ function moving(source,shared,glow,band){
           if(gap<.61+.28*abs(vDamp))discard;
           diffuseColor.rgb*=.31+.32*gap;
         }
-        if(vRange<5. && vBark.w==0.){
+        if(vRange<5. && vBark.w>=0.){
           float rib=1.-smoothstep(.015,.095,abs(vDamp));
-          diffuseColor.rgb+=vec3(.105,.118,.026)*rib*(1.-smoothstep(3.,5.,vRange));
+          float vein=abs(fract(15.*vBark.w-1.6*vDamp+.12*sin(40.*vBark.w))-.5);
+          float detail=1.-smoothstep(1.6,4.8,vRange);
+          float secondary=(1.-smoothstep(.0,.11,vein))*(1.-vDamp);
+          diffuseColor.rgb+=vec3(.125,.14,.037)*(rib+.23*secondary)*detail;
+          diffuseColor.rgb*=1.+detail*(.12-.19*vDamp);
         }
-        if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.68,.49),.31*(1.-smoothstep(.2,.62,diffuseColor.r)));`:`
+        if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.62,.44),.28*(1.-smoothstep(.2,.62,diffuseColor.r)));`:`
         if(vBark.w>=0. && vRange<30.){
           vec3 q=vBark.xyz;
           vec2 p=vec2(q.x+.52*q.z,q.y)*vec2(23.,3.2);

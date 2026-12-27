@@ -88,7 +88,7 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       const a = i*2*Math.PI/sides, u = a-lean
       const root = (.5+.5*Math.cos(7*u+.93*Math.sin(3*u)+.56*Math.sin(5*t)))**(4+10*(1-t)**9)
       const flare = (1-t)**10*root*(1.52+.8*Math.sin(4*u))
-      const twist = a+.032*Math.sin(6*t+4*a)+.014*Math.sin(14*t-7*a)
+      const twist = a+.054*Math.sin(6*t+4*a)+.021*Math.sin(14*t-7*a)+.008*Math.sin(32*t+3*a)
       const grain = (poll?26:36)*twist+1.6*Math.sin(11*a+seed+3*t)+.64*Math.cos(17*a-5*t)
       const split = 23*twist+2.6*Math.sin(5*a+7*t-seed)
       const seam = (.5+.5*Math.sin(grain))**2
@@ -108,8 +108,8 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       const hollow = level<3 ? 1/(1+Math.exp(12*(rim-.61))) : 0
       relief += .13*Math.exp(-4*(rim-1)**2)-.58*hollow
       if (poll) relief += (.13+.21*Math.cos(6*u+1.6*Math.sin(3*u)))*t**5
-      const crownRise = poll || far ? 0 : t**10
-      const q = centre.clone().add(radial(a,(thick(t)+girth*relief)*(1-.48*crownRise),girth*crownRise*(1.05+.31*Math.sin(3*u))))
+      const crownRise = far ? 0 : poll ? t**18 : t**10
+      const q = centre.clone().add(radial(a,(thick(t)+girth*relief)*(1-(poll?.84:.48)*crownRise),girth*crownRise*(poll?.79+.18*Math.sin(6*u):1.05+.31*Math.sin(3*u))))
       const c = brown.clone().multiplyScalar((1.43+.22*t)*(1-.76*furrow)*(1-.92*hollow))
       ring.push({q,c})
     }
@@ -155,7 +155,7 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     }
   }
   if (!far) {
-    if(poll) scar(head,girth*1.66,lean,true,6)
+    if(poll) scar(head,girth*1.42,lean,true,6)
     for (let k=0;k<2;k++) {
       const t=.4+.29*k, a=lean+2.4*(k+1)
       scar(stem(t).add(radial(a,thick(t)*1.03,0)),girth*(.27+.085*k),a,k===1,.42)
@@ -174,24 +174,25 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
         shoot(path[j],angle+k*2.4,.28+.16*Math.sin(k+id),length*(.31-.16*j/count),1000+id*16+k,1,phase,j/count)
       }
     }
-    const scale = [1,1,1.65,2.32,4][level], n = Math.round(length*density*(poll?37:24)/(scale*scale))
+    const scale = [1,1,1.65,2.32,4][level], n = Math.round(length*density*(poll?43:32)/(scale*scale))
     for (let i=0;i<n;i++) {
       const t = (poll?.22:0)+(poll?.78:1)*(i+rng())/n, j = Math.floor(t*count)
       const b = path[j].clone().lerp(path[j+1],t*count-j), a = phase+i*2.4+rng()*.42
-      const l = leaf[0]*scale*rng.range(.72,1.23)*(1-.48*t**5), w = leaf[1]*scale*.36*(1-.46*t**4)
-      const end = b.clone().add(radial(a,l*.74,l*(poll?rng.range(-.45,.8):rng.range(-.93,-.33))))
-      const mid = b.clone().lerp(end,.42).addScaledVector(up,l*.08), side = radial(a+1.57,w,w*rng.range(-.7,.7))
+      const l = leaf[0]*scale*rng.range(.74,1.12)*(1-.33*t**5), w = leaf[1]*scale*.44*(1-.32*t**4)
+      const end = b.clone().add(radial(a,.74,poll?rng.range(-.45,.8):rng.range(-.93,-.33)).setLength(l))
+      const mid = b.clone().lerp(end,.42).addScaledVector(up,l*.08), side = radial(a+1.57,w,w*rng.range(-.54,.54))
       const left = mid.clone().sub(side), right = mid.clone().add(side)
       const c = new Color(rng.pick(green)).multiplyScalar(.81+.38*t+.22*Math.sin(phase))
       // Interpolate the same endpoint displacements as the stem under this bud.
       const lo = offset+(1-offset)*j/count, hi = offset+(1-offset)*(j+1)/count
-      if (level<=1 && i%18===6 && id%3===0) flowers.push({b,a,t:offset+(1-offset)*t,phase,lo,hi})
+      if (level<=1 && i%24===6 && id%3===0) flowers.push({b,a,t:offset+(1-offset)*t,phase,lo,hi})
       let ridge = b, prior = b
       function face(x,y,z) {
         const normal = y.clone().sub(x).cross(z.clone().sub(x)).normalize()
         for (const p of [x,y,z]) {
           const across = p===b || p===end || p===ridge || p===prior ? 0 : 1
-          leaves.add(p,normal,c,offset+(1-offset)*t,phase,across,0,lo,hi)
+          const along = level===0 ? Math.min(1,p.distanceTo(b)/l) : 0
+          leaves.add(p,normal,c,offset+(1-offset)*t,phase,across,along,lo,hi)
           bases.push(b)
         }
       }
@@ -217,8 +218,8 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     for(let i=0;i<8;i++){
       const a=lean+i*Math.PI/4+.17*Math.sin(seed+3*i)
       const size=girth*(.58+.29*Math.cos(i*2.7+seed)+.25*Math.sin(i)**2)
-      const tilt=.35+.44*Math.sin(seed+i*6.9)
-      const cut=head.clone().add(radial(a,girth*(1.46+.15*Math.sin(i)),girth*(-.06+.39*Math.cos(i*5))))
+      const tilt=.24+.39*Math.sin(seed+i*6.9)
+      const cut=head.clone().add(radial(a,girth*(1.52+.19*Math.sin(i)),girth*(-.06+.39*Math.cos(i*5))))
       if(!far)scar(cut,size,a,i%3===0,tilt)
       cuts.push({a,cut,size})
     }
@@ -261,7 +262,13 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
         for (let k=0;k<12;k++) {
           const base = branch[2+2*(k%4)], bearing = dir+r.range(-1.9,1.9), width = r.range(.38,1.43), len = (base.y-.22)*r.range(.16,.99)
           const phase = r()*6.28
-          if (!far) shoot(base,bearing,width,len,i*100+j*12+k,1,phase)
+          if (!far) {
+            shoot(base,bearing,width,len,i*100+j*12+k,1,phase)
+            if(k%3===0 && j!==2) {
+              const fork = branch[1+k%7]
+              shoot(fork,bearing+.73,width*.76,len*.54,2000+i*100+j*12+k,1,phase+.81)
+            }
+          }
           else if (density && k<4) {
             // Four bent, tapering sprays follow real whip bearings. Vary their
             // roll and drop independently so no common lower edge survives.
