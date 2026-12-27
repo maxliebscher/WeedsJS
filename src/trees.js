@@ -1,3 +1,4 @@
+import { willow } from './willow.js'
 // Trees with real branches and leaf blades. CPU only: no renderer, shader or DOM. Metres, y up, stem base at the origin.
 import * as THREE from 'three'
 import { build, closeBlade, limbs, skeleton, stream } from './branching.js'
@@ -159,12 +160,13 @@ function lump(f, r) {
  * `fruit` from 0 to 1 is the share of twigs that bear, on forms that have a `fruit` entry.
  * `form` is a key of `treeForms` or an object with the same fields, `options.form` changes single fields.
  */
-export function growTree(form = 'apple', { seed = 1, density = 1, blossom = 0, blossomColour, fruit = 0, fruitColour, form: changes, detail = 'full' } = {}) {
+export function growTree(form = 'apple', { seed = 1, density = 1, blossom = 0, blossomColour, fruit = 0, fruitColour, season, form: changes, detail = 'full' } = {}) {
   if (typeof form === 'string' && !Object.hasOwn(treeForms, form)) throw new RangeError('Unknown tree form: ' + form)
   for (const [k, v] of Object.entries({ density, blossom, fruit })) if (!(v >= 0) || !Number.isFinite(v)) throw new RangeError(k + ' must be zero or more')
   const f = { ...(typeof form === 'string' ? treeForms[form] : form) }
   // Fewer twigs with sprays of simple leaves keep the same outline and shade. `spray` is the number of leaves in place of one.
   if (!['close', 'full', 'mid', 'low', 'far', 'horizon'].includes(detail)) throw new RangeError('Unknown tree detail: ' + detail)
+  if (form === 'willow' && detail !== 'horizon') return willow({ ...f, ...changes, seed, density, detail, season })
   const close = detail === 'close'
   if (detail === 'mid') Object.assign(f, { points: Math.round(f.points * 0.6), step: f.step * 1.3, reach: f.reach * 1.25, kill: f.kill * 1.25, tip: f.tip * 1.5, clusters: Math.round(f.clusters * 0.62), leaf: f.leaf.map(v => v * 1.8), ...(f.lobes ? { lobes: 3 } : { spray: 4 }) })
   else if (detail !== 'full' && !close) Object.assign(f, { points: Math.round(f.points * 0.3), step: f.step * 1.8, reach: f.reach * 1.6, kill: f.kill * 1.7, tip: f.tip * 2.2, clusters: Math.round(f.clusters * 0.45), leaf: f.leaf.map(v => v * 3), lobes: 0, spray: f.lobes ? 6 : 4 })
@@ -210,32 +212,11 @@ export function plantTrees(prototypes, places, { wood, leaves }) {
  * `height` is the total height, `trunk` the height of the head, `girth` the radius of the trunk, `spread` how far the rods lean out (0 to 1).
  * `density: 0` shows bare rods as in winter. Returns `{ wood, leaves, nodes }` like `growTree`.
  */
-export function growPollard({ seed = 1, height = 4.6, trunk = 1.8, girth = 0.24, rods = 64, spread = 0.55, density = 1, detail = 'full', leaf = [0.11, 0.022], green = [0x7d8a4e, 0x8d9a5c, 0x6a7842], bark = 0x5d5344 } = {}) {
+export function growPollard({ season, seed = 1, height = 4.6, trunk = 1.8, girth = 0.24, rods = 64, spread = 0.55, density = 1, detail = 'full', leaf = [0.11, 0.022], green = [0x7d8a4e, 0x8d9a5c, 0x6a7842], bark = 0x5d5344 } = {}) {
   for (const [k, v] of Object.entries({ height, trunk, girth, rods })) if (!(v > 0) || !Number.isFinite(v)) throw new RangeError(k + ' must be more than zero')
   if (trunk >= height) throw new RangeError('trunk must be shorter than the whole tree')
   if (!(density >= 0) || !Number.isFinite(density)) throw new RangeError('density must be zero or more')
-  if (!['full', 'mid', 'low', 'far'].includes(detail)) throw new RangeError('Unknown tree detail: ' + detail)
-  const level = { full: [1, 6, 13, 1], mid: [0.7, 4, 8, 1.7], low: [0.4, 3, 5, 3], far: [0.2, 2, 3, 5.2] }[detail], r = stream(seed * 4391 + 29), nodes = []
-  const add = (p, parent, dir, radius) => { nodes.push({ p, parent, dir, radius, kids: [] }); if (parent >= 0) nodes[parent].kids.push(nodes.length - 1); return nodes.length - 1 }
-  // Trunk with a slight lean, widest at the head where the cuts have healed over.
-  const lean = new THREE.Vector3(r.range(-0.14, 0.14), 1, r.range(-0.14, 0.14)).normalize(), parts = detail === 'far' ? 2 : 6
-  let last = add(new THREE.Vector3(0, -0.1, 0), -1, lean.clone(), girth * 1.15)
-  for (let i = 1; i <= parts; i++) { const t = i / parts, d = lean.clone(); d.x += r.range(-0.07, 0.07); d.z += r.range(-0.07, 0.07); d.normalize(); last = add(nodes[last].p.clone().addScaledVector(d, (trunk + 0.1) / parts), last, d, girth * (t < 0.6 ? 1 : 1 + (t - 0.6) * 1.1)) }
-  const top = add(nodes[last].p.clone().addScaledVector(lean, girth * 0.9), last, lean.clone(), girth * 0.85), head = nodes[last].p, count = Math.max(6, Math.round(rods * level[0])), tip = 0.004 * Math.min(level[3], 2.5)
-  const f = { bark, green, leaf: [leaf[0] * level[3], leaf[1] * level[3] * (detail === 'far' ? 1.5 : 1)], clusters: level[2], step: (height - trunk) / level[1], tip, centre: trunk + (height - trunk) * 0.4, crown: [height * 0.3, (height - trunk) / 2, height * 0.3] }
-  for (let i = 0; i < count; i++) {
-    // Even spread over the head: upright rods in the middle, leaning ones at the rim.
-    const q = Math.sqrt((i + 0.5) / count), a = i * 2.39996 + r.range(-0.2, 0.2), out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), tilt = q * spread * r.range(0.8, 1.25), length = (height - trunk) * r.range(0.78, 1.04) * (1 - 0.16 * q), thick = r.range(0.011, 0.02) * Math.min(level[3], 2)
-    const d = new THREE.Vector3(0, 1, 0).addScaledVector(out, tilt * 1.5).normalize()
-    let at = add(head.clone().addScaledVector(out, girth * 1.1 * q).addScaledVector(lean, girth * (0.75 - 0.6 * q)), top, d.clone(), thick)
-    for (let k = 1; k <= level[1]; k++) {
-      d.y += 0.13 * 6 / level[1] * tilt; d.x += r.range(-0.045, 0.045); d.z += r.range(-0.045, 0.045); d.normalize()
-      at = add(nodes[at].p.clone().addScaledVector(d, length / level[1]), at, d.clone(), thick + (tip - thick) * k / level[1])
-    }
-  }
-  // Rods bear leaves from about a third of their length.
-  const bearing = nodes.map(n => n.p.y > trunk + (height - trunk) * 0.24 ? { ...n, radius: 0 } : { ...n, radius: Infinity })
-  return { wood: limbs(nodes, f), leaves: foliage(bearing, f, r, { density }), nodes: nodes.length }
+  return willow({ seed, height, trunk, girth, rods, spread, density, detail, leaf, green, bark, season })
 }
 
 /** Pine or spruce for whole woods: straight stem and whorls of drooping boughs, a few hundred triangles. Returns `{ wood, leaves }`. */

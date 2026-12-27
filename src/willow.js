@@ -1,0 +1,138 @@
+import { Color, Float32BufferAttribute, Vector3 } from 'three'
+import { build, stream } from './branching.js'
+
+const radial = (a, r, y) => new Vector3(Math.cos(a) * r, y, Math.sin(a) * r)
+const up = new Vector3(0, 1, 0)
+function batch() {
+  const pos = [], nor = [], uv = [], col = [], sway = []
+  return {
+    add(p, n, c, t = 0, phase = 0, u = 0, v = 0) {
+      pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); col.push(c.r, c.g, c.b)
+      uv.push(u, v); sway.push(t, phase)
+    },
+    finish() {
+      return build(pos, nor, uv, col).setAttribute('willowSway', new Float32BufferAttribute(sway, 2))
+    }
+  }
+}
+
+// Keep the blade bases and summer colours. Reversible growth never moves a bud.
+function calendar(leaves, bases, season) {
+  const { position, color } = leaves.attributes, summer = color.array.slice(), rest = position.array.slice()
+  const gold = new Color(0xc89936), lime = new Color(0xa6bc56)
+  leaves.computeBoundingBox(); leaves.computeBoundingSphere()
+  function setSeason(value) {
+    const s = typeof value === 'string' ? ['spring','summer','autumn','winter'].indexOf(value) : value
+    if (!(s >= 0 && s <= 4 && Number.isFinite(s))) throw new RangeError('Expected spring through winter or 0 to 4')
+    const size = s < 1 ? .68 + .32*s : s < 2 ? 1 : s < 3 ? 3-s : .68*(s-3)
+    const tint = s < 1 || s > 3 ? lime : gold, mix = s < 1 ? .55*(1-s) : s > 3 ? .55 : Math.min(.86, s-1)
+    leaves.setDrawRange(0, size ? position.count : 0)
+    for (let i = 0; i < position.count; i++) {
+      const j = i*3, b = bases[i], k = mix * (.55 + summer[j+1]*1.4)
+      position.setXYZ(i, b.x+(rest[j]-b.x)*size, b.y+(rest[j+1]-b.y)*size, b.z+(rest[j+2]-b.z)*size)
+      color.setXYZ(i, summer[j]*(1-mix)+tint.r*k, summer[j+1]*(1-mix)+tint.g*k, summer[j+2]*(1-mix)+tint.b*k)
+    }
+    position.needsUpdate = color.needsUpdate = true
+  }
+  setSeason(season)
+  return setSeason
+}
+
+export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth = .54, height, leaf, green, bark, density, season = 1 }) {
+  const level = ['close','full','mid','low','far'].indexOf(detail)
+  if (level < 0) throw new RangeError('Unknown tree detail: ' + detail)
+  const poll = rods !== undefined, far = level === 4, r = stream(seed*7919+13)
+  const wood = batch(), leaves = batch(), bases = [], brown = new Color(bark), twig = new Color(0x877237)
+  let nodes = 0
+  // Transport the section along each limb. Longitudinal furrows deepen towards the foot.
+  function limb(path, radius, sides, rough = 0, phase = 0, moving = false) {
+    let last, axis = new Vector3(1,0,0)
+    nodes += path.length
+    for (let j = 0; j < path.length; j++) {
+      const p = path[j], t = j/(path.length-1), d = path[Math.min(j+1,path.length-1)].clone().sub(path[Math.max(0,j-1)]).normalize()
+      if (Math.abs(axis.dot(d)) > .99) axis = up.clone()
+      const cross = d.clone().cross(axis).normalize(), ring = []
+      axis = cross.clone().cross(d)
+      for (let i = 0; i < sides; i++) {
+        const a = i*2*Math.PI/sides + rough*.09*Math.sin(t*5+i*0.0+seed)
+        const n = axis.clone().multiplyScalar(Math.cos(a)).addScaledVector(cross,Math.sin(a))
+        const groove = rough*(.5+.5*Math.cos(a*7+t*3))**4
+        const q = p.clone().addScaledVector(n,radius(t)*(1-.18*groove+.07*rough*Math.sin(3*a+seed)))
+        const c = (moving ? twig : brown).clone().multiplyScalar((.81+.19*t)*(1-.68*groove))
+        ring.push(() => wood.add(q,n,c,moving?t:0,phase,i/sides,t))
+      }
+      if (last) for (let i = 0; i < sides; i++) {
+        const k = (i+1)%sides
+        last[i](); last[k](); ring[i](); ring[i](); last[k](); ring[k]()
+      }
+      last = ring
+    }
+  }
+  const steps = (n, fn) => Array.from({length:n+1}, (_,i) => fn(i/n))
+  const lean = r()*6.28, stem = t => radial(lean,trunk*(.22*t+.05*Math.sin(t*4)),trunk*t-.09*(1-t))
+  const head = stem(1), thick = t => girth*(1+.7*(1-t)**6+(poll?.58*t**6:-.24*t))
+  limb(steps([24,16,8,5,3][level],stem),thick,[112,64,24,12,6][level],1)
+  if (!far) for (let i = 0; i < 9; i++) {
+    const a = lean+i*2.4, reach = girth*(2+.95*Math.sin(i*17))
+    limb(steps(5,t => radial(a,reach*t,girth*(1.55*(1-t)**3-.19))),t => girth*(.54-.48*t),8,1)
+  }
+  function knot(p, size, hollow) {
+    const profile = hollow ? [[-.8,.45],[0,1],[.58,.85],[.67,.6],[.34,.49],[.15,.01]] : [[-.85,.3],[0,1],[.7,.74],[.95,.01]]
+    limb(profile.map(([y])=>p.clone().addScaledVector(up,y*size)),t=>size*profile[Math.round(t*(profile.length-1))][1],level<2?24:9,1)
+  }
+  if (!far) {
+    knot(head,girth*(poll?1.62:.83),poll)
+    for (let i=0;i<6;i++) knot(stem(.22+.12*i).add(radial(i*2.4+lean,girth*.85,0)),girth*(.23+.19*Math.sin(i)**2))
+  }
+  function shoot(base, angle, reach, length, id, age = 1) {
+    const phase = r()*6.28, rng = stream(seed*1301+id*71), count = [14,10,6,3,2][level]
+    const path = steps(count,t => base.clone().add(radial(angle,reach*(poll?t*(1.28-.28*t):1-(1-t)**4),
+      poll?length*t:length*(.29*t-1.29*t**1.45))).add(radial(angle+1.57,.085*t*Math.sin(phase+t*7),0)))
+    limb(path,t => (.009*age*(1-t)+.002)*[1,1,1.25,1.7,2][level],level?3:5,0,phase,true)
+    const scale = [1,1,1.65,2.7,4][level], n = Math.round(length*density*24/(scale*scale))
+    for (let i=0;i<n;i++) {
+      const t = (poll?.22:0)+(poll?.78:1)*(i+rng())/n, j = Math.floor(t*count)
+      const b = path[j].clone().lerp(path[j+1],t*count-j), a = phase+i*2.4+rng()*.42
+      const l = leaf[0]*scale*rng.range(.72,1.23)*(1-.48*t**5), w = leaf[1]*scale*.5
+      const end = b.clone().add(radial(a,l*.74,l*(poll?rng.range(-.45,.8):rng.range(-.93,-.33))))
+      const mid = b.clone().lerp(end,.42).addScaledVector(up,l*.14), side = radial(a+1.57,w,w*rng.range(-.7,.7))
+      const left = mid.clone().sub(side), right = mid.clone().add(side)
+      const c = new Color(rng.pick(green)).multiplyScalar(.62+.43*t+.23*Math.sin(phase))
+      function face(x,y,z) {
+        const normal = y.clone().sub(x).cross(z.clone().sub(x)).normalize()
+        for (const p of [x,y,z]) { leaves.add(p,normal,c,t,phase); bases.push(b) }
+      }
+      if (!level) {
+        mid.y += w*.26
+        face(b,right,mid); face(mid,right,end); face(b,mid,left); face(left,mid,end)
+      } else if (level<3) { face(b,right,left); face(left,right,end) }
+      else face(b,right.clone().lerp(end,.35).add(side),left.clone().lerp(end,.35).sub(side))
+    }
+  }
+  if (poll) {
+    for (let i=0;i<rods;i++) {
+      const a = i*2.4+lean, q = Math.sqrt((i+.5)/rods), age = 1+Math.floor(r()*3)
+      const base = head.clone().add(radial(a,girth*(.53+.68*q),girth*.19))
+      if (!far && i%10===0) knot(base,girth*.63,true)
+      const len = (height-trunk)*(.49+.17*age)*r.range(.87,1.03)*(1-.13*q)
+      if (!far || i%2===0) shoot(base,a,len*q*spread*1.35,len,i,age)
+    }
+  } else {
+    for (let i=0;i<8;i++) {
+      const a = lean+i*2.4+r()*.45, reach = crown[0]*r.range(.3,.72), rise = centre-trunk+crown[1]*(.98-reach/crown[0])
+      const arm = steps(6,t => head.clone().add(radial(a,reach*t**1.4,rise*(1.42*t-.42*t*t))).add(radial(a+1.57,.32*Math.sin(t*5),0)))
+      limb(arm,t=>.225*(1-t)**1.5+.046,level<2?12:5,.66)
+      for (let j=0;j<7;j++) {
+        const start = arm[3+j%4], dir = a+r.range(-1.85,1.85), out = r.range(.86,2.1), lift = r.range(.45,1.86)
+        const branch = steps(4,t=>start.clone().add(radial(dir,out*t,lift*(1.7*t-.7*t*t))))
+        limb(branch,t=>.068-.055*t,level<2?7:3)
+        for (let k=0;k<12;k++) {
+          const base = branch[1+k%4], bearing = dir+r.range(-1.9,1.9), width = r.range(.28,1.35), len = (base.y-.22)*r.range(.3,.99)
+          if (!far || k%3===0) shoot(base,bearing,width,len,i*100+j*12+k)
+        }
+      }
+    }
+  }
+  const blades = leaves.finish()
+  return { wood: wood.finish(), leaves: blades, nodes, setSeason: calendar(blades,bases,season) }
+}
