@@ -264,22 +264,23 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
           const phase = r()*6.28
           if (!far) {
             shoot(base,bearing,width,len,i*100+j*12+k,1,phase)
-            if(k%3===0 && j!==2) {
-              const fork = branch[1+k%7]
-              shoot(fork,bearing+.73,width*.76,len*.54,2000+i*100+j*12+k,1,phase+.81)
+            if((k%3===0 || k===7) && j!==2) {
+              const fork = branch[k===7?8:1+k%7]
+              shoot(fork,bearing+.73,width*.71,len*.59,2000+i*100+j*12+k,1,phase+.81)
             }
           }
           else if (density && k<4) {
             // Four bent, tapering sprays follow real whip bearings. Vary their
             // roll and drop independently so no common lower edge survives.
-            const b = base, mid = b.clone().add(radial(bearing,width*.83,-.28-.62*Math.cos(phase)**2))
-            const tip = b.clone().add(radial(bearing,width, -Math.min(b.y-.18,len*1.14)))
-            const side = radial(phase,.22*Math.sqrt(density),.32*Math.sin(phase))
+            const b = k===0 ? start : base
+            const mid = base.clone().add(radial(bearing,width*.68,.04-.48*Math.cos(phase)**2))
+            const tip = base.clone().add(radial(bearing,width, -Math.min(base.y-.18,len*1.04)))
+            const side = radial(phase,.285*Math.sqrt(density),.43*Math.sin(phase))
             const left = mid.clone().sub(side), right = mid.clone().add(side)
             const c = new Color(green[(i+j+k)%green.length])
             for (const p of [b,left,right,left,tip,right]) {
               const f = p===tip?1:p===b?0:.15
-              leaves.add(p,radial(bearing,.64,.78),c,f,phase,p===left?-1:p===right?1:0,-1-f)
+              leaves.add(p,radial(bearing,.49,.87),c,f,phase,p===left?-1:p===right?1:0,-1-f)
               bases.push(b)
             }
           }

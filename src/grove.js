@@ -73,8 +73,8 @@ function moving(source,shared,glow,band){
         if(vBark.w<-.5){
           vec2 uv=(vBark.xz+vBark.y*vec2(.31,-.23))*16.;
           float gap=grain(uv)+.37*grain(uv*3.1);
-          if(gap<.61+.28*abs(vDamp))discard;
-          diffuseColor.rgb*=.31+.32*gap;
+          if(gap<.59+.27*abs(vDamp))discard;
+          diffuseColor.rgb*=.39+.34*gap;
         }
         if(vRange<5. && vBark.w>=0.){
           float rib=1.-smoothstep(.015,.095,abs(vDamp));
