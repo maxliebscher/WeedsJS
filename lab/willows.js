@@ -12,6 +12,10 @@ const sun = new T.DirectionalLight(0xffedc1,3.55)
 sun.position.set(-3,12,-29)
 sun.target.position.set(0,0,-5)
 scene.add(sun.target)
+// Cool fill reflected from the water lifts the shaded side of the bark.
+const bounce=new T.DirectionalLight(0xc9e4ff,.84)
+bounce.position.set(-5,2,4)
+scene.add(bounce)
 scene.add(sun,new T.HemisphereLight(0xe4f3ff,0xba9561,1.56))
 const draw=riverbank(scene,renderer,sun)
 const species = [3,7,11,13].map((seed,i)=>['close','full','mid','low','far'].map((detail,j)=>{
@@ -23,7 +27,7 @@ const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}
 const grove=createGrove(species,places,{wood:material,leaves:material,glow:.58,cull:true})
 scene.add(grove.group)
 const slider=document.querySelector('input'), stats=document.querySelector('output')
-const views=[[-10,1.7,15,0,3.8,-3],[1,1.7,2,0,1.45,0],[-5.25,1.7,-4.5,-.75,2.38,-9],[-6,1.7,13,0,4.7,-3],[-5,1.7,6,0,3,0],[-44,1.7,21,0,4,-26]]
+const views=[[-10,1.7,15,0,3.8,-3],[1,1.7,2,0,1.45,0],[-6.3,1.7,-5.75,-.75,2.28,-9],[-6,1.7,13,0,4.7,-3],[-5,1.7,6,0,3,0],[-44,1.7,21,0,4,-26],[.36,1.7,1.12,0,1.21,0]]
 const wind=new T.Vector3()
 const buttons=document.querySelectorAll('button'), dateLabel=document.querySelector('span')
 const names=['Spring','Summer','Autumn','Winter','Spring']

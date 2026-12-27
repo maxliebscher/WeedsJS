@@ -97,9 +97,15 @@ function moving(source,shared,glow,band){
           float grit=grain((q.xz+q.y*vec2(.31,.77))*210.)+.72*grain(r*9.);
           float fibres=grain(p*vec2(4.,2.)+vec2(grain(r*3.),0.));
           float ridge=.54+.35*smoothstep(.11,.24,seam+.055*(grit-.9))+.36*fibres;
-          vec3 bark=diffuseColor.rgb*ridge*(.78+.46*grit+.11*patchiness);
+          // Small scales follow the larger ridges.
+          vec2 fibreUV=vec2(4.*r.x+1.3*fibres,2.4*p.y+.4*grain(q.xz*32.));
+          float fissure=grain(fibreUV)+.36*grain(2.4*fibreUV)+.17*grit;
+          float flakes=smoothstep(.43,.88,fissure)-.6*smoothstep(1.,1.4,fissure);
+          float detail=mix(1.,.51+.91*flakes,1.-smoothstep(2.,6.,vRange));
+          vec3 bark=diffuseColor.rgb*ridge*detail*(.71+.56*grit+.11*patchiness);
           float moss=smoothstep(.86,1.35,.72*vDamp+.52*patchiness+.42*grit-.47*q.y);
-          bark=mix(bark,vec3(.072,.101,.022)*grit*ridge,moss);
+          float exposed=smoothstep(.018,.083,max(diffuseColor.r,diffuseColor.g));
+          bark=mix(bark,vec3(.072,.101,.022)*grit*ridge,moss*exposed);
           diffuseColor.rgb=mix(bark,diffuseColor.rgb,smoothstep(9.,30.,vRange));
         }`}`)
     }

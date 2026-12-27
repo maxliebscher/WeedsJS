@@ -74,20 +74,20 @@ export function riverbank(scene,renderer,sun) {
   // Stagger understory, woodland and emergent poplars in clumps.
   const forest=stream(443)
   const distant=['alder','oak','poplar','broad','shrub'].map((name,i)=>
-    growTree(name,{seed:7+i*11,detail:'low',density:.67}))
+    growTree(name,{seed:7+i*11,detail:'low',density:.73,form:{points:135,clusters:7,leaf:[.56,.32]}}))
   const hedge=[]
-  for(let i=0;i<18;i++){
-    const centreZ=forest.range(-115,29), centreX=forest.range(27,58)
+  for(let i=0;i<15;i++){
+    const centreZ=forest.range(-115,29), centreX=forest.range(33,62)
     for(let j=0;j<7;j++){
       const tree=j===0?2:j<3?1:j<5?3:j===5?0:4
       const x=centreX+forest.range(-4,6)-j*1.35,z=centreZ+forest.range(-8,8)
-      const scale=forest.range(.54,.97)*(tree===2?.86:1)
+      const scale=forest.range(.54,.97)*(tree===2?.66:1)
       hedge.push({tree,at:[x,height(x,z)-.48,z],scale,tall:forest.range(.81,1.26),
         tone:forest.range(.62,1.17),turn:forest()*6.28})
     }
   }
   const foliage = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  foliage.emissive.setHex(0x252f23)
+  foliage.emissive.setHex(0x31372d)
   const horizon = plantTrees(distant,hedge,{wood:foliage,leaves:foliage})
   for(const mesh of horizon.children)mesh.castShadow=false
   scene.add(horizon)
@@ -145,16 +145,20 @@ export function riverbank(scene,renderer,sun) {
       const k=size*rng.range(.68,1.3)*(belt?1:.64+.72*wet)
       stem.scale.set(k*1.25,k*rng.range(.77,1.14),k*1.25)
       stem.updateMatrix()
+      const row=Math.max(0,Math.round(-z/9))
+      const clearance=Math.hypot(x-Math.sin(row*4),z+9*row)
       mesh.setMatrixAt(n,stem.matrix)
       if(!drifts && !belt)c.setRGB(1.47-.57*wet,1.17+.24*wet,.83+.31*wet)
       else c.setRGB(1.12,1,.87)
-      mesh.setColorAt(n++,c.multiplyScalar(rng.range(.86,1.43)))
+      c.multiplyScalar(rng.range(.86,1.43))
+      if(clearance<(row%2?.46:.9)+(drifts?.63:0))continue
+      mesh.setColorAt(n++,c)
     }
     mesh.count=n
     mesh.receiveShadow=true
     scene.add(mesh)
   }
-  patch('meadow',6600,.32,10,.88,46,'mid')
+  patch('meadow',6600,.32,10,.88,46)
   patch('painterly',4200,.44,18,1.04,54)
   patch('meadow',3400,.3,7,1.3,155)
   patch('meadow',3300,8,29,1.3,55)
@@ -162,7 +166,7 @@ export function riverbank(scene,renderer,sun) {
   patch('reeds',690,-.31,.27,.68,54)
   patch('cattail',146,-.24,.39,.69,41,'mid')
   patch('oxeyeDaisy',260,.62,8,1.08,36,'far',15)
-  patch('brownKnapweed',117,.84,7,1.07,36,'far',9)
+  patch('brownKnapweed',105,.84,7,.93,36,'far',9)
   patch('yarrow',105,.72,4,.86,40,'mid',8)
   // Mirror the eye, forward and up about the water line. The reflected
   // camera reverses handedness, so reverse screen X once when sampling.

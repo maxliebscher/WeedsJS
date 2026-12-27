@@ -63,9 +63,9 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       for (let i = 0; i < sides; i++) {
         const a = i*2*Math.PI/sides + rough*.09*Math.sin(t*5+seed)
         const n = axis.clone().multiplyScalar(Math.cos(a)).addScaledVector(cross,Math.sin(a))
-        const groove = rough*(.5+.5*Math.cos(a*7+t*3))**4
+        const groove = rough*(.5+.5*Math.cos(a*Math.min(11,Math.floor(sides/3))+t*3+1.6*Math.sin(a*3+5*t)))**3
         const q = p.clone().addScaledVector(n,radius(t)*(1-.18*groove+.07*rough*Math.sin(3*a+seed)))
-        const c = (moving ? twig : brown).clone().multiplyScalar((.81+.19*t)*(1-.68*groove))
+        const c = (moving ? twig : brown).clone().multiplyScalar((moving?.81+.19*t:1.26-.26*t)*(1-.65*groove))
         ring.push(() => wood.add(q,n,c,moving ? offset+(1-offset)*t : 0,phase,i/sides,rough ? t : -1))
       }
       if (last) for (let i = 0; i < sides; i++) {
@@ -93,9 +93,9 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       const split = 23*twist+2.6*Math.sin(5*a+7*t-seed)
       const seam = (.5+.5*Math.sin(grain))**2
       const cleft = (.5+.5*Math.sin(split))**6
-      const furrow = Math.max(seam,.86*cleft)
+      const furrow = Math.max(seam,.86*cleft)*(.82+.18*Math.sin(t*21+7*u))
       let relief = flare+.058*Math.sin(5*u+2*t)+.052*Math.cos(3*u-3*t)
-      if(level<3)relief -= (.089*furrow+.018*cleft)*Math.min(1,girth/.36)
+      if(level<3)relief -= (.078*furrow+.029*cleft)*Math.min(1,girth/.36)
       for (let k=0;k<5;k++) {
         const d = 2-2*Math.cos(u-2.4*k), h = (t-.26-.14*k)*trunk/girth
         relief += (.15+.09*Math.sin(k*9))*Math.exp(-12*d-2.8*h*h)
@@ -106,9 +106,9 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       const wound = 2+2*Math.cos(u+.39+.16*dy+.044*Math.sin(dy*6+seed))
       const rim = wound*15+dy*dy*1.64+.11*Math.sin(19*a+dy)
       const hollow = level<3 ? 1/(1+Math.exp(12*(rim-.61))) : 0
-      relief += .13*Math.exp(-4*(rim-1)**2)-.58*hollow
-      if (poll) relief += (.13+.21*Math.cos(6*u+1.6*Math.sin(3*u)))*t**5
-      const crownRise = far ? 0 : poll ? t**18 : t**10
+      relief += .13*Math.exp(-4*(rim-1)**2)-.49*hollow
+      if (poll) relief += (.06+.16*Math.cos(6*u+1.6*Math.sin(3*u)))*t**4
+      const crownRise = far ? 0 : poll ? t**12 : t**10
       const q = centre.clone().add(radial(a,(thick(t)+girth*relief)*(1-(poll?.84:.48)*crownRise),girth*crownRise*(poll?.79+.18*Math.sin(6*u):1.05+.31*Math.sin(3*u))))
       const c = brown.clone().multiplyScalar((1.43+.22*t)*(1-.76*furrow)*(1-.92*hollow))
       ring.push({q,c})
@@ -168,13 +168,13 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     limb(path,t => (.009*age*(1-t)+.002)*[1,1,1.25,1.7,2][level],level?3:5,0,phase,true,offset)
     // Older rods carry short laterals. Their first ring inherits the parent bend.
     if (poll && !far && age > 1) {
-      const forks = (age-1)*5
+      const forks = (age-1)*6
       for (let k=0;k<forks;k++) {
         const j = Math.round(count*(.29+.58*k/forks))
-        shoot(path[j],angle+k*2.4,.28+.16*Math.sin(k+id),length*(.31-.16*j/count),1000+id*16+k,1,phase,j/count)
+        shoot(path[j],angle+k*2.4,.28+.16*Math.sin(k+id),length*(.34-.15*j/count),1000+id*16+k,1,phase,j/count)
       }
     }
-    const scale = [1,1,1.65,2.32,4][level], n = Math.round(length*density*(poll?43:32)/(scale*scale))
+    const scale = [1,1,1.65,2.32,4][level], n = Math.round(length*density*(poll?49:32)/(scale*scale))
     for (let i=0;i<n;i++) {
       const t = (poll?.22:0)+(poll?.78:1)*(i+rng())/n, j = Math.floor(t*count)
       const b = path[j].clone().lerp(path[j+1],t*count-j), a = phase+i*2.4+rng()*.42
@@ -219,14 +219,14 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       const a=lean+i*Math.PI/4+.17*Math.sin(seed+3*i)
       const size=girth*(.58+.29*Math.cos(i*2.7+seed)+.25*Math.sin(i)**2)
       const tilt=.24+.39*Math.sin(seed+i*6.9)
-      const cut=head.clone().add(radial(a,girth*(1.52+.19*Math.sin(i)),girth*(-.06+.39*Math.cos(i*5))))
+      const cut=head.clone().add(radial(a,girth*(1.52+.19*Math.sin(i)),girth*(-.17+.46*Math.cos(i*5))))
       if(!far)scar(cut,size,a,i%3===0,tilt)
       cuts.push({a,cut,size})
     }
     for (let i=0;i<rods;i++) {
       const {a:axis,cut,size}=cuts[i%cuts.length]
       const a = axis+r.range(-.56,.56), q = Math.sqrt((i+.5)/rods), age = 1+Math.floor(r()*3)
-      const base = cut.clone().add(radial(axis,-size*.34,size*.55)).add(radial(a+1.57,size*.42*Math.sin(i*2.4),0))
+      const base = cut.clone().add(radial(axis,-size*.34,size*.47)).add(radial(a+1.57,size*.34*Math.sin(i*2.4),0))
       const len = (height-trunk)*(.49+.17*age)*r.range(.87,1.03)*(1-.13*q)
       const reach = len*q*spread*r.range(.71,1.52)
       if (!far || i%2===0) shoot(far ? head : base,a,reach,len,i,age)
@@ -237,11 +237,11 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     const leaders = []
     const form = stream(seed*913+7)
     for (let i=0;i<3;i++) {
-      const a=lean+i*2.094+form.range(-.24,.24), start=stem(.68+.095*i)
+      const a=lean+i*2.094+form.range(-.24,.24), start=stem(.62+.095*i)
       const length=trunk*form.range(1.12,1.58), spread=form.range(.59,1.24)
-      const path=steps(10,t=>start.clone().add(radial(a,spread*(.1+t**1.47),length*t))
+      const path=steps(10,t=>start.clone().add(radial(a,spread*(.025+t**1.36),length*t))
         .add(radial(a+1.57,.14*Math.sin(t*5+i)*t,0)))
-      limb(far?[path[0],path[5],path[10]]:path,t=>girth*(.56-.34*t),[32,18,10,6,4][level],.53)
+      limb(far?[path[0],path[5],path[10]]:path,t=>girth*(.57-.35*t)*(.23+.77*Math.min(1,t*5)),[32,18,10,6,4][level],.53)
       leaders.push({a,path})
     }
     for (let i=0;i<8;i++) {
