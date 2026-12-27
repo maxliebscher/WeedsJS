@@ -7,6 +7,7 @@ import {
 import {random,finite,positive,unit} from './seed.js'
 import {contactUniforms} from './contact-node.js'
 import {seasonName,seasonalDrying} from './seasons.js'
+import {windSide,windTime} from './wind-time.js'
 export {random,cellSeed,finite,positive,unit} from './seed.js'
 
 // Integer IDs for the bounded square [-limit, limit). Fall back to
@@ -21,6 +22,7 @@ export function tileKeyFor(limit){
 // smoothed vector, so turning a gust does not rotate a world-sized wave or
 // restart it at the origin. Advance this object once per host frame.
 export function createGrassWind(x=0,z=0){
+  let elapsed=0
   const wind={
     x:finite(x,'wind.x'), z:finite(z,'wind.z'), offsetX:0, offsetZ:0, gusts:1,
     advance(deltaSeconds,targetX=wind.x,targetZ=wind.z){
@@ -28,11 +30,16 @@ export function createGrassWind(x=0,z=0){
       finite(targetX,'targetX')
       finite(targetZ,'targetZ')
       if(deltaSeconds===0)return wind
-      const response=4.8, alpha=-Math.expm1(-response*deltaSeconds)
+      // Steering and travel share the uneven clock, so a steady wind never
+      // carries the gusts backwards.
+      const step=windTime(elapsed+deltaSeconds)-windTime(elapsed)
+      const side=windSide(elapsed+deltaSeconds)-windSide(elapsed)
+      elapsed+=deltaSeconds
+      const response=4.8, alpha=-Math.expm1(-response*step)
       const dx=(targetX-wind.x)*alpha, dz=(targetZ-wind.z)*alpha
       // Exact integral of a first-order response for a constant target.
-      wind.offsetX+=2*(targetX*deltaSeconds-dx/response)
-      wind.offsetZ+=2*(targetZ*deltaSeconds-dz/response)
+      wind.offsetX+=2*(targetX*step-dx/response-targetZ*side)
+      wind.offsetZ+=2*(targetZ*step-dz/response+targetX*side)
       wind.x+=dx
       wind.z+=dz
       if(!targetX&&!targetZ&&Math.hypot(wind.x,wind.z)<.0005){
@@ -53,7 +60,7 @@ export function fieldState(group,windDirection,height,conditions={}){
   positive(direction.length(),'windDirection length')
   direction.normalize()
   const u={
-    time:uniform(0),wind:uniform(.65),direction:uniform(direction),eye:uniform(new T.Vector3()),
+    time:uniform(0),windTime:uniform(0),wind:uniform(.65),direction:uniform(direction),eye:uniform(new T.Vector3()),
     flowX:uniform(new T.Vector4()),flowZ:uniform(new T.Vector4()),drift:uniform(new T.Vector2()),
     height:uniform(height),growth:uniform(1),gusts:uniform(1),
     contact:uniform(new T.Vector2()),press:uniform(0),radius:uniform(.53),debug:uniform(0),
@@ -89,6 +96,8 @@ export function fieldState(group,windDirection,height,conditions={}){
     if(u.contacts)u.contacts.update(group.matrixWorld)
     eye.applyMatrix4(inverse)
     u.time.value=finite(time,'time')
+    const blown=u.windTime.value=windTime(time)
+    const side=windSide(time)
     // A scalar follows the field's own bearing. A vector is horizontal
     // weather in world space. Project both the force and the sampling frame.
     const fx=u.flowX.value,fz=u.flowZ.value,drift=u.drift.value
@@ -97,8 +106,8 @@ export function fieldState(group,windDirection,height,conditions={}){
       direction.copy(defaultDirection)
       u.wind.value=finite(wind,'wind')
       drift.copy(direction).multiplyScalar(1.3)
-      fx.set(1,0,0,-drift.x*time)
-      fz.set(0,0,1,-drift.y*time)
+      fx.set(1,0,0,drift.y*side-drift.x*blown)
+      fz.set(0,0,1,-drift.x*side-drift.y*blown)
     }else{
       const x=finite(wind.x,'wind.x'), z=finite(wind.z,'wind.z')
       u.gusts.value=T.MathUtils.clamp(finite(wind.gusts??1,'wind.gusts'),0,1)
@@ -109,7 +118,7 @@ export function fieldState(group,windDirection,height,conditions={}){
       direction.normalize()
       const m=group.matrixWorld.elements
       drift.set(2*x,2*z)
-      const ox=wind.offsetX??drift.x*time, oz=wind.offsetZ??drift.y*time
+      const ox=wind.offsetX??drift.x*blown-drift.y*side, oz=wind.offsetZ??drift.y*blown+drift.x*side
       fx.set(m[0],m[4],m[8],m[12]-finite(ox,'wind.offsetX'))
       fz.set(m[2],m[6],m[10],m[14]-finite(oz,'wind.offsetZ'))
     }

@@ -209,7 +209,7 @@ function bladeMaterial(style, profile, u, distance){
   const gust=gustNode(root,u,lag)
   const exposure=profile.shelter?attribute('windExposure','float'):float(1)
   const pressure=u.wind.mul(exposure)
-  const flutter=sin(u.time.mul(4.2).add(info.x.mul(7)).add(age.mul(3))).mul(mix(lawn?.024:.020,.004,far))
+  const flutter=sin(u.windTime.mul(4.2).add(info.x.mul(7)).add(age.mul(3))).mul(mix(lawn?.024:.020,.004,far))
   const give=mix(.23,lawn?.96:.90,tall).mul(flex.mul(.21).add(1)).mul(float(1).sub(stalk.mul(.55)))
   const wind=u.direction.mul(gust).add(axis.mul(flutter.mul(u.gusts))).mul(pressure).mul(give)
   const delta=p.sub(u.contact), radius=length(delta)
