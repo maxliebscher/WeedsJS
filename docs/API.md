@@ -688,9 +688,30 @@ scene.add(plantTrees(trees, [
 - **Close level** · `detail: 'close'` is meant for the last six to ten metres before the viewer. It keeps every branch and leaf of `full` in its place, but gives each blade its true outline, fold and stalk, bends the limbs and rounds the fruit, at five to six times the triangles. `growShrub` takes it too and rounds the petals. `closeLeaves(material)` and `closeBark(material)` from `weedsjs/close` add veins, spots, furrows and lichen to standard materials of the classic renderer; they fade with the size of a pixel. Each material takes one kind of detail: calling the same one again leaves it unchanged, another one throws. `closePlant(material, species)` does the same for leafy vegetables from `weedsjs/geometry`, see `?view=garden`. In a grove, put the level first: `{ tree, upTo: 8, wood: closeBark(...), leaves: closeLeaves(...) }`. See `?view=close` on the example page.
 - **Fruit** · `fruit` from 0 to 1 is the share of twigs that bear, on `apple`, `pear`, `cherry` and `citrus`. `fruitColour` changes the colour, for example `0xd8c23a` for lemons. Fruit joins the leaf geometry, so a tree stays two draws. `detail: 'far'` leaves it out.
 - **Cypress** · `growCypress({ seed, height, spread, foot, ragged, detail })` grows a columnar evergreen for `plantTrees`. `spread` is the largest radius, `foot` the height of the lowest sprays. `detail: 'low'` keeps the outline with about a tenth of the triangles, `'far'` with about a fiftieth.
-- **Pollard** · `growPollard({ seed, height, trunk, girth, rods, spread, density, detail })` grows a willow cut back to a head: short trunk, straight rods in a sheaf. `spread` from 0 to 1 opens the sheaf, `density: 0` shows the bare rods of winter. It takes the same four levels of detail. See `?view=pollard` on the example page.
+- **Pollard** · `growPollard({ seed, height, trunk, girth, rods, spread, density, detail, season })` grows an old white willow. The default 64 rods represent one to three years of growth. Older rods carry short laterals. `spread` from 0 to 1 opens the sheaf.
 - **Light** · Leaf normals point out of the crown, so a tree shades as one body.
-- **Limits** · Trees do not sway. Growing a full tree takes a moment, so do it once or in a worker.
+- **Limits** · Static meshes stay still. Use a grove for animated trees. Grow prototypes once or in a worker.
+
+#### Willows by the river
+
+![Weeping and pollarded willows reflected in the river](media/willows.webp)
+
+[Example](../lab/willows.js) · [Interactive lab](https://maxliebscher.github.io/WeedsJS/willows.html) · [Bark at one metre](media/willow-bark.webp)
+
+Select **Close** to see individual whips, or **Bark** for the shaded side of the trunk. At `close` and `full` the default leaf lengths stay below 15 cm on the weeping willow and 12.4 cm on the pollard. Coarser levels use larger shapes to represent groups of leaves. The weeping form has three main leaders. Each pollard groups its rods around eight old cuts.
+
+```js
+import { growTree, growPollard } from 'weedsjs/trees'
+
+const weeping = growTree('willow', { seed: 3, season: 'spring' })
+const pollard = growPollard({ seed: 7, season: 'winter' })
+weeping.setSeason(1.5)
+pollard.setSeason('summer')
+```
+
+Both forms support `close`, `full`, `mid`, `low` and `far`. The separate generic `horizon` silhouette has no seasonal controls. Use the same seed across levels. Call `setSeason` on each prototype when the date changes. Values 0, 1, 2, 3 and 4 mean spring, summer, autumn, winter and spring again. Fractional dates interpolate leaf size and colour. At `close` and `full`, spring catkins occupy the end of the leaf buffer. They shrink away before summer. Winter sets the leaf draw range to zero. Respect `leaves.drawRange.count` when exporting or counting triangles. The wood stays fixed and leaf buffers remain available for the next spring. Use `density: 0` for permanently bare branches.
+
+For WebGL use `createGrove` with vertex colours and double-sided Lambert leaves. The grove adds procedural bark grain, pale undersides and wind. The four floats of `willowSway` store distance fraction, phase and the two neighbouring stem fractions. Grove levels made entirely of willow meshes overlap within 12% of each boundary. Complementary screen-space masks trade pixels between them. Budget two draws per visible prototype and level, including both levels during a transition, before shadow passes. The grove supplies a matching depth material for directional shadows. The far level uses sparse tapered sprays with procedural gaps in the colour pass. Static planting does not include shader detail or wind. The example counts the half-resolution planar reflection and the sun shadow pass alongside the main view.
 
 ## Conifers
 
