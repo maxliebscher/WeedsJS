@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/WeedsJS/"><img src="docs/media/field-loop.gif" width="100%" alt="Sunflowers and barley in the wind, ripening grapes, autumn leaves, a window box, climbing roses, meadow flowers, a dandelion setting seed, giant ferns on a root crossing, tomatoes and a cutaway of a root bed, a water lily opening and a ball rolling through grass"></a>
+  <a href="https://maxliebscher.github.io/WeedsJS/"><img src="docs/media/field-loop.webp" width="100%" alt="Sunflowers and barley in the wind, ripening grapes, autumn leaves, a window box, climbing roses, meadow flowers, a dandelion setting seed, giant ferns on a root crossing, tomatoes and a cutaway of a root bed, a water lily opening and a ball rolling through grass"></a>
 </p>
 
 <p align="center">
