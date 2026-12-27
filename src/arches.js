@@ -201,6 +201,7 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
   const map=surfaceMap()
   const material=new MeshStandardMaterial({map,color:new Color(1.42,1.42,1.42),vertexColors:true,side:DoubleSide})
   const time={value:0},wind={value:0}
+  material.customProgramCacheKey=()=>'weedsjs-climbing-plant-v1'
   material.onBeforeCompile=shader=>{
     shader.uniforms.vineTime=time
     shader.uniforms.vineWind=wind
@@ -212,8 +213,8 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
   }
   const mesh=new Mesh(geometry,material)
   return {mesh,update(seconds,strength=.5){
-    time.value=seconds
-    wind.value=strength
+    time.value=finite(seconds,'seconds')
+    wind.value=finite(strength,'strength')
   },dispose(){
     map.dispose()
     geometry.dispose()
