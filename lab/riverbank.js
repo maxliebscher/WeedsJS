@@ -6,6 +6,12 @@ import { labBackdrop } from './horizon.js'
 
 const edge = z => -3.55+.64*Math.sin(z*.43)+.26*Math.sin(z*1.14)+.11*Math.sin(z*3.4)
 const waterLine = -.46
+// Push the turf lip out over a shelf of wet silt. Plant roots use the
+// same cross section, including where two heights share one x position.
+function bankX(d,z) {
+  const lip=.21+.13*Math.cos(z*1.35)+.055*Math.sin(z*4.3)
+  return edge(z)+d-lip*Math.exp(-32*(d-.37)**2)-.22*Math.exp(-44*(d+.14)**2)
+}
 function height(x,z) {
   const d=x-edge(z)
   return -.9+.89*T.MathUtils.smoothstep(d,-.72,.76)
@@ -30,13 +36,13 @@ export function riverbank(scene,renderer,sun) {
     `)
   }
   scene.add(sky)
-  const ground = new T.PlaneGeometry(1,1,46,510)
+  const ground = new T.PlaneGeometry(1,1,64,790)
   const pos=ground.attributes.position, colours=[], c=new T.Color()
   for(let i=0;i<pos.count;i++){
     const u=pos.getX(i)+.5,z=-pos.getY(i)*204-71
     const d=-1+5*u+85*u**6,x=edge(z)+d,y=height(x,z)
-    pos.setXYZ(i,x,y,z)
-    c.setHex(0x62422c).lerp(new T.Color(0x6d8039),T.MathUtils.smoothstep(d+.3*rng(),.54,1.3))
+    pos.setXYZ(i,bankX(d,z),y,z)
+    c.setHex(0x514735).lerp(new T.Color(0x6d8039),T.MathUtils.smoothstep(d+.3*rng(),.31,.83))
     c.multiplyScalar((.54+.28*Math.sin(.53*x+.34*z)*Math.cos(.27*z)+.12*rng())*(1+.58*y))
     colours.push(c.r,c.g,c.b)
   }
@@ -58,59 +64,106 @@ export function riverbank(scene,renderer,sun) {
       vec2 p=bank.xz+vec2(bank.y*.61,bank.y*.24);
       float grit=fleck(6.*p)+.74*fleck(p*28.)+.61*fleck(p*120.);
       float wet=smoothstep(-.46,-.31,bank.y+grit*.034);
-      diffuseColor.rgb*=mix(.48,1.,wet)*(.18+.69*grit);
+      float silt=1.-smoothstep(-.4,-.17,bank.y+.08*(grit-1.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.096,.081,.064),silt*.58);
+      diffuseColor.rgb*=mix(.51,1.,wet)*(.18+.69*grit);
     `)
   }
   soil.receiveShadow=true
   scene.add(soil)
-  const distant = [7,15,28].map(seed=>growTree('broad',{seed,detail:'low',density:.58}))
-  const hedge = Array.from({length:44},(_,i)=>{
-    const x=rng.range(49,62), z=rng.range(-150,30)
-    return {tree:i%3,at:[x,height(x,z)-1.2,z],scale:rng.range(.46,.79),tone:rng.range(.54,1.04),turn:rng()*6.28}
-  })
+  // Stagger understory, woodland and emergent poplars in clumps.
+  const forest=stream(443)
+  const distant=['alder','oak','poplar','broad','shrub'].map((name,i)=>
+    growTree(name,{seed:7+i*11,detail:'low',density:.67}))
+  const hedge=[]
+  for(let i=0;i<18;i++){
+    const centreZ=forest.range(-115,29), centreX=forest.range(27,58)
+    for(let j=0;j<7;j++){
+      const tree=j===0?2:j<3?1:j<5?3:j===5?0:4
+      const x=centreX+forest.range(-4,6)-j*1.35,z=centreZ+forest.range(-8,8)
+      const scale=forest.range(.54,.97)*(tree===2?.86:1)
+      hedge.push({tree,at:[x,height(x,z)-.48,z],scale,tall:forest.range(.81,1.26),
+        tone:forest.range(.62,1.17),turn:forest()*6.28})
+    }
+  }
   const foliage = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  foliage.emissive.setHex(0x474e49)
+  foliage.emissive.setHex(0x252f23)
   const horizon = plantTrees(distant,hedge,{wood:foliage,leaves:foliage})
   for(const mesh of horizon.children)mesh.castShadow=false
   scene.add(horizon)
-  const stone = new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshLambertMaterial(),520)
-  const pebble = new T.Object3D()
-  for(let i=0;i<stone.count;i++){
-    const z=rng.range(-23,16), x=edge(z)+rng.range(-.21,.69)
-    pebble.position.set(x,height(x,z)-.015,z)
-    const w=rng.range(.026,.13)
-    pebble.scale.set(w,.55*w,1.42*w)
-    pebble.rotation.set(rng()*.52,rng()*6.28,.34)
-    pebble.updateMatrix()
-    stone.setMatrixAt(i,pebble.matrix)
-    stone.setColorAt(i,c.setHex(0x95836b).multiplyScalar(rng.range(.36,1.12)))
+  // Exposed rootlets branch from the cut edge and taper into the mud.
+  const roots=[], rootRng=stream(892)
+  function root(start,length,radius,drift,split){
+    const path=[]
+    for(let i=0;i<=7;i++){
+      const t=i/7, z=start.z+t*drift
+      path.push(new T.Vector3(start.x-(split?.65:.27)*(1-Math.exp(-7*t))+.035*Math.sin(t*7),
+        start.y-length*t*t+.017*Math.sin(t*9),z))
+    }
+    const tube=new T.TubeGeometry(new T.CatmullRomCurve3(path),7,radius,4,false)
+    const p=tube.attributes.position, centre=new T.Vector3(), v=new T.Vector3()
+    for(let j=0;j<=7;j++){
+      centre.set(0,0,0)
+      for(let k=0;k<4;k++)centre.add(v.fromBufferAttribute(p,j*5+k))
+      centre.multiplyScalar(.25)
+      for(let k=0;k<=4;k++){
+        const i=j*5+k
+        v.fromBufferAttribute(p,i).lerp(centre,.91*j/7)
+        p.setXYZ(i,v.x,v.y,v.z)
+      }
+    }
+    for(const i of tube.index.array)roots.push(p.getX(i),p.getY(i),p.getZ(i))
+    if(split)root(path[2],length*.71,radius*.48,-drift*.54,false)
+    tube.dispose()
   }
-  stone.receiveShadow=true
-  scene.add(stone)
+  for(let i=0;i<94;i++){
+    const z=rootRng.range(-19,15)
+    root(new T.Vector3(edge(z)+.46,-.19,z),rootRng.range(.15,.43),rootRng.range(.009,.039),rootRng.range(-.42,.42),i%2===0)
+  }
+  const rootGeo=new T.BufferGeometry()
+  rootGeo.setAttribute('position',new T.Float32BufferAttribute(roots,3))
+  rootGeo.computeVertexNormals()
+  const exposed=new T.Mesh(rootGeo,new T.MeshLambertMaterial({color:0x705038}))
+  exposed.receiveShadow=true
+  scene.add(exposed)
   const stem=new T.Object3D(), material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
-  function patch(name,count,min,max,size,span) {
-    const geo=createPlantGeometry(name,{lod:'mid',seed:7}), mesh=new T.InstancedMesh(geo,material,count)
+  // Use the same moisture bands to vary grass height and pigment. The
+  // meadow continues up the slope, thinning to seed heads on the ridge.
+  function patch(name,count,min,max,size,span,lod='far',drifts=0) {
+    const geo=createPlantGeometry(name,{lod,seed:7}), mesh=new T.InstancedMesh(geo,material,count)
+    const belt=name==='cattail'||name==='reeds'
+    const centres=Array.from({length:drifts},()=>[rng.range(-19,12),rng.range(min,max)])
     let n=0
     for(let i=0;i<count;i++){
-      const z=15-rng()*span, x=edge(z)+rng.range(min,max)
-      if(name!=='meadow' && Math.sin(z*1.23)+Math.sin(z*.52)<.24)continue
-      stem.position.set(x,height(x,z)-.014,z)
+      const centre=centres[i%drifts]
+      const z=centre?centre[0]+(rng()+rng()-1)*2.3:15-rng()*span
+      const d=centre?Math.max(.38,centre[1]+(rng()+rng()-1)*.92):rng.range(min,max)
+      const x=edge(z)+d, wet=.5+.24*Math.sin(z*.63+x*1.72)+.26*Math.cos(.92*z-.61*x)
+      if(belt && Math.sin(z*.71)+.5*Math.sin(z*1.92)<-.34)continue
+      stem.position.set(bankX(d,z),height(x,z)-.04,z)
       stem.rotation.y=rng()*6.28
-      const k=size*rng.range(.46,1.43)*(.98+.23*Math.sin(2.6*x+z))
-      stem.scale.set(k,k*rng.range(.71,1.22),k)
+      const k=size*rng.range(.68,1.3)*(belt?1:.64+.72*wet)
+      stem.scale.set(k*1.25,k*rng.range(.77,1.14),k*1.25)
       stem.updateMatrix()
       mesh.setMatrixAt(n,stem.matrix)
-      mesh.setColorAt(n++,c.setRGB(1.13,1,.75).multiplyScalar(rng.range(.57,1.34)))
+      if(!drifts && !belt)c.setRGB(1.47-.57*wet,1.17+.24*wet,.83+.31*wet)
+      else c.setRGB(1.12,1,.87)
+      mesh.setColorAt(n++,c.multiplyScalar(rng.range(.86,1.43)))
     }
     mesh.count=n
     mesh.receiveShadow=true
     scene.add(mesh)
   }
-  patch('meadow',7200,.63,9,.9,45)
-  patch('meadow',2800,.5,6,1.14,155)
-  patch('reeds',370,-.32,.42,.71,62)
-  patch('cattail',94,-.24,.5,.75,45)
-  patch('yarrow',105,.72,3,.68,40)
+  patch('meadow',6600,.32,10,.88,46,'mid')
+  patch('painterly',4200,.44,18,1.04,54)
+  patch('meadow',3400,.3,7,1.3,155)
+  patch('meadow',3300,8,29,1.3,55)
+  patch('hay',850,1.3,17,.81,47)
+  patch('reeds',690,-.31,.27,.68,54)
+  patch('cattail',146,-.24,.39,.69,41,'mid')
+  patch('oxeyeDaisy',260,.62,8,1.08,36,'far',15)
+  patch('brownKnapweed',117,.84,7,1.07,36,'far',9)
+  patch('yarrow',105,.72,4,.86,40,'mid',8)
   // Mirror the eye, forward and up about the water line. The reflected
   // camera reverses handedness, so reverse screen X once when sampling.
   const mirror=new T.PerspectiveCamera(), target=new T.Vector3(), pixels=new T.Vector2()
