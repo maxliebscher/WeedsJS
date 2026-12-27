@@ -2,6 +2,7 @@
 // leaves let the light through. Metres, y up. Needs only Three.js and trees from `weedsjs/trees`.
 import * as THREE from 'three'
 import {growTree} from './trees.js'
+import {windTime} from './wind-time.js'
 
 /** Reach of the details in metres for a tree of ordinary size. */
 export const groveReach=Object.freeze({full:20,mid:50,low:130,far:Infinity})
@@ -219,7 +220,7 @@ export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=f
   return{group,levelOf:i=>rows[i].level,
     /** Returns how many trees changed their detail, so that a host with a still shadow map knows when to draw it again. */
     update(camera,seconds=0,wind){
-      shared.uWind.value.w=seconds;if(wind){shared.uWind.value.x=wind.x;shared.uWind.value.z=wind.z}
+      shared.uWind.value.w=windTime(seconds);if(wind){shared.uWind.value.x=wind.x;shared.uWind.value.z=wind.z}
       camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld);group.updateWorldMatrix(true,false);group.worldToLocal(eye)
       const moved=fade?!eye.equals(last):!(eye.distanceTo(last)<STEP)
       let turned=false

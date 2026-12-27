@@ -2,6 +2,7 @@
 // on the CPU: no renderer, shader or DOM. Metres, y up.
 import * as THREE from 'three'
 import { build, stream } from './branching.js'
+import { windTime } from './wind-time.js'
 
 const need = (ok, text) => { if (!ok) throw new RangeError(text) }, sat = x => Math.min(1, Math.max(0, x))
 /** Height of the point where the leaflets meet, as part of the card. Below it runs the stalk. */
@@ -140,7 +141,7 @@ export function createPalmateWind(material, options = {}) {
   }
   material.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '/palmate-wind' }
   material.needsUpdate = true
-  const handle = { uniforms, update(seconds, force) { uniforms.uPalmTime.value = seconds; if (force !== undefined) uniforms.uPalmWind.value.z = force } }
+  const handle = { uniforms, update(seconds, force) { uniforms.uPalmTime.value = windTime(seconds); if (force !== undefined) uniforms.uPalmWind.value.z = force } }
   winds.set(material, handle)
   return handle
 }

@@ -1,6 +1,7 @@
 import {BufferGeometry,Color,DataTexture,LinearFilter,LinearMipmapLinearFilter,DoubleSide,Float32BufferAttribute,Mesh,MeshStandardMaterial,Vector3} from 'three'
 import {cellSeed,positive,random,finite} from './seed.js'
 import {blade,cluster,template,tau,vinePixels} from './vine-form.js'
+import {windTime} from './wind-time.js'
 
 const v=(...args)=>new Vector3(...args)
 const offset=(p,d,length)=>p.clone().addScaledVector(d,length)
@@ -213,7 +214,7 @@ export function createClimbingPlant({curves,species='houseVine',lod='near',seed=
   }
   const mesh=new Mesh(geometry,material)
   return {mesh,update(seconds,strength=.5){
-    time.value=finite(seconds,'seconds')
+    time.value=windTime(finite(seconds,'seconds'))
     wind.value=finite(strength,'strength')
   },dispose(){
     map.dispose()

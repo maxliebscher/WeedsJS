@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {Group,PerspectiveCamera} from 'three/webgpu'
+import {Group,MeshStandardMaterial,PerspectiveCamera} from 'three/webgpu'
+import {createClimbingPlant} from 'weedsjs/arches'
+import {createGrove,growLevels} from 'weedsjs/grove'
+import {createPalmateWind} from 'weedsjs/palmate'
+import {createTurf} from 'weedsjs/turf'
+import {guides} from '../lab/arch-guides.js'
 import {createGrassWind,fieldState} from '../src/foliage.js'
 import {windTime} from '../src/wind-time.js'
 
@@ -71,6 +76,30 @@ test('leaf flutter and water surge do not fall into a loop',()=>{
   const flutter=record(u=>Math.sin(u.windTime.value*3.54))
   const surge=record(u=>.72*Math.sin(u.windTime.value*1.21)+.29*Math.sin(u.windTime.value*.74))
   for(const samples of [flutter,surge])assert.ok(likeness(samples)<.5)
+})
+
+test('trees, turf, climbing plants and hand-shaped leaves for WebGLRenderer read the same clock',()=>{
+  const patched=material=>{
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''}
+    material.onBeforeCompile(shader)
+    return shader.uniforms
+  }
+  const plain=()=>new MeshStandardMaterial()
+  const grove=createGrove([growLevels('shrub',{seed:3},{low:Infinity})],[{at:[0,0,0]}],{wood:plain(),leaves:plain()})
+  const turf=createTurf(),vine=createClimbingPlant({curves:guides('arch'),seed:42}),palm=createPalmateWind(plain())
+  for(const time of [0,17.3,940]){
+    grove.update(camera,time)
+    turf.update(camera,time)
+    vine.update(time)
+    palm.update(time)
+    assert.equal(palm.uniforms.uPalmTime.value,windTime(time))
+    assert.equal(patched(vine.mesh.material).vineTime.value,windTime(time))
+    assert.equal(patched(turf.rings[0].material).uTurf.value.w,windTime(time))
+    assert.equal(patched(grove.group.children[0].material).uWind.value.w,windTime(time))
+  }
+  grove.dispose()
+  turf.dispose()
+  vine.dispose()
 })
 
 test('the same time gives the same wind after a jump or a rewind, on every plot',()=>{
