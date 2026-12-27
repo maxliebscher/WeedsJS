@@ -76,27 +76,40 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     }
   }
   const steps = (n, fn) => Array.from({length:n+1}, (_,i) => fn(i/n))
-  const lean = r()*6.28, stem = t => radial(lean,trunk*(.32*t+.072*Math.sin(t*4)),trunk*t-.09*(1-t))
-  const head = stem(1), thick = t => girth*(1+.7*(1-t)**6+(poll?.58*t**6:-.24*t))
+  const lean = r()*6.28, stem = t => radial(lean,trunk*(.35*t+.034*Math.sin(t*4)),trunk*t-.09*(1-t))
+  const head = stem(1), thick = t => girth*(1+.43*(1-t)**5+(poll?.58*t**6:-.29*t+.16*t**5))
   // One continuous surface from the tips of the buttresses to the fork.
   // Place the rings horizontally so a leaning bole never cuts across its foot.
-  const sides = [144,80,40,20,6][level], rows = [56,32,14,8,3][level]
+  const sides = [240,112,48,20,6][level], rows = [82,40,16,8,3][level]
   const rings = []
   for (let j=0;j<=rows;j++) {
     const t = (j/rows)**1.22, centre = stem(t), ring = []
     for (let i=0;i<sides;i++) {
       const a = i*2*Math.PI/sides, u = a-lean
-      const root = (.5+.5*Math.cos(7*u+.64*Math.sin(3*u)+.56*Math.sin(5*t)))**5
-      const flare = (1-t)**9*root*(1.04+.42*Math.sin(4*u))
-      const seam = (.5+.5*Math.sin(19*a+2*Math.sin(6*t+3*a)+seed))**6
-      let relief = flare+.09*Math.sin(5*u+3*t)+.06*Math.cos(3*u-4*t)-.047*seam
+      const root = (.5+.5*Math.cos(7*u+.93*Math.sin(3*u)+.56*Math.sin(5*t)))**(4+10*(1-t)**9)
+      const flare = (1-t)**10*root*(1.52+.8*Math.sin(4*u))
+      const twist = a+.032*Math.sin(6*t+4*a)+.014*Math.sin(14*t-7*a)
+      const grain = 36*twist+1.6*Math.sin(11*a+seed+3*t)+.64*Math.cos(17*a-5*t)
+      const split = 23*twist+2.6*Math.sin(5*a+7*t-seed)
+      const seam = (.5+.5*Math.sin(grain))**2
+      const cleft = (.5+.5*Math.sin(split))**6
+      const furrow = Math.max(seam,.86*cleft)
+      let relief = flare+.058*Math.sin(5*u+2*t)+.052*Math.cos(3*u-3*t)
+      if(level<3)relief -= (.089*furrow+.018*cleft)*Math.min(1,girth/.36)
       for (let k=0;k<5;k++) {
         const d = 2-2*Math.cos(u-2.4*k), h = (t-.26-.14*k)*trunk/girth
-        relief += (.21+.08*Math.sin(k*9))*Math.exp(-9*d-6*h*h)
+        relief += (.15+.09*Math.sin(k*9))*Math.exp(-12*d-2.8*h*h)
       }
-      const crownRise = poll || far ? 0 : t**12
-      const q = centre.clone().add(radial(a,(thick(t)+girth*relief)*(1-.96*crownRise),girth*crownRise*(.84+.3*Math.sin(4*a))))
-      const c = brown.clone().multiplyScalar((.82+.24*t)*(1-.42*seam))
+      // A split on the tension side opens into the trunk. Warp the lip
+      // along the grain so the callus and its recess share every edge.
+      const dy = (t-(poll?.46:.59))*trunk/girth
+      const wound = 2+2*Math.cos(u+.39+.16*dy+.044*Math.sin(dy*6+seed))
+      const rim = wound*15+dy*dy*1.64+.11*Math.sin(19*a+dy)
+      const hollow = level<3 ? 1/(1+Math.exp(12*(rim-.61))) : 0
+      relief += .13*Math.exp(-4*(rim-1)**2)-.58*hollow
+      const crownRise = poll || far ? 0 : t**10
+      const q = centre.clone().add(radial(a,(thick(t)+girth*relief)*(1-.48*crownRise),girth*crownRise*(1.05+.31*Math.sin(3*u))))
+      const c = brown.clone().multiplyScalar((1.43+.22*t)*(1-.76*furrow)*(1-.92*hollow))
       ring.push({q,c})
     }
     rings.push(ring)
@@ -208,12 +221,29 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       if (!far || i%2===0) shoot(far ? head : base,a,reach,len,i,age)
     }
   } else {
+    // Three leaders split at different heights. Secondary limbs depart
+    // from rings along those leaders, never all from one point at the top.
+    const leaders = []
+    const form = stream(seed*913+7)
+    for (let i=0;i<3;i++) {
+      const a=lean+i*2.094+form.range(-.24,.24), start=stem(.68+.095*i)
+      const length=trunk*form.range(1.12,1.58), spread=form.range(.59,1.24)
+      const path=steps(10,t=>start.clone().add(radial(a,spread*(.1+t**1.47),length*t))
+        .add(radial(a+1.57,.14*Math.sin(t*5+i)*t,0)))
+      limb(far?[path[0],path[5],path[10]]:path,t=>girth*(.56-.34*t),[32,18,10,6,4][level],.53)
+      leaders.push({a,path})
+    }
     for (let i=0;i<8;i++) {
-      const a = lean+i*2.4+r()*.45, reach = crown[0]*r.range(.3,.72), rise = centre-trunk+crown[1]*(.98-reach/crown[0])
-      const arm = steps(6,t => head.clone().add(radial(a,reach*t**1.4,rise*(1.42*t-.42*t*t))).add(radial(a+1.57,.32*Math.sin(t*5),0)))
-      limb(far ? [head,arm[3],arm[6]] : arm,t=>.225*(1-t)**1.5+.046,level<2?12:5,.66)
+      const leader=leaders[i%3], start=leader.path[i<3?10:i<6?7:5]
+      const a=leader.a+(i<3?.05:i<6?-.89:.8)+r.range(-.27,.27)
+      const reach=crown[0]*r.range(.22,.63)
+      const rise=centre+crown[1]*(i<3?.81:i<6?.57:.27)-start.y-reach*.39
+      const curl=form.range(-.45,.54)
+      const arm=steps(8,t=>start.clone().add(radial(a,reach*t**1.23,rise*(1.68*t-.68*t*t)))
+        .add(radial(a+1.57,curl*Math.sin(t*4.4),.12*Math.sin(t*7))))
+      limb(far ? [start,arm[4],arm[8]] : arm,t=>.122*(1-t)**1.5+.036,level<2?14:5,.5)
       for (let j=0;j<7;j++) {
-        const start = arm[3+j%4], dir = a+r.range(-1.85,1.85), out = r.range(.86,2.1), lift = r.range(.45,1.86)
+        const start = arm[3+j%6], dir = a+r.range(-1.85,1.85), out = r.range(.77,1.84), lift = r.range(.36,1.65)
         const branch = steps(4,t=>start.clone().add(radial(dir,out*t,lift*(1.7*t-.7*t*t))))
         if (!far) limb(branch,t=>.068-.055*t,level<2?7:3)
         for (let k=0;k<12;k++) {

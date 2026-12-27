@@ -91,8 +91,9 @@ function moving(source,shared,glow,band){
           float crack=abs(grain(p)-.5);
           float seam=min(crack+.16*grain(r*2.),abs(grain(r*1.6)-.48)*1.6+.21*grain(p));
           float grit=grain((q.xz+q.y*vec2(.31,.77))*210.)+.72*grain(r*9.);
-          float ridge=.27+smoothstep(.09,.27,seam+.095*(grit-.9));
-          vec3 bark=diffuseColor.rgb*ridge*(.65+.65*grit+.18*patchiness);
+          float fibres=grain(p*vec2(4.,2.)+vec2(grain(r*3.),0.));
+          float ridge=.54+.35*smoothstep(.11,.24,seam+.055*(grit-.9))+.36*fibres;
+          vec3 bark=diffuseColor.rgb*ridge*(.78+.46*grit+.11*patchiness);
           float moss=smoothstep(.86,1.35,.72*vDamp+.52*patchiness+.42*grit-.47*q.y);
           bark=mix(bark,vec3(.072,.101,.022)*grit*ridge,moss);
           diffuseColor.rgb=mix(bark,diffuseColor.rgb,smoothstep(9.,30.,vRange));
