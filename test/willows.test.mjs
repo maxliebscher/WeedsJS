@@ -43,3 +43,39 @@ test('willow levels overlap only across the transition, reusing instance buffers
   grove.dispose()
   wood.dispose()
 })
+
+test('spring catkins share the leaf draw and retire without rebuilding', () => {
+  for (const grow of [growPollard, options => growTree('willow',options)]) {
+    const tree = grow({seed:3,detail:'full'})
+    const {position,willowSway} = tree.leaves.attributes
+    const summer = tree.leaves.drawRange.count
+    assert.ok(summer > 0 && summer < position.count)
+    tree.setSeason('spring')
+    assert.equal(tree.leaves.drawRange.count,position.count)
+    const buds = position.array.slice(3*summer)
+    for (let i=summer;i<position.count;i++) {
+      const t = willowSway.getX(i)
+      assert.ok(t>=willowSway.getZ(i) && t<=willowSway.getW(i))
+    }
+    tree.setSeason('autumn')
+    assert.equal(tree.leaves.drawRange.count,summer)
+    tree.setSeason('winter')
+    assert.equal(tree.leaves.drawRange.count,0)
+    tree.setSeason(4)
+    assert.deepEqual(position.array.slice(3*summer),buds)
+  }
+})
+
+test('far sprays retain staggered tips and open space beneath the canopy', () => {
+  for(const seed of [1,3,7,11,55]){
+    const {wood,leaves} = growTree('willow',{seed,detail:'far'})
+    const p=leaves.attributes.position, t=leaves.attributes.willowSway
+    const heights = new Set()
+    for(let i=0;i<p.count;i++){
+      if(t.getX(i)===1)heights.add(Math.floor(p.getY(i)*10))
+      assert.ok(p.getY(i)>0)
+    }
+    assert.ok(heights.size>35)
+    assert.ok((wood.attributes.position.count+p.count)/3<700)
+  }
+})

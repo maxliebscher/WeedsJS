@@ -25,18 +25,26 @@ scene.add(grove.group)
 const slider=document.querySelector('input'), stats=document.querySelector('output')
 const views=[[-10,1.7,15,0,3.8,-3],[1,1.7,2,0,1.45,0],[-5.25,1.7,-4.5,-.75,2.38,-9],[-6,1.7,13,0,4.7,-3],[-5,1.7,6,0,3,0],[-44,1.7,21,0,4,-26]]
 const wind=new T.Vector3()
-let lastTriangles=-1,lastCalls=-1
+const buttons=document.querySelectorAll('button'), dateLabel=document.querySelector('span')
+const names=['Spring','Summer','Autumn','Winter','Spring']
+let lastTriangles=-1,lastCalls=-1,date=1
 function season(){
-  for(const levels of species)for(const {tree} of levels)tree.setSeason(+slider.value)
+  date=+slider.value
+  dateLabel.textContent=names[Math.round(date)]
+  slider.setAttribute('aria-valuetext',dateLabel.textContent)
+  for(const levels of species)for(const {tree} of levels)tree.setSeason(date)
 }
 function select(i){
   const [x,y,z,a,b,c]=views[i]
   camera.position.set(x,y,z); camera.lookAt(a,b,c)
   wind.set(i===4?2.8:.35,0,.1)
-  slider.value=i===3?3:1
-  season()
+  buttons.forEach((button,j)=>button.setAttribute('aria-pressed',j===i))
+  if(i===3 || date===3){
+    slider.value=i===3?3:1
+    season()
+  }
 }
-document.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>select(i))
+buttons.forEach((button,i)=>button.onclick=()=>select(i))
 slider.oninput=season
 function resize(){
   camera.aspect=innerWidth/innerHeight
@@ -48,7 +56,7 @@ resize()
 select(0)
 renderer.setAnimationLoop(time=>{
   grove.update(camera,time*.001,wind)
-  draw(camera,time*.001,+slider.value)
+  draw(camera,time*.001,date)
   const {triangles,calls}=renderer.info.render
   if(lastTriangles!==triangles||lastCalls!==calls){
     lastTriangles=triangles; lastCalls=calls
