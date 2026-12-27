@@ -6,12 +6,12 @@ const up = new Vector3(0, 1, 0)
 function batch() {
   const pos = [], nor = [], uv = [], col = [], sway = []
   return {
-    add(p, n, c, t = 0, phase = 0, u = 0, v = 0) {
+    add(p, n, c, t = 0, phase = 0, u = 0, v = 0, lo = t, hi = t) {
       pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); col.push(c.r, c.g, c.b)
-      uv.push(u, v); sway.push(t, phase)
+      uv.push(u, v); sway.push(t, phase, lo, hi)
     },
     finish() {
-      return build(pos, nor, uv, col).setAttribute('willowSway', new Float32BufferAttribute(sway, 2))
+      return build(pos, nor, uv, col).setAttribute('willowSway', new Float32BufferAttribute(sway, 4))
     }
   }
 }
@@ -109,9 +109,11 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       const mid = b.clone().lerp(end,.42).addScaledVector(up,l*.08), side = radial(a+1.57,w,w*rng.range(-.7,.7))
       const left = mid.clone().sub(side), right = mid.clone().add(side)
       const c = new Color(rng.pick(green)).multiplyScalar(.62+.43*t+.23*Math.sin(phase))
+      // Interpolate the same endpoint displacements as the stem under this bud.
+      const lo = offset+(1-offset)*j/count, hi = offset+(1-offset)*(j+1)/count
       function face(x,y,z) {
         const normal = y.clone().sub(x).cross(z.clone().sub(x)).normalize()
-        for (const p of [x,y,z]) { leaves.add(p,normal,c,offset+(1-offset)*t,phase); bases.push(b) }
+        for (const p of [x,y,z]) { leaves.add(p,normal,c,offset+(1-offset)*t,phase,0,0,lo,hi); bases.push(b) }
       }
       if (!level && (poll || b.y < 3.4)) {
         let previous = b, l0 = b, r0 = b
@@ -148,8 +150,8 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
         const branch = steps(4,t=>start.clone().add(radial(dir,out*t,lift*(1.7*t-.7*t*t))))
         if (!far) limb(branch,t=>.068-.055*t,level<2?7:3)
         if (far && density) {
-          const b = branch[4], tip = b.clone().add(radial(dir,.74,-b.y*.76))
-          const ring = steps(4,t=>b.clone().lerp(tip,.33).add(radial(t*6.283185,.75*Math.sqrt(density),0)))
+          const b = arm[j%4 < 2 ? 3 : 6], tip = branch[4].clone().add(radial(dir,.74,-b.y*.76))
+          const ring = steps(4,t=>branch[4].clone().lerp(tip,.22).add(radial(t*6.283185,.86*Math.sqrt(density),0)))
           for (let k=0;k<4;k++) for (const p of [b,ring[k],ring[k+1],tip,ring[k+1],ring[k]]) {
             leaves.add(p,p.clone().sub(b).setY(.42).normalize(),new Color(green[i%green.length]),p===tip?1:0,dir)
             bases.push(b)

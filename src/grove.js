@@ -25,25 +25,30 @@ function moving(source,shared,glow,band){
   m.customProgramCacheKey=()=>'weedsjs-grove-'+(leaf?'leaf':'wood')+Boolean(band)+source.customProgramCacheKey()
   m.onBeforeCompile=(s,r)=>{
     before?.call(source,s,r);Object.assign(s.uniforms,shared)
+    const bend=`transformed+=inverse(mat3(modelMatrix)*mat3(instanceMatrix))*groveBend(stood,rootAt,${leaf?'1.':'0.'});`
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>'+BEND).replace('#include <project_vertex>',`
       #ifdef USE_INSTANCING
         vec3 rootAt=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz;vec3 stood=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
         // Back into the space of the instance, so that shadows, fog and logarithmic depth keep working.
-        transformed+=inverse(mat3(modelMatrix)*mat3(instanceMatrix))*groveBend(stood,rootAt,${leaf?'1.':'0.'});
+        ${bend}
       #endif
       #include <project_vertex>`)
     if(band){
       s.uniforms.uBand={value:band}
       s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
-        attribute vec2 willowSway;
+        attribute vec4 willowSway;
+        float swingAt(float f,float phase,float seconds){
+          float t=seconds-1.3*f;
+          return f*f*(.21+.17*sin(t*1.7+phase)+.055*sin(t*3.7-phase));
+        }
         varying vec3 vBark;
         uniform vec3 uEye;
-        varying float vRange;`).replace(/transformed\+=inverse.*;/,`
+        varying float vRange;`).replace(bend,`
         vBark=vec3(position.x+position.z*.41,position.y,uv.y);
         vRange=distance(uEye,instanceMatrix[3].xyz)/length(instanceMatrix[0].xyz);
         float f=willowSway.x, phase=willowSway.y+dot(rootAt.xz,vec2(.31,.17));
-        float t=uWind.w-1.3*f;
-        float swing=f*f*(.21+.17*sin(t*1.7+phase)+.055*sin(t*3.7-phase));
+        float lo=willowSway.z,hi=willowSway.w;
+        float swing=mix(swingAt(lo,phase,uWind.w),swingAt(hi,phase,uWind.w),(f-lo)/max(.00001,hi-lo));
         vec3 delta=groveBend(stood,rootAt,0.)+vec3(uWind.x,0.,uWind.z)*swing;
         transformed+=inverse(mat3(modelMatrix)*mat3(instanceMatrix))*delta;`)
       s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
