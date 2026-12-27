@@ -17,17 +17,37 @@ function ground(x,y,color){
   scene.add(mesh)
 }
 ground(96,0,0x899455)
-ground(-104,-.06,0x69979e)
+ground(-104,-.002,0x69979e)
+// Soft contact at the foot, independent of the shadow map budget.
 const species = [3,7,11,13].map((seed,i)=>['close','full','mid','low','far'].map((detail,j)=>{
   const options={seed,detail}
   return {tree:i%2?growPollard(options):growTree('willow',options),upTo:[5,16,36,90,Infinity][j]}
 }))
 const places=Array.from({length:16},(_,i)=>({at:[Math.sin(i*4),0,-9*i],tree:i%4,turn:i*1.72,scale:1-.13*Math.sin(i)}))
+const shade = new T.Mesh(new T.PlaneGeometry(200,400),new T.ShaderMaterial({
+  transparent:true, depthWrite:false,
+  uniforms:{roots:{value:places.map(p=>new T.Vector2(p.at[0],p.at[2]))}},
+  vertexShader:`varying vec2 world;
+    void main(){vec4 p=modelMatrix*vec4(position,1.);world=p.xz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+  fragmentShader:`varying vec2 world;
+    uniform vec2 roots[16];
+    void main(){
+      float a=0.;
+      for(int i=0;i<16;i++){
+        vec2 p=world-roots[i];
+        a+=.48*exp(-dot(p,p)*2.)+.31*exp(-dot(p,p)*(i%2==0?.09:.34));
+      }
+      gl_FragColor=vec4(.05,.06,.025,a);
+    }`
+}))
+shade.position.set(96,.004,0)
+shade.rotation.x=-Math.PI/2
+scene.add(shade)
 const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 const grove=createGrove(species,places,{wood:material,leaves:material,glow:.26,cull:true})
 scene.add(grove.group)
 const slider=document.querySelector('input'), stats=document.querySelector('output')
-const views=[[-7,1.7,12,0,4,-3],[1,1.7,2,0,1.45,0],[-2,1.7,-6,-.75,2,-9],[-6,1.7,10,0,4,-3],[-5,1.7,6,0,3,0],[-44,1.7,21,0,4,-26]]
+const views=[[-7,1.7,13,0,4.7,-3],[1,1.7,2,0,1.45,0],[-4.7,1.7,-5,-.75,2.3,-9],[-6,1.7,13,0,4.7,-3],[-5,1.7,6,0,3,0],[-44,1.7,21,0,4,-26]]
 const wind=new T.Vector3()
 let view=0
 function season(){
@@ -57,6 +77,6 @@ renderer.setAnimationLoop(time=>{
   const {triangles,calls}=renderer.info.render
   if(!stats.textContent||stats.dataset.view!==String(view)){
     stats.dataset.view=view
-    stats.textContent=triangles+' triangles · '+calls+' calls including ground and water'
+    stats.textContent=triangles+' triangles · '+calls+' calls including bank and water'
   }
 })
