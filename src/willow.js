@@ -52,14 +52,12 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
   const flowers = []
   let nodes = 0
   // Transport the section along each limb. Longitudinal furrows deepen towards the foot.
-  function limb(path, radius, sides, rough = 0, phase = 0, moving = false, bowl = false, offset = 0) {
+  function limb(path, radius, sides, rough = 0, phase = 0, moving = false, offset = 0) {
     let last, axis = new Vector3(1,0,0)
     nodes += path.length
     for (let j = 0; j < path.length; j++) {
       const p = path[j], t = j/(path.length-1), d = path[Math.min(j+1,path.length-1)].clone().sub(path[Math.max(0,j-1)]).normalize()
       if (Math.abs(axis.dot(d)) > .99) axis = new Vector3(0,0,1)
-      if (bowl) d.copy(up)
-      if (j === 0 && rough === 1 && p.y < 0) d.copy(up)
       const cross = d.clone().cross(axis).normalize(), ring = []
       axis = cross.clone().cross(d)
       for (let i = 0; i < sides; i++) {
@@ -67,7 +65,7 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
         const n = axis.clone().multiplyScalar(Math.cos(a)).addScaledVector(cross,Math.sin(a))
         const groove = rough*(.5+.5*Math.cos(a*7+t*3))**4
         const q = p.clone().addScaledVector(n,radius(t)*(1-.18*groove+.07*rough*Math.sin(3*a+seed)))
-        const c = (moving ? twig : brown).clone().multiplyScalar((bowl && j>2 ? .14 : .81+.19*t)*(1-.68*groove))
+        const c = (moving ? twig : brown).clone().multiplyScalar((.81+.19*t)*(1-.68*groove))
         ring.push(() => wood.add(q,n,c,moving ? offset+(1-offset)*t : 0,phase,i/sides,rough ? t : -1))
       }
       if (last) for (let i = 0; i < sides; i++) {
@@ -153,7 +151,7 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     const rng = stream(seed*1301+id*71), count = offset ? (level<2?3:2) : [14,10,7,5,2][level]
     const path = steps(count,t => base.clone().add(radial(angle,reach*(poll?t*(1.28-.28*t):1-(1-t)**(3.2+1.4*Math.sin(phase))),
       poll?length*t:length*((.14+.24*Math.cos(phase))*t*(1-t)-t**1.24))).add(radial(angle+1.57,(.11+.12*Math.sin(phase))*t*Math.sin(phase+t*8),0)))
-    limb(path,t => (.009*age*(1-t)+.002)*[1,1,1.25,1.7,2][level],level?3:5,0,phase,true,false,offset)
+    limb(path,t => (.009*age*(1-t)+.002)*[1,1,1.25,1.7,2][level],level?3:5,0,phase,true,offset)
     // Older rods carry short laterals. Their first ring inherits the parent bend.
     if (poll && !far && age > 1) {
       const forks = (age-1)*5
@@ -174,9 +172,14 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       // Interpolate the same endpoint displacements as the stem under this bud.
       const lo = offset+(1-offset)*j/count, hi = offset+(1-offset)*(j+1)/count
       if (level<=1 && i%18===6 && id%3===0) flowers.push({b,a,t:offset+(1-offset)*t,phase,lo,hi})
+      let ridge = b, prior = b
       function face(x,y,z) {
         const normal = y.clone().sub(x).cross(z.clone().sub(x)).normalize()
-        for (const p of [x,y,z]) { leaves.add(p,normal,c,offset+(1-offset)*t,phase,0,0,lo,hi); bases.push(b) }
+        for (const p of [x,y,z]) {
+          const across = p===b || p===end || p===ridge || p===prior ? 0 : 1
+          leaves.add(p,normal,c,offset+(1-offset)*t,phase,across,0,lo,hi)
+          bases.push(b)
+        }
       }
       if (!level && (poll || b.y < 3.4)) {
         let previous = b, l0 = b, r0 = b
@@ -185,7 +188,8 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
           const axis = b.clone().lerp(end,u).addScaledVector(up,l*.072*bulge)
           const l1 = axis.clone().addScaledVector(side,-bulge)
           const r1 = axis.clone().addScaledVector(side,bulge)
-          axis.y += w*.18*bulge
+          axis.y += w*.27*bulge
+          prior = previous; ridge = axis
           if (k>1) { face(previous,r0,axis); face(l0,previous,axis) }
           if (k<4) { face(axis,r0,r1); face(l0,axis,l1) }
           previous=axis; l0=l1; r0=r1
