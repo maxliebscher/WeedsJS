@@ -45,12 +45,13 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
   const wood = batch(), leaves = batch(), bases = [], brown = new Color(bark), twig = new Color(0x877237)
   let nodes = 0
   // Transport the section along each limb. Longitudinal furrows deepen towards the foot.
-  function limb(path, radius, sides, rough = 0, phase = 0, moving = false) {
+  function limb(path, radius, sides, rough = 0, phase = 0, moving = false, bowl = false) {
     let last, axis = new Vector3(1,0,0)
     nodes += path.length
     for (let j = 0; j < path.length; j++) {
       const p = path[j], t = j/(path.length-1), d = path[Math.min(j+1,path.length-1)].clone().sub(path[Math.max(0,j-1)]).normalize()
       if (Math.abs(axis.dot(d)) > .99) axis = new Vector3(0,0,1)
+      if (bowl) d.copy(up)
       if (j === 0 && rough === 1 && p.y < 0) d.copy(up)
       const cross = d.clone().cross(axis).normalize(), ring = []
       axis = cross.clone().cross(d)
@@ -59,8 +60,8 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
         const n = axis.clone().multiplyScalar(Math.cos(a)).addScaledVector(cross,Math.sin(a))
         const groove = rough*(.5+.5*Math.cos(a*7+t*3))**4
         const q = p.clone().addScaledVector(n,radius(t)*(1-.18*groove+.07*rough*Math.sin(3*a+seed)))
-        const c = (moving ? twig : brown).clone().multiplyScalar((.81+.19*t)*(1-.68*groove))
-        ring.push(() => wood.add(q,n,c,moving?t:0,phase,i/sides,t))
+        const c = (moving ? twig : brown).clone().multiplyScalar((bowl && j>2 ? .14 : .81+.19*t)*(1-.68*groove))
+        ring.push(() => wood.add(q,n,c,moving?t:0,phase,i/sides,rough ? t : -1))
       }
       if (last) for (let i = 0; i < sides; i++) {
         const k = (i+1)%sides
@@ -79,11 +80,11 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
   }
   function knot(p, size, hollow) {
     const profile = hollow ? [[-.8,.45],[0,1],[.58,.85],[.67,.6],[.34,.49],[.15,.01]] : [[-.85,.3],[0,1],[.7,.74],[.95,.01]]
-    limb(profile.map(([y])=>p.clone().addScaledVector(up,y*size)),t=>size*profile[Math.round(t*(profile.length-1))][1],level<2?24:9,1)
+    limb(profile.map(([y])=>p.clone().addScaledVector(up,y*size)),t=>size*profile[Math.round(t*(profile.length-1))][1],level<2?24:9,1,0,false,true)
   }
   if (!far) {
     knot(head,girth*(poll?1.62:.83),poll)
-    for (let i=0;i<6;i++) knot(stem(.22+.12*i).add(radial(i*2.4+lean,girth*.85,0)),girth*(.23+.19*Math.sin(i)**2))
+    for (let i=0;i<6;i++) knot(stem(.22+.12*i).add(radial(i*2.4+lean,girth*.76,0)),girth*(.16+.31*Math.sin(i)**2))
   }
   function shoot(base, angle, reach, length, id, age = 1) {
     const phase = r()*6.28, rng = stream(seed*1301+id*71), count = [14,10,6,3,2][level]
@@ -113,8 +114,8 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
   if (poll) {
     for (let i=0;i<rods;i++) {
       const a = i*2.4+lean, q = Math.sqrt((i+.5)/rods), age = 1+Math.floor(r()*3)
-      const base = head.clone().add(radial(a,girth*(.53+.68*q),girth*.19))
-      if (!far && i%10===0) knot(base,girth*.63,true)
+      const base = head.clone().add(radial(a,girth*(.94+.34*q),girth*.46))
+      if (!far && i%10===0) knot(base,girth*.85,true)
       const len = (height-trunk)*(.49+.17*age)*r.range(.87,1.03)*(1-.13*q)
       if (!far || i%2===0) shoot(base,a,len*q*spread*1.35,len,i,age)
     }

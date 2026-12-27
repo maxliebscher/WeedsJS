@@ -36,8 +36,10 @@ function moving(source,shared,glow,band){
       s.uniforms.uBand={value:band}
       s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
         attribute vec2 willowSway;
+        varying vec3 vBark;
         uniform vec3 uEye;
         varying float vRange;`).replace(/transformed\+=inverse.*;/,`
+        vBark=vec3(position.x+position.z*.41,position.y,uv.y);
         vRange=distance(uEye,instanceMatrix[3].xyz)/length(instanceMatrix[0].xyz);
         float f=willowSway.x, phase=willowSway.y+dot(rootAt.xz,vec2(.31,.17));
         float t=uWind.w-1.3*f;
@@ -46,10 +48,23 @@ function moving(source,shared,glow,band){
         transformed+=inverse(mat3(modelMatrix)*mat3(instanceMatrix))*delta;`)
       s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
         uniform vec2 uBand;
+        varying vec3 vBark;
+        float grain(vec2 p){
+          vec2 i=floor(p),f=fract(p);
+          f=f*f*(3.-2.*f);
+          vec4 n=fract(sin(dot(i,vec2(17.,83.))+vec4(0.,17.,83.,100.))*4137.);
+          return mix(mix(n.x,n.y,f.x),mix(n.z,n.w,f.x),f.y);
+        }
         varying float vRange;`).replace('#include <color_fragment>',`#include <color_fragment>
         float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         if(vRange>uBand.y*(.88+.24*noise)||vRange<=uBand.x*(.88+.24*noise)) discard;
-        ${leaf?'if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.53,.39),.37);':''}`)
+        ${leaf?'if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.53,.39),.37);':`
+        if(vBark.z>=0.){
+          vec2 p=vBark.xy*vec2(29.,3.);
+          p.x+=grain(p*.43)*1.8;
+          float ridge=grain(p)+.42*grain(p*2.7)+.18*grain(p*7.);
+          diffuseColor.rgb*=.31+1.24*smoothstep(.43,1.04,ridge);
+        }`}`)
     }
     if(!leaf)return
     // Leaves shade by the crown they belong to, so the back of a blade is not turned into the dark.
