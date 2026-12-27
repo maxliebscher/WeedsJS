@@ -46,7 +46,7 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
   const wood = batch(), leaves = batch(), bases = [], brown = new Color(bark), twig = new Color(0x877237)
   let nodes = 0
   // Transport the section along each limb. Longitudinal furrows deepen towards the foot.
-  function limb(path, radius, sides, rough = 0, phase = 0, moving = false, bowl = false) {
+  function limb(path, radius, sides, rough = 0, phase = 0, moving = false, bowl = false, offset = 0) {
     let last, axis = new Vector3(1,0,0)
     nodes += path.length
     for (let j = 0; j < path.length; j++) {
@@ -62,7 +62,7 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
         const groove = rough*(.5+.5*Math.cos(a*7+t*3))**4
         const q = p.clone().addScaledVector(n,radius(t)*(1-.18*groove+.07*rough*Math.sin(3*a+seed)))
         const c = (moving ? twig : brown).clone().multiplyScalar((bowl && j>2 ? .14 : .81+.19*t)*(1-.68*groove))
-        ring.push(() => wood.add(q,n,c,moving?t:0,phase,i/sides,rough ? t : -1))
+        ring.push(() => wood.add(q,n,c,moving ? offset+(1-offset)*t : 0,phase,i/sides,rough ? t : -1))
       }
       if (last) for (let i = 0; i < sides; i++) {
         const k = (i+1)%sides
@@ -87,11 +87,19 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     knot(head,girth*(poll?1.62:.83),poll)
     for (let i=0;i<6;i++) knot(stem(.22+.12*i).add(radial(i*2.4+lean,girth*.76,0)),girth*(.16+.31*Math.sin(i)**2))
   }
-  function shoot(base, angle, reach, length, id, age = 1, phase = id*2.4) {
-    const rng = stream(seed*1301+id*71), count = [14,10,6,3,2][level]
+  function shoot(base, angle, reach, length, id, age = 1, phase = id*2.4, offset = 0) {
+    const rng = stream(seed*1301+id*71), count = offset ? (level<2?3:2) : [14,10,6,3,2][level]
     const path = steps(count,t => base.clone().add(radial(angle,reach*(poll?t*(1.28-.28*t):1-(1-t)**(3.2+1.4*Math.sin(phase))),
       poll?length*t:length*((.14+.24*Math.cos(phase))*t*(1-t)-t**1.24))).add(radial(angle+1.57,(.11+.12*Math.sin(phase))*t*Math.sin(phase+t*8),0)))
-    limb(path,t => (.009*age*(1-t)+.002)*[1,1,1.25,1.7,2][level],level?3:5,0,phase,true)
+    limb(path,t => (.009*age*(1-t)+.002)*[1,1,1.25,1.7,2][level],level?3:5,0,phase,true,false,offset)
+    // Older rods carry short laterals. Their first ring inherits the parent bend.
+    if (poll && !far && age > 1) {
+      const forks = (age-1)*5
+      for (let k=0;k<forks;k++) {
+        const j = Math.round(count*(.29+.58*k/forks))
+        shoot(path[j],angle+k*2.4,.28+.16*Math.sin(k+id),length*(.31-.16*j/count),1000+id*16+k,1,phase,j/count)
+      }
+    }
     const scale = [1,1,1.65,2.7,4][level], n = Math.round(length*density*(poll?37:24)/(scale*scale))
     for (let i=0;i<n;i++) {
       const t = (poll?.22:0)+(poll?.78:1)*(i+rng())/n, j = Math.floor(t*count)
@@ -103,7 +111,7 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
       const c = new Color(rng.pick(green)).multiplyScalar(.62+.43*t+.23*Math.sin(phase))
       function face(x,y,z) {
         const normal = y.clone().sub(x).cross(z.clone().sub(x)).normalize()
-        for (const p of [x,y,z]) { leaves.add(p,normal,c,t,phase); bases.push(b) }
+        for (const p of [x,y,z]) { leaves.add(p,normal,c,offset+(1-offset)*t,phase); bases.push(b) }
       }
       if (!level && (poll || b.y < 3.4)) {
         let previous = b, l0 = b, r0 = b
