@@ -79,3 +79,18 @@ test('far sprays retain staggered tips and open space beneath the canopy', () =>
     assert.ok((wood.attributes.position.count+p.count)/3<700)
   }
 })
+
+test('full willow blades have botanical lengths regardless of their inclination', () => {
+  for (const [grow,limit] of [[growPollard,.124],[options=>growTree('willow',options),.150]]) {
+    const {leaves}=grow({seed:3,detail:'full'})
+    const p=leaves.getAttribute('position')
+    let longest=0
+    // Each two-triangle blade starts at the bud and ends at the tip.
+    for(let i=0;i<leaves.drawRange.count;i+=6){
+      const length=Math.hypot(p.getX(i)-p.getX(i+5),p.getY(i)-p.getY(i+5),p.getZ(i)-p.getZ(i+5))
+      assert.ok(length>0 && length<=limit)
+      longest=Math.max(longest,length)
+    }
+    assert.ok(longest>limit*.9)
+  }
+})
