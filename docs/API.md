@@ -696,7 +696,9 @@ scene.add(plantTrees(trees, [
 
 ![Weeping and pollarded willows reflected in the river](media/willows.webp)
 
-[Example](../lab/willows.js) · [Interactive lab](https://maxliebscher.github.io/WeedsJS/willows.html)
+[Example](../lab/willows.js) · [Interactive lab](https://maxliebscher.github.io/WeedsJS/willows.html) · [Bark at one metre](media/willow-bark.webp)
+
+Select **Close** to see individual whips, or **Bark** for the shaded side of the trunk. At `close` and `full` the default leaf lengths stay below 15 cm on the weeping willow and 12.4 cm on the pollard. Coarser levels use larger shapes to represent groups of leaves. The weeping form has three main leaders. Each pollard groups its rods around eight old cuts.
 
 ```js
 import { growTree, growPollard } from 'weedsjs/trees'
