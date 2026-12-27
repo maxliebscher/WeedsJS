@@ -14,6 +14,7 @@
   <a href="https://maxliebscher.github.io/WeedsJS/contact.html">Contact lab</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/climbers.html">Climber lab</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/arches.html">Arches and pergolas</a> ·
+  <a href="https://maxliebscher.github.io/WeedsJS/willows.html">Willows by the river</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/moss.html">Moss lab</a> ·
   <a href="#central-european-fields">Fields</a> ·
   <a href="#harvest">Harvest</a> ·
