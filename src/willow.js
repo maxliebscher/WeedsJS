@@ -50,11 +50,12 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     nodes += path.length
     for (let j = 0; j < path.length; j++) {
       const p = path[j], t = j/(path.length-1), d = path[Math.min(j+1,path.length-1)].clone().sub(path[Math.max(0,j-1)]).normalize()
-      if (Math.abs(axis.dot(d)) > .99) axis = up.clone()
+      if (Math.abs(axis.dot(d)) > .99) axis = new Vector3(0,0,1)
+      if (j === 0 && rough === 1 && p.y < 0) d.copy(up)
       const cross = d.clone().cross(axis).normalize(), ring = []
       axis = cross.clone().cross(d)
       for (let i = 0; i < sides; i++) {
-        const a = i*2*Math.PI/sides + rough*.09*Math.sin(t*5+i*0.0+seed)
+        const a = i*2*Math.PI/sides + rough*.09*Math.sin(t*5+seed)
         const n = axis.clone().multiplyScalar(Math.cos(a)).addScaledVector(cross,Math.sin(a))
         const groove = rough*(.5+.5*Math.cos(a*7+t*3))**4
         const q = p.clone().addScaledVector(n,radius(t)*(1-.18*groove+.07*rough*Math.sin(3*a+seed)))
@@ -121,14 +122,22 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
     for (let i=0;i<8;i++) {
       const a = lean+i*2.4+r()*.45, reach = crown[0]*r.range(.3,.72), rise = centre-trunk+crown[1]*(.98-reach/crown[0])
       const arm = steps(6,t => head.clone().add(radial(a,reach*t**1.4,rise*(1.42*t-.42*t*t))).add(radial(a+1.57,.32*Math.sin(t*5),0)))
-      limb(arm,t=>.225*(1-t)**1.5+.046,level<2?12:5,.66)
+      limb(far ? [head,arm[3],arm[6]] : arm,t=>.225*(1-t)**1.5+.046,level<2?12:5,.66)
       for (let j=0;j<7;j++) {
         const start = arm[3+j%4], dir = a+r.range(-1.85,1.85), out = r.range(.86,2.1), lift = r.range(.45,1.86)
         const branch = steps(4,t=>start.clone().add(radial(dir,out*t,lift*(1.7*t-.7*t*t))))
-        limb(branch,t=>.068-.055*t,level<2?7:3)
+        if (!far) limb(branch,t=>.068-.055*t,level<2?7:3)
+        if (far && density) {
+          const b = branch[4], tip = b.clone().add(radial(dir,.74,-b.y*.76))
+          const ring = steps(4,t=>b.clone().lerp(tip,.33).add(radial(t*6.283185,.75*Math.sqrt(density),0)))
+          for (let k=0;k<4;k++) for (const p of [b,ring[k],ring[k+1],tip,ring[k+1],ring[k]]) {
+            leaves.add(p,p.clone().sub(b).setY(.42).normalize(),new Color(green[i%green.length]),p===tip?1:0,dir)
+            bases.push(b)
+          }
+        }
         for (let k=0;k<12;k++) {
           const base = branch[1+k%4], bearing = dir+r.range(-1.9,1.9), width = r.range(.28,1.35), len = (base.y-.22)*r.range(.3,.99)
-          if (!far || k%3===0) shoot(base,bearing,width,len,i*100+j*12+k)
+          if (!far) shoot(base,bearing,width,len,i*100+j*12+k)
         }
       }
     }

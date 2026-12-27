@@ -20,9 +20,9 @@ const BEND=`
     if(loose>0.){vec3 q=p*1.7+phase;d+=vec3(sin(t*3.1+q.x+q.y),.6*sin(t*3.7+q.z),cos(t*2.9+q.z-q.y))*strength*.035*min(1.,h*.5);}
     return d;}`
 
-function moving(source,shared,glow){
+function moving(source,shared,glow,band){
   const leaf=glow!==null,m=source.clone(),before=source.onBeforeCompile
-  m.customProgramCacheKey=()=>'weedsjs-grove-'+(leaf?'leaf':'wood')+source.customProgramCacheKey()
+  m.customProgramCacheKey=()=>'weedsjs-grove-'+(leaf?'leaf':'wood')+Boolean(band)+source.customProgramCacheKey()
   m.onBeforeCompile=(s,r)=>{
     before?.call(source,s,r);Object.assign(s.uniforms,shared)
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>'+BEND).replace('#include <project_vertex>',`
@@ -32,6 +32,25 @@ function moving(source,shared,glow){
         transformed+=inverse(mat3(modelMatrix)*mat3(instanceMatrix))*groveBend(stood,rootAt,${leaf?'1.':'0.'});
       #endif
       #include <project_vertex>`)
+    if(band){
+      s.uniforms.uBand={value:band}
+      s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
+        attribute vec2 willowSway;
+        uniform vec3 uEye;
+        varying float vRange;`).replace(/transformed\+=inverse.*;/,`
+        vRange=distance(uEye,instanceMatrix[3].xyz)/length(instanceMatrix[0].xyz);
+        float f=willowSway.x, phase=willowSway.y+dot(rootAt.xz,vec2(.31,.17));
+        float t=uWind.w-1.3*f;
+        float swing=f*f*(.21+.17*sin(t*1.7+phase)+.055*sin(t*3.7-phase));
+        vec3 delta=groveBend(stood,rootAt,0.)+vec3(uWind.x,0.,uWind.z)*swing;
+        transformed+=inverse(mat3(modelMatrix)*mat3(instanceMatrix))*delta;`)
+      s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+        uniform vec2 uBand;
+        varying float vRange;`).replace('#include <color_fragment>',`#include <color_fragment>
+        float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        if(vRange>uBand.y*(.88+.24*noise)||vRange<=uBand.x*(.88+.24*noise)) discard;
+        ${leaf?'if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.53,.39),.37);':''}`)
+    }
     if(!leaf)return
     // Leaves shade by the crown they belong to, so the back of a blade is not turned into the dark.
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uGlow;')
@@ -55,10 +74,10 @@ export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=f
   if(species.some(l=>l.some(v=>!v.card&&(!(v.wood??wood)||!(v.leaves??leaves)))))throw new RangeError('A grove needs a material for wood and one for leaves')
   const group=new THREE.Group(),shared={uWind:{value:new THREE.Vector4(1,0,.4,0)},uGlow:{value:glow}},mats=new Map(),o=new THREE.Object3D(),tone=new THREE.Color()
   group.name='grove'
-  const skin=(m,leaf)=>{const k=m.uuid+leaf;if(!mats.has(k))mats.set(k,moving(m,shared,leaf?glow:null));return mats.get(k)}
+  const skin=(m,leaf,band)=>{const k=m.uuid+leaf+(band?band.x+","+band.y:"");if(!mats.has(k))mats.set(k,moving(m,shared,leaf?glow:null,band));return mats.get(k)}
   const shapes=l=>l.card?[l.card.geometry]:[l.tree.wood,l.tree.leaves]
   const rows=places.map(p=>{const k=p.scale??1;o.position.set(...p.at);o.rotation.set(0,p.turn??0,0);o.scale.set(k,k*(p.tall??1),k);o.updateMatrix();return{at:new THREE.Vector3(...p.at),kind:p.tree??0,size:Math.max(k,.01),tone:p.tone??1,matrix:o.matrix.clone(),level:-1,ball:null}})
-  const sets=species.map((levels,kind)=>{const mine=rows.filter(r=>r.kind===kind);return{levels,mine,meshes:levels.map(l=>shapes(l).map((g,i)=>{const m=new THREE.InstancedMesh(g,l.card?.material??skin(i?l.leaves??leaves:l.wood??wood,i),Math.max(1,mine.length));m.setColorAt(0,tone.setScalar(1));m.count=0;m.castShadow=true;m.receiveShadow=!l.card;if(l.card)m.customDepthMaterial=l.card.shadow;m.frustumCulled=false;group.add(m)
+  const sets=species.map((levels,kind)=>{const mine=rows.filter(r=>r.kind===kind);return{levels,mine,meshes:levels.map((l,j)=>shapes(l).map((g,i)=>{const m=new THREE.InstancedMesh(g,l.card?.material??skin(i?l.leaves??leaves:l.wood??wood,i,g.attributes.willowSway?new THREE.Vector2(j?levels[j-1].upTo:-1,l.upTo===Infinity?1e20:l.upTo):null),Math.max(1,mine.length));m.setColorAt(0,tone.setScalar(1));m.count=0;m.castShadow=true;m.receiveShadow=!l.card;if(l.card)m.customDepthMaterial=l.card.shadow;m.frustumCulled=false;group.add(m)
     // Trees behind the viewer still throw shadows into the picture: they follow after the visible ones in the buffer.
     if(cull){m.userData.all=0;m.onBeforeShadow=()=>{m.userData.seen=m.count;m.count=m.userData.all};m.onAfterShadow=()=>{m.count=m.userData.seen}}
     return m}))}})
@@ -70,31 +89,61 @@ export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=f
   let changed=0
   // The view is taken wider than it is, so that small movements need no new buffers: 1 m and about 3 degrees.
   const STEP=1,TURN=.055,inside=r=>{ball.copy(r.ball);ball.radius=ball.radius*1.05+2*STEP+ball.center.distanceTo(eye)*TURN*1.5;return frustum.intersectsSphere(ball)}
+  shared.uEye={value:eye}
+  for(const s of sets){
+    s.fade=s.levels.every(l=>l.tree?.wood.attributes.willowSway)
+    s.n=new Uint32Array(s.levels.length)
+    s.shown=s.n.slice()
+  }
+  function put(s,r){
+    for(let l=r.first;l<=r.end;l++){
+      const i=s.n[l]++,pair=s.meshes[l]
+      for(let j=0;j<pair.length;j++){
+        pair[j].setMatrixAt(i,r.matrix)
+        pair[j].setColorAt(i,tone.setScalar(r.tone))
+      }
+    }
+  }
   function sort(far){
     let count=0
-    for(const s of sets){
+    for(let k=0;k<sets.length;k++){
+      const s=sets[k]
       let dirty=false
-      if(far)for(const r of s.mine){
-        const d=r.at.distanceTo(eye)/r.size;let l=s.levels.findIndex(v=>d<=v.upTo)
-        // A tree keeps its level until the viewer is clearly past the limit.
-        if(r.level>=0&&l!==r.level&&d<s.levels[r.level].upTo*(1+slack)&&(r.level===0||d>s.levels[r.level-1].upTo*(1-slack)))l=r.level
-        if(l!==r.level){r.level=l;dirty=true;count++}
+      for(let i=0;i<s.mine.length;i++){
+        const r=s.mine[i]
+        if(far){
+          const d=r.at.distanceTo(eye)/r.size
+          let l=0
+          while(d>s.levels[l].upTo)l++
+          if(!s.fade&&r.level>=0&&l!==r.level&&d<s.levels[r.level].upTo*(1+slack)&&(r.level===0||d>s.levels[r.level-1].upTo*(1-slack)))l=r.level
+          let first=l,end=l
+          if(s.fade){
+            while(first>0&&d<=s.levels[first-1].upTo*1.12)first--
+            while(end+1<s.levels.length&&d>=s.levels[end].upTo*.88)end++
+          }
+          if(first!==r.first||end!==r.end||l!==r.level){r.first=first;r.end=end;r.level=l;dirty=true;count++}
+        }
+        if(cull){const seen=inside(r);if(seen!==r.seen){r.seen=seen;dirty=true}}
       }
-      if(cull)for(const r of s.mine){const seen=inside(r);if(seen!==r.seen){r.seen=seen;dirty=true}}
       if(!dirty)continue
-      const n=s.levels.map(()=>0),put=r=>{const i=n[r.level]++;for(const m of s.meshes[r.level]){m.setMatrixAt(i,r.matrix);m.setColorAt(i,tone.setScalar(r.tone))}}
-      let shown=n
-      if(cull){for(const r of s.mine)if(r.seen)put(r);shown=n.slice();for(const r of s.mine)if(!r.seen)put(r)}else s.mine.forEach(put)
-      s.meshes.forEach((pair,l)=>pair.forEach(m=>{m.count=shown[l];m.userData.all=n[l];m.visible=n[l]>0;m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true}))
+      s.n.fill(0)
+      for(let i=0;i<s.mine.length;i++)if(!cull||s.mine[i].seen)put(s,s.mine[i])
+      s.shown.set(s.n)
+      if(cull)for(let i=0;i<s.mine.length;i++)if(!s.mine[i].seen)put(s,s.mine[i])
+      for(let l=0;l<s.meshes.length;l++)for(let j=0;j<s.meshes[l].length;j++){
+        const m=s.meshes[l][j]
+        m.count=s.shown[l];m.userData.all=s.n[l];m.visible=s.n[l]>0;m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
+      }
     }
     return count
   }
+  const fade=sets.some(s=>s.fade)
   return{group,levelOf:i=>rows[i].level,
     /** Returns how many trees changed their detail, so that a host with a still shadow map knows when to draw it again. */
     update(camera,seconds=0,wind){
       shared.uWind.value.w=seconds;if(wind){shared.uWind.value.x=wind.x;shared.uWind.value.z=wind.z}
       camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld);group.updateWorldMatrix(true,false);group.worldToLocal(eye)
-      const moved=!(eye.distanceTo(last)<STEP)
+      const moved=fade?!eye.equals(last):!(eye.distanceTo(last)<STEP)
       let turned=false
       if(cull){
         view.multiplyMatrices(camera.matrixWorldInverse,group.matrixWorld);ahead.set(-view.elements[2],-view.elements[6],-view.elements[10]).normalize();up.set(view.elements[1],view.elements[5],view.elements[9]).normalize()
