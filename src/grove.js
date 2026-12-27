@@ -41,10 +41,12 @@ function moving(source,shared,glow,band){
           float t=seconds-1.3*f;
           return f*f*(.21+.17*sin(t*1.7+phase)+.055*sin(t*3.7-phase));
         }
-        varying vec3 vBark;
+        varying vec4 vBark;
+        varying float vDamp;
         uniform vec3 uEye;
         varying float vRange;`).replace(bend,`
-        vBark=vec3(position.x+position.z*.41,position.y,uv.y);
+        vBark=vec4(position,uv.y);
+        vDamp=dot(mat3(instanceMatrix)*normal,vec3(-.72,.35,.6));
         vRange=distance(uEye,instanceMatrix[3].xyz)/length(instanceMatrix[0].xyz);
         float f=willowSway.x, phase=willowSway.y+dot(rootAt.xz,vec2(.31,.17));
         float lo=willowSway.z,hi=willowSway.w;
@@ -53,7 +55,8 @@ function moving(source,shared,glow,band){
         transformed+=inverse(mat3(modelMatrix)*mat3(instanceMatrix))*delta;`)
       s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
         uniform vec2 uBand;
-        varying vec3 vBark;
+        varying vec4 vBark;
+        varying float vDamp;
         float grain(vec2 p){
           vec2 i=floor(p),f=fract(p);
           f=f*f*(3.-2.*f);
@@ -64,11 +67,21 @@ function moving(source,shared,glow,band){
         float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         if(vRange>uBand.y*(.88+.24*noise)||vRange<=uBand.x*(.88+.24*noise)) discard;
         ${leaf?'if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.53,.39),.37);':`
-        if(vBark.z>=0.){
-          vec2 p=vBark.xy*vec2(29.,3.);
-          p.x+=grain(p*.43)*1.8;
-          float ridge=grain(p)+.42*grain(p*2.7)+.18*grain(p*7.);
-          diffuseColor.rgb*=.31+1.24*smoothstep(.43,1.04,ridge);
+        if(vBark.w>=0. && vRange<30.){
+          vec3 q=vBark.xyz;
+          vec2 p=vec2(q.x+.52*q.z,q.y)*vec2(17.,5.);
+          vec2 r=vec2(q.z-.6*q.x,q.y)*vec2(14.,4.);
+          float patchiness=grain(p*.32)+.5*grain(r*.65);
+          p.x+=2.5*patchiness+.45*grain(p*2.)+.13*grain(r*5.);
+          r.x+=1.8*grain(r*.45)-.32*p.y;
+          float crack=abs(grain(p)-.5);
+          float seam=min(crack,abs(grain(r*1.6)-.48)*1.6);
+          float grit=grain(p*5.)+.72*grain(r*13.);
+          float ridge=.24+smoothstep(.015,.16,seam+.07*(grit-.9));
+          vec3 bark=diffuseColor.rgb*ridge*(.65+.65*grit+.18*patchiness);
+          float moss=smoothstep(.86,1.35,.72*vDamp+.52*patchiness+.42*grit-.47*q.y);
+          bark=mix(bark,vec3(.11,.17,.028)*grit*ridge,moss);
+          diffuseColor.rgb=mix(bark,diffuseColor.rgb,smoothstep(9.,30.,vRange));
         }`}`)
     }
     if(!leaf)return

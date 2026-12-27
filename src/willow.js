@@ -74,10 +74,38 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
   const steps = (n, fn) => Array.from({length:n+1}, (_,i) => fn(i/n))
   const lean = r()*6.28, stem = t => radial(lean,trunk*(.32*t+.072*Math.sin(t*4)),trunk*t-.09*(1-t))
   const head = stem(1), thick = t => girth*(1+.7*(1-t)**6+(poll?.58*t**6:-.24*t))
-  limb(steps([24,16,8,5,3][level],stem),thick,[112,64,24,12,6][level],1)
-  if (!far) for (let i = 0; i < 9; i++) {
-    const a = lean+i*2.4, reach = girth*(2+.95*Math.sin(i*17))
-    limb(steps(5,t => radial(a,reach*t,girth*(1.55*(1-t)**3-.19))),t => girth*(.54-.48*t),8,1)
+  // One continuous surface from the tips of the buttresses to the fork.
+  // Place the rings horizontally so a leaning bole never cuts across its foot.
+  const sides = [144,80,40,20,6][level], rows = [56,32,14,8,3][level]
+  const rings = []
+  for (let j=0;j<=rows;j++) {
+    const t = (j/rows)**1.22, centre = stem(t), ring = []
+    for (let i=0;i<sides;i++) {
+      const a = i*2*Math.PI/sides, u = a-lean
+      const root = (.5+.5*Math.cos(7*u+.64*Math.sin(3*u)+.56*Math.sin(5*t)))**5
+      const flare = (1-t)**9*root*(1.04+.42*Math.sin(4*u))
+      const seam = (.5+.5*Math.sin(19*a+2*Math.sin(6*t+3*a)+seed))**6
+      let relief = flare+.09*Math.sin(5*u+3*t)+.06*Math.cos(3*u-4*t)-.047*seam
+      for (let k=0;k<5;k++) {
+        const d = 2-2*Math.cos(u-2.4*k), h = (t-.26-.14*k)*trunk/girth
+        relief += (.24+.12*Math.sin(k*9))*Math.exp(-9*d-6*h*h)
+      }
+      const q = centre.clone().add(radial(a,thick(t)+girth*relief,0))
+      const c = brown.clone().multiplyScalar((.82+.24*t)*(1-.42*seam))
+      ring.push({q,c})
+    }
+    rings.push(ring)
+  }
+  nodes += rows+1
+  for (let j=0;j<=rows;j++) for (let i=0;i<sides;i++) {
+    const k = (i+1)%sides, ring = rings[j], v = ring[i]
+    const vertical = rings[Math.min(rows,j+1)][i].q.clone().sub(rings[Math.max(0,j-1)][i].q)
+    const across = ring[k].q.clone().sub(ring[(i+sides-1)%sides].q)
+    v.n = vertical.cross(across).normalize()
+  }
+  for (let j=0;j<rows;j++) for (let i=0;i<sides;i++) {
+    const k = (i+1)%sides, a = rings[j], b = rings[j+1]
+    for (const v of [a[i],b[i],a[k],a[k],b[i],b[k]]) wood.add(v.q,v.n,v.c,0,0,1,1)
   }
   function knot(p, size, hollow) {
     const profile = hollow ? [[-.8,.45],[0,1],[.58,.85],[.67,.6],[.34,.49],[.15,.01]] : [[-.85,.3],[0,1],[.7,.74],[.95,.01]]
@@ -85,7 +113,7 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
   }
   if (!far) {
     knot(head,girth*(poll?1.62:.83),poll)
-    for (let i=0;i<6;i++) knot(stem(.22+.12*i).add(radial(i*2.4+lean,girth*.76,0)),girth*(.16+.31*Math.sin(i)**2))
+
   }
   function shoot(base, angle, reach, length, id, age = 1, phase = id*2.4, offset = 0) {
     const rng = stream(seed*1301+id*71), count = offset ? (level<2?3:2) : [14,10,6,3,2][level]
