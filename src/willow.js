@@ -212,18 +212,24 @@ export function willow({ seed, detail, trunk, crown, centre, rods, spread, girth
         const start = arm[3+j%4], dir = a+r.range(-1.85,1.85), out = r.range(.86,2.1), lift = r.range(.45,1.86)
         const branch = steps(4,t=>start.clone().add(radial(dir,out*t,lift*(1.7*t-.7*t*t))))
         if (!far) limb(branch,t=>.068-.055*t,level<2?7:3)
-        if (far && density) {
-          const b = arm[j%4 < 2 ? 3 : 6], tip = branch[4].clone().add(radial(dir,.74,-b.y*.76))
-          const ring = steps(4,t=>branch[4].clone().lerp(tip,.22).add(radial(t*6.283185,.86*Math.sqrt(density),0)))
-          for (let k=0;k<4;k++) for (const p of [b,ring[k],ring[k+1],tip,ring[k+1],ring[k]]) {
-            leaves.add(p,p.clone().sub(b).setY(.42).normalize(),new Color(green[i%green.length]),p===tip?1:0,dir)
-            bases.push(b)
-          }
-        }
         for (let k=0;k<12;k++) {
           const base = branch[1+k%4], bearing = dir+r.range(-1.9,1.9), width = r.range(.19,1.28), len = (base.y-.22)*r.range(.16,.99)
           const phase = r()*6.28
           if (!far) shoot(base,bearing,width,len,i*100+j*12+k,1,phase)
+          else if (density && k<4) {
+            // Four bent, tapering sprays follow real whip bearings. Vary their
+            // roll and drop independently so no common lower edge survives.
+            const b = base, mid = b.clone().add(radial(bearing,width*.83,-.28-.62*Math.cos(phase)**2))
+            const tip = b.clone().add(radial(bearing,width, -Math.min(b.y-.18,len*1.14)))
+            const side = radial(phase,.22*Math.sqrt(density),.32*Math.sin(phase))
+            const left = mid.clone().sub(side), right = mid.clone().add(side)
+            const c = new Color(green[(i+j+k)%green.length])
+            for (const p of [b,left,right,left,tip,right]) {
+              const f = p===tip?1:p===b?0:.15
+              leaves.add(p,radial(bearing,.64,.78),c,f,phase,p===left?-1:p===right?1:0,-1-f)
+              bases.push(b)
+            }
+          }
         }
       }
     }

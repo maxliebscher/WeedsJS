@@ -46,7 +46,7 @@ function moving(source,shared,glow,band){
         uniform vec3 uEye;
         varying float vRange;`).replace(bend,`
         vBark=vec4(position,uv.y);
-        vDamp=dot(mat3(instanceMatrix)*normal,vec3(-.72,.35,.6));
+        vDamp=uv.y<0.?uv.x:dot(mat3(instanceMatrix)*normal,vec3(-.72,.35,.6));
         vRange=distance(uEye,instanceMatrix[3].xyz)/length(instanceMatrix[0].xyz);
         float f=willowSway.x, phase=willowSway.y+dot(rootAt.xz,vec2(.31,.17));
         float lo=willowSway.z,hi=willowSway.w;
@@ -64,9 +64,18 @@ function moving(source,shared,glow,band){
           return mix(mix(n.x,n.y,f.x),mix(n.z,n.w,f.x),f.y);
         }
         varying float vRange;`).replace('#include <color_fragment>',`#include <color_fragment>
-        float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        vec3 hash=fract(gl_FragCoord.xyx*vec3(.1031,.11369,.13787));
+        hash+=dot(hash,hash.yzx+19.19);
+        float noise=fract((hash.x+hash.y)*hash.z);
         if(vRange>uBand.y*(.88+.24*noise)||vRange<=uBand.x*(.88+.24*noise)) discard;
-        ${leaf?'if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.68,.49),.31*(1.-smoothstep(.2,.62,diffuseColor.r)));':`
+        ${leaf?`
+        if(vBark.w<-.5){
+          vec2 uv=(vBark.xz+vBark.y*vec2(.31,-.23))*16.;
+          float gap=grain(uv)+.37*grain(uv*3.1);
+          if(gap<.61+.28*abs(vDamp))discard;
+          diffuseColor.rgb*=.31+.32*gap;
+        }
+        if(!gl_FrontFacing) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.68,.49),.31*(1.-smoothstep(.2,.62,diffuseColor.r)));`:`
         if(vBark.w>=0. && vRange<30.){
           vec3 q=vBark.xyz;
           vec2 p=vec2(q.x+.52*q.z,q.y)*vec2(23.,3.2);
