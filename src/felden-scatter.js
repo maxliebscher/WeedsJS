@@ -31,6 +31,15 @@ export function scatterFieldPoisson2D(
   if (!Number.isFinite(minDist) || minDist <= 0) {
     throw new RangeError('minDist must be a positive finite number')
   }
+  if (!Number.isSafeInteger(maxPoints) || maxPoints < 1) {
+    throw new RangeError('maxPoints must be a positive integer')
+  }
+  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) {
+    throw new RangeError('maxAttempts must be a positive integer')
+  }
+  if (!Number.isSafeInteger(seed)) {
+    throw new RangeError('seed must be a safe integer')
+  }
 
   const raw = kernels.poissonScatter2D({
     width,
@@ -48,10 +57,11 @@ export function scatterFieldPoisson2D(
         ? raw.points
         : new Float32Array(raw?.points ?? raw ?? [])
 
+  const maxCount = Math.floor(points.length / 2)
   const count =
     typeof raw?.count === 'number' && Number.isFinite(raw.count)
-      ? raw.count
-      : Math.floor(points.length / 2)
+      ? Math.max(0, Math.min(maxCount, Math.trunc(raw.count)))
+      : maxCount
 
   return { points, count }
 }
