@@ -22,6 +22,7 @@ test('arbitrary spatial guides, deterministic seed and stable update buffers',()
   plant.dispose()
   assert.throws(()=>make({curves:[]}))
   assert.throws(()=>make({curves:[new LineCurve3(new Vector3(),new Vector3())]}))
+  for(const curves of [[null],[{}],new Array(1)])assert.throws(()=>make({curves}),TypeError)
   assert.throws(()=>make({lod:'low'}))
 })
 
