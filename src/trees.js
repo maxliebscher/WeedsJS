@@ -166,7 +166,10 @@ export function growTree(form = 'apple', { seed = 1, density = 1, blossom = 0, b
   const f = { ...(typeof form === 'string' ? treeForms[form] : form) }
   // Fewer twigs with sprays of simple leaves keep the same outline and shade. `spray` is the number of leaves in place of one.
   if (!['close', 'full', 'mid', 'low', 'far', 'horizon'].includes(detail)) throw new RangeError('Unknown tree detail: ' + detail)
-  if (form === 'willow' && detail !== 'horizon') return willow({ ...f, ...changes, seed, density, detail, season })
+  if (form === 'willow' && detail !== 'horizon') {
+    if (fruit) throw new RangeError('This tree form bears no fruit')
+    return willow({ ...f, ...changes, seed, density, detail, season })
+  }
   const close = detail === 'close'
   if (detail === 'mid') Object.assign(f, { points: Math.round(f.points * 0.6), step: f.step * 1.3, reach: f.reach * 1.25, kill: f.kill * 1.25, tip: f.tip * 1.5, clusters: Math.round(f.clusters * 0.62), leaf: f.leaf.map(v => v * 1.8), ...(f.lobes ? { lobes: 3 } : { spray: 4 }) })
   else if (detail !== 'full' && !close) Object.assign(f, { points: Math.round(f.points * 0.3), step: f.step * 1.8, reach: f.reach * 1.6, kill: f.kill * 1.7, tip: f.tip * 2.2, clusters: Math.round(f.clusters * 0.45), leaf: f.leaf.map(v => v * 3), lobes: 0, spray: f.lobes ? 6 : 4 })

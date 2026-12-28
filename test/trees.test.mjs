@@ -73,7 +73,7 @@ test('fruit hangs in the crown and joins the leaf geometry',()=>{
     for(let i=count*3;i<p.length;i+=9){const u=[p[i+3]-p[i],p[i+4]-p[i+1],p[i+5]-p[i+2]],v=[p[i+6]-p[i],p[i+7]-p[i+1],p[i+8]-p[i+2]];all++;if((u[1]*v[2]-u[2]*v[1])*n[i+3]+(u[2]*v[0]-u[0]*v[2])*n[i+4]+(u[0]*v[1]-u[1]*v[0])*n[i+5]>0)out++}
     assert.ok(out/all>.95,form+' '+out/all)
   }
-  assert.throws(()=>growTree('poplar',{fruit:.2}),/bears no fruit/);assert.throws(()=>growTree('apple',{fruit:-1}),RangeError)
+  assert.throws(()=>growTree('poplar',{fruit:.2}),/bears no fruit/);assert.throws(()=>growTree('willow',{fruit:.2}),/bears no fruit/);assert.throws(()=>growTree('apple',{fruit:-1}),RangeError)
 })
 test('a pollard is a sheaf of rods on a short trunk',()=>{
   const of=o=>growPollard({seed:3,height:4.4,trunk:1.7,...o}),full=of(),far=of({detail:'far'}),bare=of({density:0})
