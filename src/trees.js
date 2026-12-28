@@ -219,6 +219,7 @@ export function growPollard({ season, seed = 1, height = 4.6, trunk = 1.8, girth
   for (const [k, v] of Object.entries({ height, trunk, girth, rods })) if (!(v > 0) || !Number.isFinite(v)) throw new RangeError(k + ' must be more than zero')
   if (trunk >= height) throw new RangeError('trunk must be shorter than the whole tree')
   if (!(density >= 0) || !Number.isFinite(density)) throw new RangeError('density must be zero or more')
+  if (!(spread >= 0 && spread <= 1) || !Number.isFinite(spread)) throw new RangeError('spread must lie between zero and one')
   return willow({ seed, height, trunk, girth, rods, spread, density, detail, leaf, green, bark, season })
 }
 

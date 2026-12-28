@@ -84,6 +84,8 @@ test('a pollard is a sheaf of rods on a short trunk',()=>{
   assert.ok(triangles(far)<900&&triangles(far)<triangles(full)*.08,'far '+triangles(far)+' full '+triangles(full))
   assert.deepEqual(of().leaves.attributes.position.array,full.leaves.attributes.position.array)
   assert.throws(()=>of({trunk:9}),RangeError);assert.throws(()=>of({detail:'none'}),RangeError);assert.throws(()=>of({rods:0}),RangeError)
+  for(const spread of [0,1])for(const g of [of({spread}).wood,of({spread}).leaves])for(const a of Object.values(g.attributes))assert.ok(a.array.every(Number.isFinite))
+  for(const spread of [-.1,1.1,Infinity,NaN])assert.throws(()=>of({spread}),RangeError)
 })
 test('a plane tree has lobed leaves and patchy bark',()=>{
   const plane=growTree('plane',{seed:2,detail:'mid'}),plain=growTree('plane',{seed:2,detail:'mid',form:{lobes:0,flakes:undefined}})
