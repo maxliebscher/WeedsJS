@@ -15,7 +15,7 @@ function noise(x,y){
 
 // Tangent distance and height are in metres. The same field supplies
 // displacement, pigment and a shorter wavelength shading normal.
-function grain(f,x,y,c){
+export function grain(f,x,y,c){
   const a=noise(6*x,3*y),b=noise(19*x,8*y),fine=noise(83*x,45*y)
   const u=x+.068*a+.022*b+.004*fine
   const split=Math.abs(noise(24*u,2.7*y)-.5)

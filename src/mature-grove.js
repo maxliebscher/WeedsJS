@@ -8,6 +8,8 @@ function classic(map,wind,eye,band){
     Object.assign(s.uniforms,{gust:{value:wind},observer:{value:eye},limits:{value:band}})
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
       attribute float loose;
+      attribute float rind;
+      varying vec4 vStem;
       varying float layer;
       attribute vec4 base;
       uniform vec4 gust;
@@ -15,18 +17,44 @@ function classic(map,wind,eye,band){
       varying float rangeAt;`)
     .replace('#include <begin_vertex>',`#include <begin_vertex>
       layer=loose;
+      vStem=vec4((position-base.xyz)/base.w,rind);
       rangeAt=distance(base.xyz,observer)/base.w;
       float h=max(0.,position.y-base.y), t=gust.w, phase=dot(base.xz,vec2(.17,.23));
       float bend=h*h*.0012*sin(.9*t+phase)+.006*h*sin(t*2.+position.x*.7+phase);
       transformed.xz+=gust.xz*(bend+.035*max(loose,0.)*sin(7.*t+position.z*5.));`)
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
       uniform vec2 limits;
+      varying vec4 vStem;
       varying float layer;
       varying float rangeAt;
       float sampleAt(vec2 xy){
         vec3 q=fract(xy.xyx*vec3(.1031,.11369,.13787));
         q+=dot(q,q.yzx+19.19);
         return fract((q.x+q.y)*q.z);
+      }
+      float grain(vec2 xy){
+        vec2 i=floor(xy),f=fract(xy);
+        f=f*f*(3.-2.*f);
+        return mix(mix(sampleAt(i),sampleAt(i+vec2(1.,0.)),f.x),
+                   mix(sampleAt(i+vec2(0.,1.)),sampleAt(i+1.),f.x),f.y);
+      }
+      float relief(vec3 p,float style){
+        vec2 q=vec2(atan(p.z,p.x)*.42,p.y);
+        float blot=grain(q*vec2(12.,7.)),salt=grain(q*vec2(310.,260.));
+        float w=grain(q*vec2(31.,12.));
+        q.x+=.035*blot+.012*w+.002*salt;
+        float fibre=grain(q*vec2(125.,42.)),chip=grain(q*vec2(58.,19.));
+        float crack=abs(grain(q*vec2(27.,3.))-.5);
+        float scar=1.-smoothstep(.012,.13,crack+.18*chip-.085);
+        float grit=.17*(salt-.5)+.24*(fibre-.5)+.32*(chip-.5);
+        if(style>5.5)return grit*.46-.23*smoothstep(.72,.93,grain(q*vec2(12.,140.)));
+        if(style>4.5)return grit*.4-.61*smoothstep(.72,.91,grain(q*vec2(10.,106.))) -scar*.42*max(0.,1.-p.y);
+        if(style>2.5){
+          float plate=grain(q*(style>3.5?vec2(18.,12.):vec2(7.,6.)))+.16*chip;
+          return grit*.73+.29*smoothstep(.52,.56,plate)-.32*(1.-smoothstep(.01,.055,abs(plate-.5)));
+        }
+        float cut=style>1.5?1.-smoothstep(.015,.10,abs(grain(q*vec2(11.,9.))-.54)):0.;
+        return grit+.14*w-.6*max(scar,cut);
       }`)
     .replace('#include <alphatest_fragment>',`
       if(diffuseColor.a<=sampleAt(gl_FragCoord.xy+floor(vMapUv*512.)))discard;
@@ -43,7 +71,17 @@ function classic(map,wind,eye,band){
       if(rangeAt<=limits.x*cut||rangeAt>limits.y*cut)discard;
       if(!gl_FrontFacing&&layer!=0.) diffuseColor.rgb*=vec3(1.08,1.1,1.16);`)
     .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
-      if(layer!=0.)normal*=faceDirection;`)
+      if(layer!=0.)normal*=faceDirection;
+      // Surface gradient in view space, restricted to close bark.
+      float detail=0.;
+      if(vStem.w>.5&&rangeAt<9.)detail=relief(vStem.xyz,vStem.w)*(1.-smoothstep(3.,9.,rangeAt));
+      float height=texture2D(map,vMapUv).g+detail;
+      if(vStem.w>.5)diffuseColor.rgb*=clamp(1.+detail*1.25,.25,1.52);
+      vec3 tx=dFdx(-vViewPosition),ty=dFdy(-vViewPosition);
+      vec3 sx=cross(ty,normal),sy=cross(normal,tx);
+      float det=dot(tx,sx);
+      vec3 gradient=(sx*dFdx(height)+sy*dFdy(height))*sign(det);
+      if(layer==0.&&rangeAt<9.)normal=normalize(normal-gradient*(.0038*(1.-smoothstep(3.,9.,rangeAt))/max(abs(det),1.e-9)));`)
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,',`
       reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*min(1.,abs(layer)*4.)*(.23+.72*pow(saturate(-dot(geometryViewDir,directLight.direction)),3.))*max(0.,.58-.42*dot(geometryNormal,directLight.direction))*RECIPROCAL_PI;
       RE_Direct( directLight,`))
@@ -71,7 +109,7 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     const vertexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].attributes.position.count,0)
     const indexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].index.count,0)
     const g=new T.BufferGeometry(),indices=new Uint32Array(indexCount)
-    for(const [name,n] of Object.entries({position:3,normal:3,color:3,uv:2,loose:1,base:4}))
+    for(const [name,n] of Object.entries({position:3,normal:3,color:3,uv:2,loose:1,rind:1,base:4}))
       g.setAttribute(name,new T.BufferAttribute(new Float32Array(vertexCount*n),n))
     let start=0
     for(const row of rows){

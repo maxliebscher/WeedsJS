@@ -1,6 +1,6 @@
 import {Vector3, Color, Euler, Matrix4, Float32BufferAttribute} from 'three'
-import {build} from './branching.js'
-import {treeSkin} from './tree-skin.js'
+import {build,stream} from './branching.js'
+import {grain,treeSkin} from './tree-skin.js'
 import {frames} from './mature.js'
 
 // One square per prototype. Top row holds the two orthographic views,
@@ -24,12 +24,12 @@ function bake(tree,frame,pixels,stride,ox,oy){
   const white=new Color(),brown=new Color(woodForm.bark)
   spot(1000,998,1,18,white)
   // Reserve a strip for fine bark grain between the geometric ridges.
-  const furrow=woodForm.skin==='furrows'
+  const sample=new Color(),jitter=stream(87)
   for(let y=900;y<1024;y++)for(let x=0;x<768;x++){
-    const u=x+.9*Math.sin(x*.16+y*.14)+2*Math.sin(y*.07+x*.26)
-    const noise=Math.sin(87*x+24*y)*342.15%1
-    const seam=Math.sin(u*.39)+.63*Math.sin(u*1.52+y*.18)+noise*.38
-    const value=Math.min(255,215+noise*31+(furrow?58:14)*seam)
+    const u=((x-8)/750-.5)*woodForm.girth*tree.height*2*Math.PI,v=(y-907)/48
+    const relief=grain(woodForm,u,v,sample.set(0xffffff))
+    const noise=jitter()-.5
+    const value=Math.max(42,Math.min(255,177+noise*26+sample.g*37+relief*7100))
     const j=4*((oy+y)*stride+ox+x)
     pixels[j]=pixels[j+1]=pixels[j+2]=value;pixels[j+3]=255
   }
@@ -91,6 +91,22 @@ function bake(tree,frame,pixels,stride,ox,oy){
       }
     }
   }
+  // Shade recessed parts of each projected crown. A symmetric depth
+  // difference makes adjacent protrusions lighter by the same amount.
+  const steps=[5,14,32,5*tile,14*tile,32*tile]
+  for(let y=2;y<510;y++)for(let x=2;x<1022;x++){
+    const k=y*tile+x,d=depth[k]
+    if(!Number.isFinite(d))continue
+    let relief=0
+    for(const step of steps)for(const other of [k-step,k+step]){
+      if(!Number.isFinite(depth[other])||Math.floor(other/tile)>=512||
+        Math.floor((other%tile)/512)!==Math.floor(x/512))continue
+      relief+=Math.max(-1,Math.min(1,(d-depth[other])*1.8))
+    }
+    const offset=((oy+y)*stride+ox+x)*4
+    const light=Math.max(.35,1.02+.075*relief)
+    for(let i=0;i<3;i++)pixels[offset+i]=Math.min(255,Math.round(pixels[offset+i]*light))
+  }
   return size
 }
 
@@ -106,13 +122,15 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       return loose.length-1
     }
     const p=new V(),n=new V(),c=new Color(),mat=new Matrix4()
+    let barkCount=0
     if(level<2){
       const skin=treeSkin(nodes,woodForm,level)
       for(let j=0;j<skin.points.length;j++){
         const point=skin.points[j],u=Math.atan2(point.z,point.x)/Math.PI*.5+.5
         vertex(point,skin.normals[j],skin.colors[j].multiplyScalar(1.14),
-          8+750*u,907+108*Math.abs(point.y%2-1),0)
+          8+750*u,907+108*(1-Math.abs(Math.abs(point.y/2.25)%2-1)),0)
       }
+      barkCount=skin.points.length
       for(const k of skin.faces)index.push(k)
     }
 
@@ -183,7 +201,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
         const exposure=Math.min(1,Math.hypot(x,z,y-tree.height*.56)/(tree.height*woodForm.spread))
         c.setRGB(R,G,B).multiplyScalar((level?.92:1.04)*(.46+.62*exposure))
         if(level)c.multiply(middleTint)
-        mat.makeRotationFromEuler(new Euler(level?0:pitch,yaw,0,'YXZ')).setPosition(x,y,z)
+        mat.makeRotationFromEuler(new Euler(level?.54*Math.sin(i*2.39):pitch,yaw,0,'YXZ')).setPosition(x,y,z)
         for(let j=0;j<2;j++){
           if(level)sheet(x,y,z,span,span,778,514+(i%2)*244,220,220,false)
           else sheet(x,y,z,1.34,1.39,id%4*192+6,518+Math.floor(id/4)*192,180,180,!j)
@@ -193,6 +211,10 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       }
     }
     const g=build(pos,nor,uv,col)
+    const rind=new Float32Array(loose.length)
+    const style={furrows:woodForm.relief>.02?2:1,plates:3,scales:4,diamonds:5,smooth:6}
+    rind.fill(style[woodForm.skin]??1,0,barkCount)
+    g.setAttribute('rind',new Float32BufferAttribute(rind,1))
     g.setIndex(index);g.setAttribute('loose',new Float32BufferAttribute(loose,1))
     return g
   })
