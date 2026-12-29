@@ -31,6 +31,65 @@ export const matureForms = {
 }
 
 const V = Vector3, tau = Math.PI*2
+// A scaffold can travel through empty space before it finds light.
+// Break dormant buds along long runs, then size each section for both
+// its terminal load and the longest lever downstream of its insertion.
+function support(nodes,form,h){
+  const step=form.step,leader=Math.ceil(form.leader/step)
+  // Shed unsupported, shaded laterals below the live crown. Compact
+  // once in growth order so both mesh builders see identical parents.
+  const remap=new Int32Array(nodes.length)
+  for(let i=nodes.length-1;i>leader;i--){
+    const n=nodes[i]
+    if(n.p.y<form.centre-form.crown[1]&&!n.kids.length&&n.radius<2*form.tip){
+      const siblings=nodes[n.parent].kids
+      siblings.splice(siblings.indexOf(i),1)
+      n.shed=true
+    }
+  }
+  let original=0
+  for(let i=0;i<nodes.length;i++){
+    const n=nodes[i]
+    if(n.shed)continue
+    remap[i]=original
+    if(i)n.parent=remap[n.parent]
+    nodes[original++]=n
+  }
+  nodes.length=original
+  for(const n of nodes)n.kids=n.kids.map(k=>remap[k])
+  for(let i=form.firstFork+1;i<original;i++){
+    const n=nodes[i],parent=nodes[n.parent]
+    n.span=parent.kids.length===1?(parent.span??0)+1:1
+    if(n.span<3||n.kids.length!==1)continue
+    const next=nodes[n.kids[0]]
+    if(!next.kids.length)continue
+    const side=i%2?1:-1
+    const dir=new V(-side*n.dir.z,.42-(form.drop??0)*.35,side*n.dir.x)
+    dir.addScaledVector(n.dir,.36).normalize()
+    const p=n.p.clone().addScaledVector(dir,step*1.35)
+    n.kids.push(nodes.push({parent:i,p,dir,kids:[],spent:n.spent})-1)
+  }
+  // Each living tip receives an equal share of the leaf cohorts.
+  const pipe=new Float64Array(nodes.length)
+  for(let i=nodes.length-1;i>=0;i--){
+    const n=nodes[i]
+    n.reach=0
+    for(const k of n.kids){
+      pipe[i]+=pipe[k]*1.02
+      n.reach=Math.max(n.reach,nodes[k].reach)
+    }
+    if(!n.kids.length)pipe[i]=n.spent?.18:1
+    if(i)n.reach+=n.p.distanceTo(nodes[n.parent].p)
+  }
+  const base=h*form.girth
+  for(let i=nodes.length-1;i>=0;i--){
+    const n=nodes[i],flow=base*(pipe[i]/pipe[0])**(1/2.3)
+    const lever=i>form.firstFork?n.reach*(form.drop?.013:.018):0
+    n.radius=Math.hypot(flow,lever)
+    for(const k of n.kids)n.radius=Math.max(n.radius,nodes[k].radius*1.002)
+  }
+}
+
 function framework(f,h,r,shape,wind,neighbours) {
   const clipped=shape==='clipped', poll=shape==='pollard'
   // One history per tree. Consume the same stream for every season.
@@ -51,7 +110,7 @@ function framework(f,h,r,shape,wind,neighbours) {
     target(u,lump) {
       const t=centre+depth*u.y*(u.y<0?.91:1)
       const w=width*(clipped?1/Math.max(.7,Math.abs(u.x),Math.abs(u.z),Math.abs(u.y)):lump*(1-.18*u.y))
-      const gapScale=1-openness*Math.pow(Math.max(0,Math.cos(Math.atan2(u.z,u.x)-gap)),8)
+      const gapScale=1-(f.drop?.45:1)*openness*Math.pow(Math.max(0,Math.cos(Math.atan2(u.z,u.x)-gap)),8)
       const p=new V(u.x*w*gapScale,t,u.z*w*gapScale)
       if(history>=0){
         const side=u.x*sign,top=(u.y+1)*.5
@@ -70,7 +129,7 @@ function framework(f,h,r,shape,wind,neighbours) {
           p.x+=sign*width*(.72*top-.4*side)
           p.y-=depth*.46*Math.max(0,-side)
         }else{
-          p.x*=1-.88*notch
+          p.x*=1-(f.drop?.18:.88)*notch
           p.y+=depth*.24*side
         }
       }
@@ -97,13 +156,12 @@ function framework(f,h,r,shape,wind,neighbours) {
     tip.spent=true
     for(const n of nodes)if(nodes[n.parent]?.spent)n.spent=true
   }
-  const scale=h*f.girth/nodes[0].radius
+  support(nodes,form,h)
   if(poll){
     // Repeated cutting leaves a swollen head under the new rods.
     for(let i=16;i<=19;i++)nodes[i].radius*=i===17||i===18?1.52:1.16
   }
   for(const n of nodes){
-    n.radius*=scale
     if(!n.spent && !n.kids.length && n.p.y>h*(floor-.045) && (!poll||n.p.y>h*.54)) tips.push(n)
   }
   // Buttresses and shaded, spent shoots do not feed the live pipes.
@@ -177,7 +235,7 @@ function spray(f,r,season){
   const sag=(f.drop??0)*.32+(1-vigour)*.15
   for(let i=0;i<6;i++){
     const a=phase+i*(paired?Math.PI/2:2.55),step=.177-.012*i
-    const next=axis[i].clone().add(new V(.024*Math.cos(a)+sag*i*.021,step,.025*Math.sin(a)))
+    const next=axis[i].clone().add(new V(.024*Math.cos(a)+sag*i*.021+(f.drop??0)*.018*i,step,.025*Math.sin(a)))
     rod(axis[i],next,.0065-i*.00081)
     axis.push(next)
   }
@@ -244,6 +302,14 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     ||!Number.isInteger(f.fingers??1)||(f.fingers??1)<1)throw new RangeError('Invalid mature form')
   if(!(f.spread>0&&f.girth>0&&f.leaf?.[1]>0&&f.leader>=.21&&f.outline?.length>=3))
     throw new RangeError('Incomplete mature form')
+  const tuple=(a,n)=>Array.isArray(a)&&a.length===n&&Array.from(a).every(Number.isFinite)
+  if(!Number.isFinite(seed)||!tuple(wind,2)||!Array.isArray(neighbours)||
+    !neighbours.every(a=>tuple(a,3)&&a[2]>=0)||!tuple(f.leaf,3)||f.leaf.some(v=>v<=0)||f.leaf[0]>f.leaf[1]||
+    !Array.from(f.outline).every(v=>Number.isFinite(v)&&v>=0)||
+    ![f.green,f.bark,f.floor??0,f.drop??0,f.scaffoldRise??0,f.relief??0,lift].every(Number.isFinite)||
+    ![f.coverage??1,f.mass??1,f.cluster??1,f.layers??1].every(v=>Number.isFinite(v)&&v>0)||
+    ![f.middleTint,f.farTint].every(a=>a===undefined||tuple(a,3))||
+    f.floor<0||f.floor>=1||f.leader>1)throw new RangeError('Invalid growth parameters')
   if(form.green!==undefined)f.optics=undefined
   f.girth*=Math.pow(age/70,.18)
   const frame=framework(f,height,r,shape,wind,neighbours)
@@ -257,6 +323,7 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     const rank=Math.floor(i/tips.length),cohorts=Math.ceil(count/tips.length)
     const p=n.p.clone().lerp(nodes[n.parent].p,.84*rank/cohorts)
     const d=new V(r()-.5,r()-.48,r()-.5).addScaledVector(n.dir,.48)
+    if(f.drop)d.multiplyScalar(.72)
     d.y+=.14*Math.min(1,55/age)-(f.drop??0)-.12*rank/cohorts
     d.normalize()
     const outside=Math.hypot(p.x/width,(p.y-centre)/depth,p.z/width)
@@ -267,7 +334,7 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
       tint.fromArray(reflect).add(new Color().fromArray(transmit))
     }
     const t=outside*.77+p.y/height*.35+r.range(-.19,.19)
-    if(season==='autumn')tint.lerp(new Color(0xe4ae29),Math.min(1,Math.max(0,3*t-1.42))).lerp(new Color(0xb44516),Math.min(1,Math.max(0,3*t-2.7)))
+    if(season==='autumn')tint.lerp(new Color(0xe4ae29),Math.min(1,Math.max(f.drop?.78:0,3*t-1.42))).lerp(new Color(0xb44516),Math.min(1,Math.max(0,3*t-2.7)))
     tint.multiplyScalar((.58+.67*p.y/height)*r.range(.78,1.3))
     instances.push([i%8,p.x,p.y,p.z,Math.atan2(d.x,d.z),Math.acos(d.y),...tint.toArray()])
     if(i%12===0)litter.push({at:[p.x+d.x,0,p.z+d.z],kind,amount:season==='autumn'?90:season==='winter'?30:2})
