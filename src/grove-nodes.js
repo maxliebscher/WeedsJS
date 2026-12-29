@@ -44,9 +44,18 @@ export function matureMaterial(map,wind,eye,band){
   }else{
     const wood=rind.x.greaterThan(.5),field=texture(baked)
     const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz
-    const delta=normalViewGeometry.cross(up).mul(field.r.sub(.502)).add(up.mul(field.g.sub(.502)))
+    const width=map.image.width
+    const origin=detail.w.add(.5).floor()
+    const tile=vec2(origin.mod(width),origin.div(width).floor())
+    const coord=detail.yz.add(detail.zy.mul(vec2(.09,-.18))).div(vec2(.72,.108))
+    const fold=coord.mod(2).sub(1).abs().oneMinus()
+    const micro=tile.add(vec2(16,908)).add(fold.mul(vec2(720,108))).div(width)
+    const fibre=texture(baked,micro).rgb.sub(vec3(.502,.502,.78))
+    const strength=d.smoothstep(2,7).oneMinus().mul(rind.x.greaterThan(5.5).select(.24,1))
+    const slope=field.rg.sub(.502).add(fibre.xy.mul(strength).mul(1.26))
+    const delta=normalViewGeometry.cross(up).mul(slope.x).add(up.mul(slope.y))
     m.normalNode=wood.select(normalViewGeometry.add(delta.mul(1.55)).normalize(),normalViewGeometry)
-    const ao=field.a.mul(field.b.mul(.2).add(.91))
+    const ao=field.a.mul(field.b.mul(.2).add(.91)).mul(fibre.z.mul(strength).mul(1.38).add(1).max(.25))
     m.colorNode=texture(map).mul(vec4(wood.select(vec3(ao),tint),1))
   }
   // Only the moving parts of a spray transmit light.

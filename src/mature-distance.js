@@ -1,6 +1,6 @@
 import {Vector3, Color, Euler, Matrix4, Float32BufferAttribute} from 'three'
 import {build,stream} from './branching.js'
-import {grain,treeSkin} from './tree-skin.js'
+import {grain,treeSkin,barkFibre} from './tree-skin.js'
 import {projector} from './tree-projection.js'
 import {frames} from './mature.js'
 
@@ -77,9 +77,13 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
   // plates approach their texel limit. It shares the main colour atlas.
   for(let y=900;y<1024;y++)for(let x=0;x<768;x++){
     const j=4*((oy+y)*stride+ox+x)
-    const fibre=grain(woodForm,x*.001,y*.001,sample.set(0xffffff))
-    const value=Math.min(255,Math.max(14,150+68*(jitter()-.5)+fibre*1200+54*sample.g))
+    const u=x*.001,v=y*.001
+    const h=barkFibre(u,v)
+    const value=Math.min(255,Math.max(14,206+25*(jitter()-.5)+192*(h-.5)))
     pixels[j]=pixels[j+1]=pixels[j+2]=value;pixels[j+3]=255
+    relief[j]=128+120*(h-barkFibre(u+.001,v))
+    relief[j+1]=128+120*(h-barkFibre(u,v+.001))
+    relief[j+2]=value;relief[j+3]=255
   }
   // Paint individual blade outlines at projected shoot positions. A
   // minimum projected width keeps an edge-on blade from becoming a line.

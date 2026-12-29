@@ -89,6 +89,15 @@ export function grain(f,x,y,c){
   return d+.001*fine
 }
 
+// Millimetre-scale fibres and short checks below the mesh sampling
+// interval. The corresponding Cycles material uses stretched noise.
+export function barkFibre(x,y){
+  const a=noise(91*x,22*y),b=noise(175*x,52*y),c=noise(374*x,262*y)
+  const cut=noise(27*x,76*y+.44*b+.16*c)
+  const check=clamp(1-10*Math.abs(cut-.47))*clamp(2*a-.22)
+  return .49*a+.31*b+.2*c-.29*check
+}
+
 // Stitch loops of unequal resolution by walking both perimeters once.
 function bridge(a,b,faces,skip){
   let i=0,j=0

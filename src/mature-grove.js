@@ -3,6 +3,39 @@ import {selectViews,views} from './tree-projection.js'
 import {overlap} from './grove-range.js'
 import {matureLevels,tile,coverageMips} from './mature-distance.js'
 
+const hashGLSL=`
+      float sampleAt(vec2 xy){
+        vec3 q=fract(xy.xyx*vec3(.1031,.11369,.13787));
+        q+=dot(q,q.yzx+19.19);
+        return fract((q.x+q.y)*q.z);
+      }
+`
+const rangeGLSL=`
+      float cut=.88+.24*sampleAt(gl_FragCoord.xy);
+      if(rangeAt<=limits.x*cut||rangeAt>limits.y*cut)discard;`
+
+// Shadow cameras need the *viewer's* distance bands. Otherwise a fading
+// crown keeps casting its full shadow until its draw range becomes empty.
+function fadeShadow(material,eye,band){
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.observer={value:eye}
+    shader.uniforms.limits={value:band}
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+      attribute vec4 base;
+      uniform vec3 observer;
+      varying float rangeAt;`)
+    .replace('#include <begin_vertex>',`#include <begin_vertex>
+      rangeAt=distance(base.xyz,observer)/base.w;`)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+      uniform vec2 limits;
+      varying float rangeAt;
+      ${hashGLSL}`)
+    .replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
+      ${rangeGLSL}`)
+  }
+  return material
+}
+
 function classic(map,wind,eye,band){
   const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.67,alphaTest:.24})
   m.onBeforeCompile=s=>{
@@ -36,12 +69,7 @@ function classic(map,wind,eye,band){
       varying vec4 vStem;
       varying float layer;
       varying float rangeAt;
-      float sampleAt(vec2 xy){
-        vec3 q=fract(xy.xyx*vec3(.1031,.11369,.13787));
-        q+=dot(q,q.yzx+19.19);
-        return fract((q.x+q.y)*q.z);
-      }
-      `)
+${hashGLSL}      `)
     .replace('#include <map_fragment>',`
       vec2 coord=vMapUv;
       vec4 field=vec4(.5,.5,.5,1.);
@@ -67,13 +95,13 @@ function classic(map,wind,eye,band){
             float stride=float(textureSize(map,0).x);
             float origin=floor(vDetail.w+.5);
             vec2 tile=vec2(mod(origin,stride),floor(origin/stride));
-            vec2 repeatUV=1.-abs(mod(vDetail.yz/vec2(.72,.108),2.)-1.);
+            vec2 repeatUV=1.-abs(mod((vDetail.yz+vDetail.zy*vec2(.09,-.18))/vec2(.72,.108),2.)-1.);
             vec2 micro=(tile+vec2(16.,908.)+repeatUV*vec2(720.,108.))/stride;
-            float fibre=texture2D(map,micro).r-.77;
+            vec3 fibre=texture2D(baked,micro).rgb-vec3(.502,.502,.78);
             float grit=sampleAt(floor(vDetail.yz*1300.))-.5;
             float strength=(1.-smoothstep(2.,7.,rangeAt))*(vStem.w>5.5?.24:1.);
-            diffuseColor.rgb*=max(.25,1.+strength*(fibre+.21*grit));
-            field.rg+=strength*vec2(.36*grit,.93*fibre);
+            diffuseColor.rgb*=max(.25,1.+strength*(1.38*fibre.z+.09*grit));
+            field.rg+=strength*(1.26*fibre.xy+.06*grit);
           }
         }
       }`)
@@ -81,7 +109,6 @@ function classic(map,wind,eye,band){
       float alphaNoise=sampleAt(gl_FragCoord.xy+floor(vMapUv*512.));
       if(diffuseColor.a<=.12+.76*alphaNoise)discard;
       diffuseColor.a=1.;
-      float cut=.88+.24*sampleAt(gl_FragCoord.xy);
       if(layer<0.){
         // A flat elevation cannot shadow its interior like a volume.
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -90,7 +117,7 @@ function classic(map,wind,eye,band){
         float noise=sampleAt(gl_FragCoord.yx+73.);
         if(layer < -2.5 ? noise>=-3.-layer : noise< -1.-layer)discard;
       }
-      if(rangeAt<=limits.x*cut||rangeAt>limits.y*cut)discard;
+${rangeGLSL}
       if(!gl_FrontFacing&&layer!=0.) diffuseColor.rgb*=vec3(1.08,1.1,1.16);`)
     .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
       if(layer!=0.)normal*=faceDirection;
@@ -156,6 +183,10 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     g.setIndex(new T.BufferAttribute(indices,1).setUsage(T.DynamicDrawUsage))
     const band=new T.Vector2(l?reach[l-1]:-1,Number.isFinite(upTo)?upTo:1e10)
     const mesh=new T.Mesh(g,material(l===2?far:map,wind,eye,band))
+    if(material===classic){
+      mesh.customDepthMaterial=fadeShadow(new T.MeshDepthMaterial(),eye,band)
+      mesh.customDistanceMaterial=fadeShadow(new T.MeshDistanceMaterial(),eye,band)
+    }
     mesh.frustumCulled=false;mesh.visible=false;mesh.castShadow=mesh.receiveShadow=true
     group.add(mesh)
     return {upTo,mesh}
@@ -217,7 +248,10 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     },
     dispose(){
       group.removeFromParent()
-      for(const {mesh} of levels){mesh.geometry.dispose();mesh.material.dispose()}
+      for(const {mesh} of levels){
+        mesh.geometry.dispose();mesh.material.dispose()
+        mesh.customDepthMaterial?.dispose();mesh.customDistanceMaterial?.dispose()
+      }
       map.userData.baked.dispose();far.userData.baked.dispose()
       map.dispose();far.dispose()
     }}
