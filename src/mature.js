@@ -1,29 +1,33 @@
 import {Color, Vector3} from 'three'
-import {stream, skeleton, limbs} from './branching.js'
+import {treeSkin} from './tree-skin.js'
+import {stream, skeleton} from './branching.js'
 
 // Widths sampled along one side of the midrib. Lengths in metres.
 const oval = [0,.62,.91,1,.95,.75,.45,0]
 export const matureForms = {
-  linden: {spread:.34, leader:.42, rise:.09, crook:.23, girth:.023, leaf:[.07,.10,.9], outline:[0,.95,1,.94,.79,.55,.29,0], green:0x82aa40, bark:0x716352, skin:'furrows'},
-  horseChestnut: {spread:.39, leader:.34, rise:.06, crook:.19, girth:.026, leaf:[.12,.19,.38], outline:[0,.28,.59,.9,1,.91,.65,0], fingers:5, green:0x548134, bark:0x746357, skin:'scales'},
-  plane: {spread:.41, leader:.37, rise:.07, crook:.31, girth:.028, leaf:[.13,.19,1.08], outline:[0,.96,.58,1,.38,.49,.21,0], green:0x779340, bark:0xab9e81, skin:'plates'},
-  oak: {spread:.47, leader:.28, rise:.03, crook:.43, girth:.032, leaf:[.085,.135,.58], outline:[0,.55,.3,.81,.47,1,.61,.92,.54,.73,.32,.4,0], green:0x617c32, bark:0x665848, skin:'furrows'},
-  birch: {spread:.23, leader:.78, rise:.13, crook:.22, girth:.014, drop:.92, leaf:[.04,.07,.8], outline:[0,.77,1,.87,.61,.42,.25,0], green:0x86a73f, bark:0xd9d6c9, skin:'diamonds'},
-  beech: {spread:.4, leader:.55, rise:.06, crook:.21, girth:.025, leaf:[.065,.10,.67], outline:oval, green:0x658734, bark:0x8b8880, skin:'smooth'}
+  linden: {floor:.19, scaffoldRise:1.26, relief:.016, spread:.34, leader:.42, rise:.09, crook:.23, girth:.023, leaf:[.07,.10,.9], outline:[0,.95,1,.94,.79,.55,.29,0], green:0x82aa40, bark:0x716352, skin:'furrows'},
+  horseChestnut: {floor:.15, scaffoldRise:.74, spread:.37, leader:.34, rise:.06, crook:.19, girth:.026, leaf:[.12,.19,.38], outline:[0,.28,.59,.9,1,.91,.65,0], fingers:5, green:0x548134, bark:0x746357, skin:'scales'},
+  plane: {floor:.26, scaffoldRise:.69, mass:.68, spread:.48, leader:.37, rise:.07, crook:.31, girth:.028, leaf:[.13,.19,1.08], outline:[0,.96,.58,1,.38,.49,.21,0], green:0x83954b, bark:0xab9e81, skin:'plates'},
+  oak: {floor:.16, scaffoldRise:.24, relief:.032, spread:.53, leader:.28, rise:.03, crook:.43, girth:.032, leaf:[.085,.135,.58], outline:[0,.55,.3,.81,.47,1,.61,.92,.54,.73,.32,.4,0], green:0x617c32, bark:0x665848, skin:'furrows'},
+  birch: {floor:.23, scaffoldRise:.38, mass:1.42, spread:.215, leader:.78, rise:.13, crook:.22, girth:.014, drop:.92, leaf:[.04,.07,.8], outline:[0,.77,1,.87,.61,.42,.25,0], green:0x92b336, bark:0xd9d6c9, skin:'diamonds'},
+  beech: {floor:.058, scaffoldRise:.52, mass:1.18, spread:.43, leader:.55, rise:.06, crook:.21, girth:.025, leaf:[.065,.10,.67], outline:oval, green:0x42692c, bark:0x8b8880, skin:'smooth'}
 }
 
 const V = Vector3, tau = Math.PI*2
 function framework(f,h,r,shape,wind,neighbours) {
   const clipped=shape==='clipped', poll=shape==='pollard'
-  const width=h*(poll?.29:clipped?.26:f.spread), centre=h*(poll?.76:.59)
-  const depth=h*(poll?.21:.38), lean=r.range(-.08,.08)
+  const floor=poll?.52:Math.max(f.floor??.18,f.lift/h)
+  const width=h*(poll?.29:clipped?.26:f.spread), centre=h*(poll?.76:(1+floor)*.5)
+  const depth=h*(poll?.21:(1-floor)*.49), lean=r.range(-.08,.08)
+  const gap=r()*tau, openness=r.range(.04,.31)
   const form={...f, crown:[width,depth,width], centre, trunk:h*.21,
-    leader:h*(poll?.52:f.leader), step:h*.028, reach:h*.14, kill:h*.043,
-    firstFork:shape==="pollard"?17:7, points:1550, up:poll?.23:f.rise, tip:.012,
+    leader:h*(poll?.52:Math.max(f.leader,floor+.12)), step:h*.028, reach:h*.14, kill:h*.043,
+    firstFork:poll?17:Math.max(2,Math.round(floor/.028)), scaffoldRise:poll?2.3:f.scaffoldRise, points:1550, up:poll?.23:f.rise, tip:.012,
     target(u,lump) {
       const t=centre+depth*u.y*(u.y<0?.91:1)
       const w=width*(clipped?1/Math.max(.7,Math.abs(u.x),Math.abs(u.z),Math.abs(u.y)):lump*(1-.18*u.y))
-      const p=new V(u.x*w,t,u.z*w)
+      const gapScale=1-openness*Math.pow(Math.max(0,Math.cos(Math.atan2(u.z,u.x)-gap)),8)
+      const p=new V(u.x*w*gapScale,t,u.z*w*gapScale)
       if(clipped)p.y=centre+depth*Math.max(-1,Math.min(1,u.y*1.35))
       for(const [x,z,radius] of neighbours){
         const d=Math.hypot(p.x-x,p.z-z)||.001, overlap=Math.max(0,radius-d)
@@ -39,17 +43,28 @@ function framework(f,h,r,shape,wind,neighbours) {
   }
   for(const n of nodes){
     n.radius*=scale
-    if(!n.kids.length && n.p.y>h*.21 && (!poll||n.p.y>h*.54)) tips.push(n)
+    if(!n.kids.length && n.p.y>h*(floor-.045) && (!poll||n.p.y>h*.54)) tips.push(n)
   }
   // Buttresses and shaded, spent shoots do not feed the live pipes.
   function extend(parent,dir,length,radius){
     const p=nodes[parent].p.clone().addScaledVector(dir,length)
     return nodes.push({parent,p,dir,radius,kids:[]})-1
   }
-  for(let i=0;i<8;i++){
-    const a=i*.785+r.range(-.24,.24), dir=new V(Math.cos(a),-.4,Math.sin(a)).normalize()
-    const base=extend(1,dir,h*.033,h*.011)
-    extend(base,dir,h*r.range(.04,.08),.018)
+  const roots=f.rootOffsets?.length??Math.floor(r.range(4,8)),phase=r()*tau
+  const foot=nodes[1].p,base=h*f.girth
+  nodes[0].p.y=-base*.7
+  foot.y=base*.69
+  for(let i=0;i<roots;i++){
+    const a=phase+i*tau/roots+r.range(-.16,.16)
+    const length=base*r.range(2.95,4.35),offset=f.rootOffsets?.[i]??0
+    let at=1
+    for(const [t,y,w] of [[.42,.15,.41],[.67,-.028,.24],[.86,-.12,.14],[1,-.28,.07]]){
+      const target=new V(foot.x+Math.cos(a+.13*t)*length*t,base*y+offset*t,foot.z+Math.sin(a+.13*t)*length*t)
+      const d=target.sub(nodes[at].p)
+      const distance=d.length()
+      at=extend(at,d.normalize(),distance,w*base)
+      nodes[at].root=true
+    }
   }
   nodes.slice(0,350).forEach((n,i)=>{
     if(n.p.y<h*.22||r()>.19)return
@@ -61,29 +76,8 @@ function framework(f,h,r,shape,wind,neighbours) {
   return {nodes,tips,centre,width,depth}
 }
 
-function bark(f,n,o,u,flare){
-  const a=tau*u,y=n.p.y, wave=Math.sin, q=wave(7*a+y)+.42*wave(13*a-2*y)
-  const fork=n.kids.length>1?.09:0
-  const p=n.p.clone().addScaledVector(o,n.radius*flare*(1+q*(.019+.1*Math.exp(-4*Math.max(y,0))+fork)))
-  const drift=a+.042*wave(4*y+3*a)+.019*wave(9*y+13*a)+.006*wave(23*y-4*a)
-  const run=.42*wave(33*drift+1.9*wave(8*a+2*y))+.22*wave(34*y+57*a+wave(77*a))+.34*wave(56*drift+3*y)+.26*wave(83*drift-8*y)+.15*wave(121*a+16*y)
-  const wet=wave(a*11+.4*wave(2*y))>.83
-  const patch=wave(9*a+3*y)+wave(15*y+5*a)+.45*wave(19*a-21*y)
-  let relief=0, k=.94+.09*patch
-  switch(f.skin){
-    case 'smooth': if(wave(105*y+q)>.9&&patch>1)k*=.6; break
-    case 'plates': k=patch>.7?1.52:patch<-.7?.55:1;relief=.003*k;break
-    case 'diamonds': if(Math.abs(wave(7*a))+Math.abs(wave(y*6+q))<.32+Math.exp(-y))k=.046;relief=.004*k;break
-    default: relief=.009*(f.skin==='scales'?patch:run);k*=Math.max(.18,.85+relief*48)
-  }
-  p.addScaledVector(o,relief*Math.min(1,n.radius*6))
-  const color=new Color(f.bark).multiplyScalar(k*(wet?.74:1))
-  color.lerp(new Color(0x596125),Math.min(.86,Math.max(0,-o.x+.18*patch-y*.38)))
-  return {p,o,u,color:color.toArray()}
-}
-
 function spray(f,r,season){
-  const position=[],color=[],index=[],blades=[],wood=new Color(f.bark), fingers=f.fingers??1
+  const position=[],color=[],index=[],blades=[],wood=new Color(f.drop?0x6a5436:f.bark), fingers=f.fingers??1
   function vertex(p,c){
     position.push(...p.toArray());color.push(...c.toArray())
     return position.length/3-1
@@ -99,7 +93,7 @@ function spray(f,r,season){
       index.push(j,k,k+1,j,k+1,j+1)
     }
   }
-  const tip=new V(.04,.86,0)
+  const tip=new V(.04,f.drop?1.14:.86,0)
   rod(new V(),tip,.005)
   const woodIndices=18*5
   const arms=[]
@@ -141,8 +135,10 @@ function spray(f,r,season){
   return {position,color,index,woodIndices,blades}
 }
 
-export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(age/70),season='summer',shape='natural',wind=[0,0],neighbours=[],form={}}={}){
-  const f={...matureForms[kind],...form}, r=stream(seed)
+export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(age/70),season='summer',shape='natural',wind=[0,0],neighbours=[],rootOffsets,moss=1,lift=0,form={}}={}){
+  const f={...matureForms[kind],...form,height,moss:Number(moss),rootOffsets,lift}, r=stream(seed)
+  if(!(lift>=0&&lift<=height*.44&&f.moss>=0&&f.moss<=1)||rootOffsets&&(
+    rootOffsets.length<3||rootOffsets.length>8||!rootOffsets.every(Number.isFinite)))throw new RangeError('Check root offsets, moss and crown lift')
   if(!['natural','pollard','clipped'].includes(shape)||!['spring','summer','autumn','winter'].includes(season))
     throw new RangeError('Unknown shape or season')
   if(!(height>0&&Number.isFinite(height)&&age>0&&Number.isFinite(age)))throw new RangeError('Check height and age')
@@ -155,7 +151,7 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
   const {nodes,tips,centre,width,depth}=frame
   if(!tips.length)throw new RangeError("No accessible buds in the crown")
   const twigs=Array.from({length:8},()=>spray(f,stream(seed+100+Math.floor(r()*1e6)),season))
-  const instances=[], litter=[], count=Math.max(tips.length,Math.round(7420*(height/18)**2*(width/(height*.34))**1.3*(.085/f.leaf[1])**1.35/(f.fingers??1)))
+  const instances=[], litter=[], count=Math.max(tips.length,Math.round(6950*(f.mass??1)*(height/18)**2*(width/(height*.34))**1.3*(.085/f.leaf[1])**1.35/(f.fingers??1)))
   for(let i=0;i<count;i++){
     const n=tips[i%tips.length], p=n.p
     const d=new V(r()-.5,r()-.48,r()-.5).addScaledVector(n.dir,.34)
@@ -169,12 +165,21 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     instances.push([i%8,p.x,p.y,p.z,Math.atan2(d.x,d.z),Math.acos(d.y),...tint.toArray()])
     if(i%12===0)litter.push({at:[p.x+d.x,0,p.z+d.z],kind,amount:season==='autumn'?90:season==='winter'?30:2})
   }
-  const woodForm={...f,branchRatio:1.35,ridge:(...args)=>bark(f,...args),sides:n=>n.radius>.22?136:n.radius>.08?24:5}
-  // Subdivide only the lower stem for centimetre-scale relief.
-  const dense=subdivideStem(nodes,17)
-  const g=limbs(dense,woodForm)
-  const wood={position:Array.from(g.attributes.position.array),color:Array.from(g.attributes.color.array)}
-  const tree={kind,height,season,wood,twigs,instances,leafCount:season==='winter'?0:32*count,
+  const woodForm=f
+  // Real-time groves never need to expand the high resolution skin.
+  let wood
+  function offlineWood(){
+    if(wood)return wood
+    const {points,normals,colors,faces}=treeSkin(nodes,f)
+    wood={position:new Array(faces.length*3),color:new Array(faces.length*3),normal:new Array(faces.length*3)}
+    faces.forEach((v,i)=>{
+      points[v].toArray(wood.position,3*i)
+      colors[v].toArray(wood.color,3*i)
+      normals[v].toArray(wood.normal,3*i)
+    })
+    return wood
+  }
+  const tree={kind,height,season,get wood(){return offlineWood()},twigs,instances,leafCount:season==='winter'?0:32*count,
     surface:{thickness:.00022,roughness:.43,translucency:.32,back:[1.18,1.12,1.4]},
     ground:{earth:{at:[0,0,0],radius:height*f.girth*3,amount:.74},litter}}
   // Keep the JSON export independent of Three and the distance renderer.
@@ -184,17 +189,3 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
 
 export const frames=new WeakMap()
 
-export function subdivideStem(nodes,steps){
-  const dense=nodes.slice()
-  for(let i=1;i<=7;i++){
-    const a=nodes[i-1], b=nodes[i]
-    let parent=i-1
-    for(let j=1;j<steps;j++){
-      const t=j/steps
-      parent=dense.push({parent,p:a.p.clone().lerp(b.p,t),dir:a.dir.clone().lerp(b.dir,t).normalize(),
-        radius:a.radius+(b.radius-a.radius)*t,kids:[]})-1
-    }
-    dense[i]={...b,parent}
-  }
-  return dense
-}

@@ -64,6 +64,10 @@ export interface MatureForm {
   skin: 'furrows' | 'scales' | 'plates' | 'diamonds' | 'smooth'
   fingers?: number
   drop?: number
+  floor?: number
+  scaffoldRise?: number
+  relief?: number
+  mass?: number
 }
 export const matureForms: Record<Broadleaf, MatureForm> & Record<string, MatureForm>
 export interface MatureOptions {
@@ -73,6 +77,9 @@ export interface MatureOptions {
   season?: 'spring' | 'summer' | 'autumn' | 'winter'
   shape?: 'natural' | 'clipped' | 'pollard'
   wind?: [number, number]
+  lift?: number
+  moss?: boolean | number
+  rootOffsets?: number[]
   neighbours?: [number, number, number][]
   form?: Partial<MatureForm>
 }
@@ -81,7 +88,7 @@ export interface MatureTree {
   kind: string
   height: number
   season: NonNullable<MatureOptions['season']>
-  wood: TreeArrays
+  wood: TreeArrays & {normal: number[]}
   twigs: (TreeArrays & {index: number[], woodIndices: number, blades: number[]})[]
   instances: [variant:number,x:number,y:number,z:number,yaw:number,pitch:number,r:number,g:number,b:number][]
   leafCount: number

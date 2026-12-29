@@ -1,6 +1,7 @@
 import {Vector3, Color, Euler, Matrix4, Float32BufferAttribute} from 'three'
-import {build, limbs} from './branching.js'
-import {frames,subdivideStem} from './mature.js'
+import {build} from './branching.js'
+import {treeSkin} from './tree-skin.js'
+import {frames} from './mature.js'
 
 // One square per prototype. Top row holds the two orthographic views,
 // bottom rows hold eight twig projections and two denser cushions.
@@ -90,16 +91,13 @@ export function matureLevels(tree,pixels,stride,ox,oy){
     }
     const p=new V(),n=new V(),c=new Color(),mat=new Matrix4()
     if(level<2){
-      const branches=level?nodes:subdivideStem(nodes,6)
-      const keep=level?Math.floor(4100/6):branches.length
-      // Parents precede children. Keep load-bearing branches first.
-      const threshold=branches.map(n=>n.radius).sort((a,b)=>b-a)[keep]??0
-      const wood=limbs(branches,{...woodForm,sides:a=>a.radius<=threshold?0:level?3:a.radius>.2&&a.p.y<tree.height*.2?86:a.radius>.065?7:3})
-      const {position,normal,color,uv:coord}=wood.attributes
-      for(let i=0;i<Math.min(position.count,level?12300:78000);i++){
-        const j=i%3===0?i:i%3===1?i+1:i-1
-        index.push(vertex(p.fromBufferAttribute(position,j),n.fromBufferAttribute(normal,j),c.fromBufferAttribute(color,j).multiplyScalar(1.19),8+750*coord.getX(j),907+108*Math.abs(coord.getY(j)%2-1),0))
+      const skin=treeSkin(nodes,woodForm,level)
+      for(let j=0;j<skin.points.length;j++){
+        const point=skin.points[j],u=Math.atan2(point.z,point.x)/Math.PI*.5+.5
+        vertex(point,skin.normals[j],skin.colors[j].multiplyScalar(1.14),
+          8+750*u,907+108*Math.abs(point.y%2-1),0)
       }
+      for(const k of skin.faces)index.push(k)
     }
     // Keep an explicit curved blade and the supporting axis on the first
     // spray of each cushion. The rest of the shoot uses the projected mesh.
@@ -107,7 +105,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       // A subpixel bare twig baked into a cutout swells to a broad stripe.
       // Keep its physical width and sample complete five-axis sprays.
       c.set(woodForm.bark)
-      const count=Math.min(tree.instances.length,Math.floor(((level?8000:60000)-index.length/3)/10))
+      const count=Math.min(tree.instances.length,Math.floor(((level?6000:60000)-index.length/3)/10))
       for(let i=0;i<count;i++){
         const [id,x,y,z,yaw,pitch]=tree.instances[i]
         mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
@@ -162,7 +160,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
         sheet(0,0,0,size,size,2+i*512,2,508,508,false)
       }
     }else if(tree.leafCount){
-      const limit=Math.floor(((level?8000:60000)-index.length/3)/(level?4:6))
+      const limit=Math.floor(((level?6000:60000)-index.length/3)/(level?4:6))
       const count=Math.min(limit,level?tips.length:tree.instances.length)
       for(let i=0;i<count;i++){
         const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i]
