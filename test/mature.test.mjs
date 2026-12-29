@@ -145,9 +145,9 @@ test('forked roots shelter soil and litter between successive buttresses',()=>{
 test('woody stalks reach the midrib of each linden blade',()=>{
   const tree=growMatureTree('linden',{seed:42})
   for(const {blades,position,index,woodIndices} of tree.twigs){
-    assert.equal(woodIndices,18*(5+blades.length))
+    assert.equal(woodIndices,18*(38+blades.length))
     for(const [i,key] of blades.entries()){
-      const vertex=index[18*(5+i)]
+      const vertex=index[18*(38+i)]
       for(let j=0;j<3;j++){
         const component=position[3*(key-12)+j]
         const centre=[1,3,5].reduce((v,k)=>v+position[3*(vertex+k)+j]/3,0)

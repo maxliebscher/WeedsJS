@@ -160,12 +160,13 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       // A subpixel bare twig baked into a cutout swells to a broad stripe.
       // Keep its physical width and sample complete five-axis sprays.
       c.set(woodForm.bark)
-      const count=Math.min(tree.instances.length,Math.floor(((level?6000:60000)-index.length/3)/10))
+      const segments=tree.twigs[0].woodIndices/18
+      const count=Math.min(tree.instances.length,Math.floor(((level?6000:60000)-index.length/3)/(2*segments)))
       for(let i=0;i<count;i++){
-        const [id,x,y,z,yaw,pitch]=tree.instances[i]
+        const [id,x,y,z,yaw,pitch]=tree.instances[Math.floor(i*tree.instances.length/count)]
         mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
         const twig=tree.twigs[id]
-        for(let j=0;j<5;j++){
+        for(let j=0;j<segments;j++){
           const base=loose.length
           for(const k of [0,1,2,3]){
             p.fromArray(twig.position,3*(6*j+k)).applyMatrix4(mat)

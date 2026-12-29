@@ -13,17 +13,31 @@ function noise(x,y){
   return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v
 }
 
-// Tangent distance and height are in metres. The same field supplies
-// displacement, pigment and a shorter wavelength shading normal.
+// A layer of stretched growth centres. Competing edges form junctions
+// where three plates meet. Tilting each plate lifts one lip above its
+// neighbour. Return the distance to the seam in units of cell width.
+function plates(x,y,out){
+  let first=Infinity,second=Infinity,lip=0
+  for(let i=Math.floor(x)-1;i<=Math.floor(x)+1;i++){
+    for(let j=Math.floor(y)-1;j<=Math.floor(y)+1;j++){
+      const dx=x-i-.1-.8*hash(i,j),dy=y-j-.1-.8*hash(j+31,i)
+      const d=dx*dx+dy*dy
+      if(d<first){
+        second=first;first=d
+        lip=dy*.38+hash(i+79,j)*.4
+      }else if(d<second)second=d
+    }
+  }
+  out.lip=lip
+  return Math.sqrt(second)-Math.sqrt(first)
+}
+
+// Tangent distance and height in metres. All three render paths use
+// this field, including the derivatives and cavity in the bark atlas.
 export function grain(f,x,y,c){
-  const a=noise(5*x,2*y),b=noise(17*x,6*y),fine=noise(76*x,38*y)
-  const u=x+.11*a+.032*b+.005*fine
-  // Two wandering families of long splits. A flat shoulder on each
-  // side avoids the strings of pits produced by thresholding noise.
-  const split=Math.abs(Math.sin(43*u+2.7*noise(8*x,4*y)))
-  const secondary=Math.abs(Math.sin(67*(x-.05*a+.016*b)-2.7*a+1.2*y))
-  const line=clamp(1.14-2.26*split)
-  const hair=clamp(1-2.8*secondary)*clamp(3*b-.84)
+  const a=noise(5*x,2*y),b=noise(19*x,7*y),fine=noise(95*x,46*y)
+  const u=x+.048*(a-.5)+.019*(b-.5)+.004*(fine-.5)
+  const v=y+.055*b+.018*fine
   let d=0,k=.94+.2*a+.29*(fine-.5)
   switch(f.skin){
     case 'smooth': {
@@ -36,7 +50,7 @@ export function grain(f,x,y,c){
       break
     }
     case 'diamonds': {
-      const crack=clamp((1.6-y)*.9)*clamp(line+.6*hair+.53*b)
+      const crack=clamp((1.6-y)*.9)*clamp(1-4*plates(u*13,v*3,c)+.27*b)
       const band=noise(9*x,45*y+1.3*a)
       const mark=clamp((band-.68)*8)
       k*=1-.97*Math.max(mark,crack)
@@ -50,18 +64,25 @@ export function grain(f,x,y,c){
       break
     }
     case 'scales': {
-      const edge=noise(11*u,10*y+a)+.08*fine
-      const seam=clamp(1-7*Math.abs(edge-.54))
-      d=.012*(edge+.5*b-seam)
-      k*=1-.66*seam
+      const edge=plates(13*u,8*v,c)
+      const seam=clamp(1-6*edge)
+      d=.015*(c.lip+.34*b-.67*seam)
+      k*=1+.34*c.lip-.66*seam
       break
     }
     default: {
-      const broken=f.relief>.02
-      const joints=broken?clamp(1-6*Math.abs(noise(9*u,6*y)-.5)):0
-      const groove=Math.max(line*(.61+.39*b),joints,.65*hair)
-      d=(f.relief??.016)*(.26*b+.28*a-.81*groove)
-      k*=(1.19-.97*groove)*(1-.64*hair)
+      const old=clamp((f.age-32)/108),oak=f.relief>.02
+      const edge=plates(u*(oak?9:12),v*(oak?3.9:1.75),c)
+      const lip=c.lip
+      const split=plates(24*u+v,5*v,c)
+      const growth=clamp(1.7*a+.62*old-.54)
+      const seam=clamp(1-edge*2.7)
+      const fork=clamp(1-split*6)*growth
+      const check=clamp(1-16*Math.abs(noise(21*u,72*v)-.47))*clamp(3*b-1.05)
+      const groove=Math.max(seam*(.72+.28*seam),.54*fork)
+      const depth=Math.min(.05,(f.relief??.016)*(1.05+old*.92)+(oak?0:.007))
+      d=depth*(.18+.28*lip+.13*b-.91*groove-.045*check)
+      k*=(1.22-1.05*groove)*(1-.42*check)*(.79+.33*b+.2*lip)
     }
   }
   c.multiplyScalar(k*(.88+.22*noise(38*u,y)))
@@ -184,7 +205,7 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     points.forEach((p,i)=>p.lerp(sum[i].multiplyScalar(1/degree[i]),weight*clamp(radii[i]*24)))
   }
   relax(.42);relax(.23);relax(-.27)
-  const passes=offline?6:mid?0:detail
+  const passes=offline?6:mid?0:detail+2
   for(let pass=0;pass<passes;pass++){
     const cache=new Map(),old=faces.splice(0),N=points.length
     function split(a,b){
@@ -193,12 +214,13 @@ export function treeSkin(nodes,f,level=-1,detail=2){
       const thick=Math.min(radii[a],radii[b])
       const y=Math.max(points[a].y,points[b].y),low=y<f.height*.31
       let limit=low ? .16 : .36
+      if(!mid&&y<3.6&&thick>.15)limit=.049
       if(offline){
         limit=thick>.075 ? .165 : .46
         if(low&&thick>.15)limit=.033
         if(low&&y<2.05)limit=.012
       }
-      if((!low&&pass>0)||thick<(offline?.05:.13)||points[a].distanceToSquared(points[b])<limit*limit)return -1
+      if((!offline&&pass>=detail&&y>3.6)||(!low&&pass>0)||thick<(offline?.05:.13)||points[a].distanceToSquared(points[b])<limit*limit)return -1
       const m=add(points[a].clone().lerp(points[b],.5),(radii[a]+radii[b])*.5)
       cache.set(key,m)
       return m
@@ -221,7 +243,7 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     // A flat export has 27 numbers per face. Preserve room for the
     // sprays under the single-string limit of common JS engines. Roll
     // back a complete refinement pass so both sides of each edge agree.
-    if(offline&&faces.length>3*875000){
+    if(faces.length>3*(offline?875000:36000)){
       points.length=radii.length=N
       faces.length=0
       for(const index of old)faces.push(index)
@@ -254,7 +276,7 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     ab.subVectors(points[b],points[a]).cross(ac.subVectors(points[c],points[a])).normalize()
     normals[a].add(ab);normals[b].add(ab);normals[c].add(ab)
   }
-  const colors=[],scratch=new Color()
+  const colors=[],scratch=new Color(),coords=[],direction=[],displacement=new Float32Array(points.length)
   for(let i=0;i<points.length;i++){
     const p=points[i],n=normals[i].normalize(),y=p.y
     const dx=p.x-foot.x,dz=p.z-foot.z
@@ -262,14 +284,29 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     const u=Math.atan2(dz,dx)*R
     const v=y-Math.max(0,radial-R)*clamp(1.3-y)
     const c=new Color(f.bark),d=grain(f,u,v,c),strength=clamp(radii[i]*6)
-    p.addScaledVector(n,d*strength)
+    if(!offline)coords.push([u,v])
+    displacement[i]=d*strength
+    if(offline)direction.push(n.clone())
     const shade=clamp(-n.x*.75+.55*noise(u*6,y*6)-Math.max(0,y)*.22)
     c.lerp(new Color(0x455524),shade*f.moss*clamp(1.48-1.1*noise(12*u,v*8)))
     c.lerp(new Color(0xa6a477),shade*f.moss*clamp(7*(noise(24*u,27*v)-.73)))
     colors.push(c)
-    const du=(grain(f,u+.004,v,scratch)-d)*49*strength
-    const dv=(grain(f,u,v+.004,scratch)-d)*49*strength
+    const du=(grain(f,u+.008,v,scratch)-grain(f,u-.008,v,scratch))*32*strength
+    const dv=(grain(f,u,v+.008,scratch)-grain(f,u,v-.008,scratch))*32*strength
     n.addScaledVector(ab.set(-n.z,0,n.x),-du);n.y-=dv;n.normalize()
   }
-  return {points,normals,colors,faces}
+  // Filter the height signal before moving the vertices. A single
+  // undersampled fissure must not pull a point through its neighbours.
+  const sum=new Float32Array(points.length),weight=new Float32Array(points.length)
+  for(let i=0;i<faces.length;i++){
+    const a=faces[i],b=faces[i%3===2?i-2:i+1]
+    const w=1/(.00008+points[a].distanceToSquared(points[b]))
+    sum[a]+=w*displacement[b];weight[a]+=w
+  }
+  for(let i=0;i<points.length;i++){
+    const filtered=.45*displacement[i]+.55*sum[i]/weight[i]
+    if(offline)points[i].addScaledVector(direction[i],filtered)
+    else coords[i].push(filtered)
+  }
+  return {points,normals,colors,faces,coords}
 }

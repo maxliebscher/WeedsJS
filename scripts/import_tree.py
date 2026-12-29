@@ -8,7 +8,7 @@ import bpy
 import numpy as np
 
 
-def material(surface=None):
+def material(surface=None, smooth=False):
     mat = bpy.data.materials.new("Blade" if surface else "Bark")
     mat.use_nodes = True
     node = mat.node_tree.nodes.new
@@ -36,13 +36,45 @@ def material(surface=None):
         link(transmission.outputs[0], blend.inputs[2])
         link(blend.outputs[0], mat.node_tree.nodes.get("Material Output").inputs[0])
     else:
-        grain = node("ShaderNodeTexNoise")
-        grain.inputs["Scale"].default_value = 45
-        grain.inputs["Detail"].default_value = 5
-        link(node("ShaderNodeTexCoord").outputs["Object"], grain.inputs[0])
+        # Fine flakes and cross checks below the mesh sampling interval.
+        coord = node("ShaderNodeTexCoord").outputs["Object"]
+        def texture(scale, stretch):
+            vector = node("ShaderNodeVectorMath")
+            vector.operation = "MULTIPLY"
+            vector.inputs[1].default_value = stretch
+            link(coord, vector.inputs[0])
+            grain = node("ShaderNodeTexNoise")
+            grain.inputs["Scale"].default_value = scale
+            grain.inputs["Detail"].default_value = 5
+            link(vector.outputs[0], grain.inputs[0])
+            return grain.outputs[0]
+
+        def math_node(op, a, value):
+            calc = node("ShaderNodeMath")
+            calc.operation = op
+            link(a, calc.inputs[0])
+            if isinstance(value, float):
+                calc.inputs[1].default_value = value
+            else:
+                link(value, calc.inputs[1])
+            return calc.outputs[0]
+
+        fibre = texture(94, (1, .24, 1))
+        cuts = texture(32, (.84, 2.35, .84))
+        distance = math_node("ABSOLUTE", math_node("SUBTRACT", cuts, .5), 0.)
+        lines = math_node("MINIMUM", math_node("MULTIPLY", distance, 36.), 1.)
+        cracks = math_node("MULTIPLY", lines, fibre)
+        relief = math_node("ADD", fibre, math_node("MULTIPLY", cracks, .29))
+        mix = node("ShaderNodeMixRGB")
+        mix.blend_type = "MULTIPLY"
+        mix.inputs[0].default_value = .27 if smooth else .78
+        link(color, mix.inputs[1])
+        link(math_node("MULTIPLY", relief, 1.49), mix.inputs[2])
+        color = mix.outputs[0]
+        shader.inputs["Roughness"].default_value = .86
         bump = node("ShaderNodeBump")
-        bump.inputs["Distance"].default_value = .004
-        link(grain.outputs[0], bump.inputs["Height"])
+        bump.inputs["Distance"].default_value = .001 if smooth else .005
+        link(relief, bump.inputs["Height"])
         link(bump.outputs[0], shader.inputs["Normal"])
     link(color, shader.inputs[0])
     return mat
@@ -77,7 +109,7 @@ def load_tree(path):
     with open(path, encoding="utf-8") as source:
         tree = json.load(source)
     collection = bpy.data.collections.new(tree["kind"])
-    bark, blade = material(), material(tree["surface"])
+    bark, blade = material(smooth=tree.get("kind") == "beech"), material(tree["surface"])
     collection.objects.link(mesh("Stem", tree.pop("wood"), bark))
     rows = np.asarray(tree["instances"], dtype="f")
     for i, twig in enumerate(tree["twigs"]):

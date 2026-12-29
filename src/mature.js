@@ -2,6 +2,17 @@ import {Color, Vector3} from 'three'
 import {treeSkin} from './tree-skin.js'
 import {stream, skeleton} from './branching.js'
 
+// Median visible-band means of directional hemispherical reflectance
+// and transmittance. Sample selection and proxies are listed in MATURE.md.
+const optics={
+  linden:[[.0596,.0979,.0466],[.0404,.0801,.0096]],
+  oak:[[.047,.0685,.0422],[.0636,.1182,.0271]],
+  beech:[[.0577,.0917,.0482],[.0679,.1266,.0231]],
+  birch:[[.0617,.084,.0561],[.0331,.0635,.0119]],
+  plane:[[.0684,.1176,.0499],[.0707,.1332,.0192]],
+  horseChestnut:[[.0627,.0935,.053],[.0479,.0923,.0152]]
+}
+
 // Widths sampled along one side of the midrib. Lengths in metres.
 const oval = [0,.62,.91,1,.95,.75,.45,0]
 export const matureForms = {
@@ -23,10 +34,11 @@ const V = Vector3, tau = Math.PI*2
 function framework(f,h,r,shape,wind,neighbours) {
   const clipped=shape==='clipped', poll=shape==='pollard'
   // One history per tree. Consume the same stream for every season.
-  const history=shape==='natural'?f.history: -1
+  const trained=f.lift>=.22*h
+  const history=shape==='natural'&&!trained?f.history:-1
   const floor=poll?.52:Math.max((f.floor??.18)*(history===1?.59:1),f.lift/h)
   const width=h*(poll?.29:clipped?.26:f.spread), centre=h*(poll?.76:(1+floor)*.5)
-  const depth=h*(poll?.21:(1-floor)*.49), lean=r.range(-.08,.08)
+  const depth=h*(poll?.21:(1-floor)*.49), lean=r.range(-.08,.08)*(trained?.25:1)
   const gap=r()*tau, openness=r.range(.04,.31)
   const sign=Math.cos(gap)<0?-1:1
   const split=history===1,broken=history===3,slender=history===0
@@ -70,6 +82,15 @@ function framework(f,h,r,shape,wind,neighbours) {
       return p.addScaledVector(new V(wind[0]+lean,0,wind[1]),t*t/h)
     }}
   const nodes=skeleton(form,r), tips=[]
+  if(trained){
+    // Training favours a vertical stem. Translate each section of the
+    // scaffold with its parent and retain the original wind bias above.
+    const delta=nodes[form.firstFork].p.clone().setY(0).multiplyScalar(-.79)
+    for(const [i,n] of nodes.entries()){
+      n.p.addScaledVector(delta,Math.min(1,i/form.firstFork))
+      if(i)n.dir.subVectors(n.p,nodes[n.parent].p).normalize()
+    }
+  }
   if(broken){
     // Leave the snapped axis and its laterals as bare wood.
     const tip=nodes[Math.ceil(form.leader/form.step)]
@@ -149,18 +170,35 @@ function spray(f,r,season){
       index.push(j,k,k+1,j,k+1,j+1)
     }
   }
-  const tip=new V(.04,f.drop?1.14:.86,0)
-  rod(new V(),tip,.005)
-  const armIndices=5*18,petioles=[]
-  const arms=[]
-  for(let i=0;i<4;i++){
-    const a=1.58*i+r()*.6, base=tip.clone().multiplyScalar(.18*i+.1)
-    const end=base.clone().add(new V(.43*Math.cos(a),r.range(.22,.46),.43*Math.sin(a)))
-    rod(base,end,.004)
-    arms.push([base,end])
+  // Every internode ends at a bud. The same ordered segments supply
+  // winter ribbons, woody cylinders and the summer petiole pivots.
+  const paired=f.fingers>1,axis=[new V()],buds=[]
+  const vigour=Math.min(1,55/f.age),phase=r()*tau
+  const sag=(f.drop??0)*.32+(1-vigour)*.15
+  for(let i=0;i<6;i++){
+    const a=phase+i*(paired?Math.PI/2:2.55),step=.177-.012*i
+    const next=axis[i].clone().add(new V(.024*Math.cos(a)+sag*i*.021,step,.025*Math.sin(a)))
+    rod(axis[i],next,.0065-i*.00081)
+    axis.push(next)
   }
-  if(season!=='winter')for(const [base,end] of arms)for(let i=0;i<8;i++){
-    const p=base.clone().lerp(end,(i+1)/8), a=i*2.52+r()*.5
+  for(let arm=0;arm<4;arm++){
+    const a=phase+(paired?(arm%2)*Math.PI+Math.floor(arm/2)*Math.PI/2:arm*2.52)
+    let p=axis[paired?2+2*Math.floor(arm/2):arm+1]
+    const count=paired?4:8
+    for(let i=0;i<count;i++){
+      const bend=a+(i%2?-.22:.22)+r.range(-.17,.17)
+      const length=(.68-.038*arm)*(1.32-.64*i/(count-1))/count
+      const dir=new V(Math.cos(bend),.39+vigour*.4+(.76-sag)*i/count,Math.sin(bend)).normalize()
+      const next=p.clone().addScaledVector(dir,length)
+      rod(p,next,.004-.0027*i/count)
+      const az=a+(paired?i*Math.PI/2:(i%2?1:-1)*1.12)+r.range(-.22,.22)
+      buds.push([next,az])
+      if(paired)buds.push([next,az+Math.PI])
+      p=next
+    }
+  }
+  const armIndices=index.length,petioles=[]
+  if(season!=='winter')for(const [p,a] of buds){
     const L=r.range(f.leaf[0],f.leaf[1])*(season==='spring'?.78:1)
     const origin=p.clone().add(new V(Math.cos(a),.3,Math.sin(a)).multiplyScalar(L*(fingers>1?.58:.24)))
     rod(p,origin,.00155)
@@ -196,7 +234,7 @@ function spray(f,r,season){
 export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(age/70),season='summer',shape='natural',wind=[0,0],neighbours=[],rootOffsets,moss=1,lift=0,form={}}={}){
   const history=stream(seed)
   history() // independent of the first draw used for lean
-  const f={history:Math.floor(5*history()),...matureForms[kind],...form,height,moss:Number(moss),rootOffsets,lift}, r=stream(seed)
+  const f={optics:optics[kind],history:Math.floor(5*history()),...matureForms[kind],...form,height,age,moss:Number(moss),rootOffsets,lift}, r=stream(seed)
   if(!(lift>=0&&lift<=height*.44&&f.moss>=0&&f.moss<=1)||rootOffsets&&(
     rootOffsets.length<3||rootOffsets.length>8||!rootOffsets.every(Number.isFinite)))throw new RangeError('Check root offsets, moss and crown lift')
   if(!['natural','pollard','clipped'].includes(shape)||!['spring','summer','autumn','winter'].includes(season))
@@ -206,6 +244,7 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     ||!Number.isInteger(f.fingers??1)||(f.fingers??1)<1)throw new RangeError('Invalid mature form')
   if(!(f.spread>0&&f.girth>0&&f.leaf?.[1]>0&&f.leader>=.21&&f.outline?.length>=3))
     throw new RangeError('Incomplete mature form')
+  if(form.green!==undefined)f.optics=undefined
   f.girth*=Math.pow(age/70,.18)
   const frame=framework(f,height,r,shape,wind,neighbours)
   const {nodes,tips,centre,width,depth}=frame
@@ -213,12 +252,20 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
   const twigs=Array.from({length:8},()=>spray(f,stream(seed+100+Math.floor(r()*1e6)),season))
   const instances=[], litter=[], count=Math.max(tips.length,Math.round(6950*(f.mass??1)*(height/18)**2*(width/(height*.34))**1.3*(.085/f.leaf[1])**1.35/(f.fingers??1)))
   for(let i=0;i<count;i++){
-    const n=tips[i%tips.length], p=n.p
-    const d=new V(r()-.5,r()-.48,r()-.5).addScaledVector(n.dir,.34)
-    d.y-=f.drop??0
+    const n=tips[i%tips.length]
+    // Successive cohorts break bud along the terminal internode.
+    const rank=Math.floor(i/tips.length),cohorts=Math.ceil(count/tips.length)
+    const p=n.p.clone().lerp(nodes[n.parent].p,.84*rank/cohorts)
+    const d=new V(r()-.5,r()-.48,r()-.5).addScaledVector(n.dir,.48)
+    d.y+=.14*Math.min(1,55/age)-(f.drop??0)-.12*rank/cohorts
     d.normalize()
     const outside=Math.hypot(p.x/width,(p.y-centre)/depth,p.z/width)
     const tint=new Color(season==='spring'?0x9fbe50:f.green)
+    if(f.optics&&season!=='spring'){
+      // Add the two scattering lobes before the material splits them.
+      const [reflect,transmit]=f.optics
+      tint.fromArray(reflect).add(new Color().fromArray(transmit))
+    }
     const t=outside*.77+p.y/height*.35+r.range(-.19,.19)
     if(season==='autumn')tint.lerp(new Color(0xe4ae29),Math.min(1,Math.max(0,3*t-1.42))).lerp(new Color(0xb44516),Math.min(1,Math.max(0,3*t-2.7)))
     tint.multiplyScalar((.58+.67*p.y/height)*r.range(.78,1.3))
@@ -248,7 +295,8 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     return wood
   }
   const tree={kind,height,season,get wood(){return offlineWood()},twigs,instances,leafCount:season==='winter'?0:32*count,
-    surface:{thickness:.00022,roughness:.43,translucency:.32,back:[1.18,1.12,1.4]},
+    surface:{thickness:.00022,roughness:.49,translucency:f.optics?f.optics[1][1]/(f.optics[0][1]+f.optics[1][1]):.32,
+      back:[1.18,1.12,1.4]},
     ground:{pockets,earth:{at:[0,0,0],radius:height*f.girth*3,amount:.74},litter}}
   // Keep the JSON export independent of Three and the distance renderer.
   frames.set(tree,{nodes,woodForm,tips})
