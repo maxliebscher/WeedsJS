@@ -717,7 +717,8 @@ levels. Place several copies of a prototype with different `turn` (radians),
 - `lift` raises the first scaffold in metres above the ground, up to 44%
   of height. Seeded low limbs can lower the species default. An explicit
   lift still supplies a lower bound for scaffold origins, with one growth
-  step of rounding.
+  step of rounding. A lift of at least 22% of height also trains
+  the clear stem toward vertical and suppresses major leader loss.
   Set `moss:false` or use an amount from 0 to 1. The damp side faces local −X.
 - Supply `rootOffsets:[0,.08,-.06,.02,.1]` to grade five roots on a slope.
   The array sets the count (three through eight) and the height difference
@@ -777,13 +778,15 @@ and use complementary screen-space tests. During a fade both levels cost
 triangles. `grove.triangles` lists the three counts for each input prototype.
 Near summer geometry combines explicit blades and folded cut-outs projected
 from the twig variants. Middle geometry distributes two projected shoot patterns
-over several independently tilted layers at each bud. Distant trees blend two perpendicular elevations on four
-camera-facing triangles. Directional lighting there uses approximate normals.
+over several independently tilted layers at each bud. Distant trees use four camera-facing triangles
+and choose three of thirteen views on the upper half of an octahedron.
+Each sample supplies coverage, colour, a normal and depth for parallax.
 
 The grove batches static placements by level. It holds a transformed copy
 of each placement's vertices at each level, trading memory for at most three
-visible meshes per pass. The atlas has 1024 pixels per side per prototype
-in a square grid. Reuse prototypes to limit memory. The update loop reuses
+visible meshes per pass. Four RGBA8 atlases each use a 1024-square tile per
+prototype in a square grid. Allow about 21.3 MiB per tile slot including
+mipmaps on the GPU, plus CPU storage and placement geometry. Reuse prototypes to limit memory. The update loop reuses
 its buffers. Renderer uploads, shader compilation, additional light and
 shadow passes are separate costs. [Render comparisons and limitations](MATURE.md).
 
