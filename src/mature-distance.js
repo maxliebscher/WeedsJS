@@ -50,7 +50,10 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
   const [,fill,coverage,elevation]=projection[tree.kind]??projection.linden
   const {nodes,woodForm}=frame, size=tree.height*1.24
   const depth=new Float32Array(tile*tile).fill(-Infinity)
-  function spot(x,y,z,r,c,opacity=1){
+  function spot(x,y,z,r,c,opacity=1,feather=0){
+    // Integrate a one-texel edge for small middle-distance blades.
+    // The fractional fringe contributes to the coarser mip levels.
+    r+=feather*.5
     for(let j=Math.round(y-r);j<=y+r;j++)for(let i=Math.round(x-r);i<=x+r;i++){
       if(i<0||j<0||i>=tile||j>=tile||(i-x)**2+(j-y)**2>r*r)continue
       const k=j*tile+i
@@ -58,7 +61,8 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
       depth[k]=z
       const o=((oy+j)*stride+ox+i)*4
       pixels[o]=Math.min(255,c.r*255);pixels[o+1]=Math.min(255,c.g*255)
-      pixels[o+2]=Math.min(255,c.b*255);pixels[o+3]=Math.round(opacity*255)
+      pixels[o+2]=Math.min(255,c.b*255);const area=feather?Math.min(1,(r-Math.hypot(i-x,j-y))/feather):1
+      pixels[o+3]=Math.round(opacity*area*255)
     }
   }
   const white=new Color(),brown=new Color(woodForm.bark)
@@ -198,7 +202,7 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
         for(const [gx,gy,r,light] of groups[cushion]){
           if((dx-gx)**2+(dy-gy)**2>r*r)continue
           white.fromArray(t.color,3*k).multiplyScalar(light)
-          spot(888+dx*scale,624+cushion*244+dy*scale,p.z-z,Math.min(3.2,woodForm.leaf[1]*28)*fill,white)
+          spot(888+dx*scale,624+cushion*244+dy*scale,p.z-z,Math.min(3.2,woodForm.leaf[1]*28)*fill,white,1,1)
           break
         }
       }

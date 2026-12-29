@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Broadleaves at 100% · WeedsJS</title>
+<style>
+body{margin:0;color:#e4e6d9;background:#222824;font:16px system-ui}
+header{display:flex;align-items:center;gap:1em;padding:1em;flex-wrap:wrap}
+select{font:inherit;padding:.45em}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+figure{margin:0}
+figcaption{padding:10px 16px;background:#374038}
+div{overflow:auto;max-height:76vh}
+img{display:block;width:1600px;height:900px}
+</style>
+<body>
+<header>
+<label>Camera <select>
+<option value="sun">Low sun</option><option value="back">Backlight</option>
+<option value="below">From below</option><option value="trunk">Trunk</option>
+<option value="bark1">Raking · 1 m</option><option value="bark3">Raking · 3 m</option>
+<option value="bark10">Raking · 10 m</option><option value="foot">Roots</option>
+<option value="fork">Fork</option><option value="individuals">Individuals</option>
+<option value="avenue">Avenue</option><option value="mixed">Mixed</option>
+<option value="autumn">Autumn</option><option value="winter">Winter</option>
+<option value="strip">Distance strip</option>
+</select></label>
+100% · Scroll either panel to move both. One source pixel per CSS pixel.
+</header>
+<main>
+<figure><figcaption>Cycles · CPU</figcaption><div tabindex="0"><img alt="Reference"></div></figure>
+<figure><figcaption>WebGL2</figcaption><div tabindex="0"><img alt="Real time"></div></figure>
+</main>
+<script>
+const select=document.querySelector('select')
+const panels=document.querySelectorAll('div')
+function show(){
+  panels.forEach((panel,i)=>{
+    panel.firstChild.src='media/mature/'+(i?'rt-':'cycles-')+select.value+'.webp'
+    panel.scrollLeft=(1600-panel.clientWidth)/2
+    panel.scrollTop=(900-panel.clientHeight)/2
+  })
+}
+panels.forEach((panel,i)=>panel.onscroll=()=>{
+  const other=panels[1-i]
+  other.scrollTo(panel.scrollLeft,panel.scrollTop)
+})
+select.onchange=show
+show()
+</script>
+</body>
+</html>
