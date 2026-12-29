@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {selectViews,views} from './tree-projection.js'
+import {crownVolumes,neighbourSky} from './crown-light.js'
+import {frames} from './mature.js'
 import {overlap} from './grove-range.js'
 import {matureLevels,tile,coverageMips} from './mature-distance.js'
 
@@ -37,12 +39,23 @@ function fadeShadow(material,eye,band){
 }
 
 function classic(map,wind,eye,band){
-  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:1,alphaTest:.24})
+  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:1,alphaTest:.24,alphaToCoverage:!!map.userData.bare})
+  if(m.alphaToCoverage){
+    // Coverage selects colour samples. Preserve the target's opaque
+    // alpha instead of unpremultiplying the resolved colour twice.
+    m.blending=T.CustomBlending
+    m.blendSrc=T.OneFactor
+    m.blendDst=T.ZeroFactor
+    m.blendSrcAlpha=T.OneFactor
+    m.blendDstAlpha=T.OneMinusSrcAlphaFactor
+  }
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{baked:{value:map.userData.baked},gust:{value:wind},observer:{value:eye},limits:{value:band}})
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
+      varying float vTwig;
+      varying float vSky;
       attribute float loose;
-      attribute vec3 rind;
+      attribute vec4 rind;
       attribute vec4 detail;
       varying vec4 vDetail;
       varying vec2 vOffset;
@@ -53,7 +66,7 @@ function classic(map,wind,eye,band){
       uniform vec3 observer;
       varying float rangeAt;`)
     .replace('#include <begin_vertex>',`#include <begin_vertex>
-      layer=loose;
+      vTwig=step(rind.w,0.);vSky=abs(rind.w);layer=loose;
       vDetail=detail;vOffset=rind.yz;
       vStem=vec4((position-base.xyz)/base.w,rind.x);
       rangeAt=distance(base.xyz,observer)/base.w;
@@ -62,6 +75,8 @@ function classic(map,wind,eye,band){
       float bend=h*h*.0012*sin(.9*t+phase)+.006*h*sin(t*2.+position.x*.7+phase);
       transformed.xz+=gust.xz*(bend+.035*max(loose,0.)*sin(7.*t+position.z*5.));`)
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+      varying float vSky;
+      varying float vTwig;
       uniform sampler2D baked;
       varying vec4 vDetail;
       varying vec2 vOffset;
@@ -111,9 +126,17 @@ ${hashGLSL}      `)
         diffuseColor*=texture2D(map,coord);
       }`)
     .replace('#include <alphatest_fragment>',`
-      float alphaNoise=sampleAt(floor(coord*8192.));
-      if(diffuseColor.a<=(layer>0.?.025:.12)+.76*alphaNoise)discard;
-      diffuseColor.a=1.;
+      if(vTwig>.5){
+        // No stochastic holes along a connected twig. A subpixel
+        // width contributes partial MSAA coverage on a solid centreline.
+        float coverage=diffuseColor.a;
+        if(coverage<.085)discard;
+        diffuseColor.a=clamp(coverage*1.35,.24,1.);
+      }else{
+        float alphaNoise=sampleAt(floor(coord*8192.));
+        if(diffuseColor.a<=(layer>0.?.025:.12)+.76*alphaNoise)discard;
+        diffuseColor.a=1.;
+      }
       if(layer<0.){
         // A flat elevation cannot shadow its interior like a volume.
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -134,6 +157,8 @@ ${rangeGLSL}
         vec3 tangent=cross(normal,up);
         normal=normalize(normal+2.1*((field.r-.502)*tangent+(field.g-.502)*up));
       }`)
+    .replace('#include <aomap_fragment>',`#include <aomap_fragment>
+      reflectedLight.indirectDiffuse*=vSky;`)
     .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
       if(layer==0.){material.specularColor=material.specularColorBlended=vec3(0.);material.specularF90=0.;}`)
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,',`
@@ -160,6 +185,7 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     return map
   }
   const map=texture(pixels,true),far=texture(maps.far,true)
+  far.userData.bare=map.userData.bare=trees.some(tree=>!tree.leafCount)
   map.userData.baked=texture(maps.relief,false)
   far.userData.baked=texture(maps.depth,true)
   const wind=new T.Vector4(),eye=new T.Vector3(),group=new T.Group()
@@ -169,20 +195,31 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     return {weights:new Float64Array(6),tall,root:new T.Vector3(...at),tree,matrix,scale,tone,first:-1,end:-1,runs:[],
       sin:Math.sin(turn),cos:Math.cos(turn),half:trees[tree].height*.62*scale}
   })
+  crownVolumes(rows,trees)
   const levels=[...reach,Infinity].map((upTo,l)=>{
     const vertexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].attributes.position.count,0)
     const indexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].index.count,0)
     const g=new T.BufferGeometry(),indices=new Uint32Array(indexCount)
-    for(const [name,n] of Object.entries({position:3,normal:3,color:3,uv:2,loose:1,rind:3,base:4,detail:4}))
+    for(const [name,n] of Object.entries({position:3,normal:3,color:3,uv:2,loose:1,rind:4,base:4,detail:4}))
       g.setAttribute(name,new T.BufferAttribute(new Float32Array(vertexCount*n),n))
     let start=0
     for(const row of rows){
       const shape=shapes[row.tree][l],a=g.attributes
       const part=shape.clone().applyMatrix4(row.matrix)
       for(const [key,attr] of Object.entries(part.attributes))a[key].array.set(attr.array,start*attr.itemSize)
+      const transmission=frames.get(trees[row.tree]).woodForm.optics?.[1]??[.04,.08,.01]
+      const red=.14*(1-transmission[0]/transmission[1]),blue=.54*(1-transmission[2]/transmission[1])
       for(let j=start;j<start+part.attributes.position.count;j++){
         a.base.setXYZW(j,row.root.x,row.root.y,row.root.z,row.scale)
-        for(let k=0;k<3;k++)a.color.array[3*j+k]*=row.tone
+        const cover=neighbourSky(row.nearby,a.position.getX(j),a.position.getY(j),a.position.getZ(j))
+        const signed=a.rind.getW(j),sky=Math.abs(signed)*cover,shade=1-sky
+        // Direct light can still enter a gap. Attenuate the ambient
+        // component more strongly and remove blue from filtered light.
+        const sun=(.54+.46*sky)*row.tone
+        a.rind.setW(j,Math.sign(signed)*(.035+.965*sky**1.55)/(.54+.46*sky))
+        a.color.array[3*j]*=sun*(1-red*shade)
+        a.color.array[3*j+1]*=sun
+        a.color.array[3*j+2]*=sun*(1-blue*shade)
       }
       row.runs.push(Uint32Array.from(shape.index.array,i=>i+start))
       start+=part.attributes.position.count

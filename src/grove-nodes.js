@@ -1,4 +1,4 @@
-import {MeshSSSNodeMaterial,DoubleSide} from 'three/webgpu'
+import {MeshSSSNodeMaterial,DoubleSide,CustomBlending,OneFactor,ZeroFactor,OneMinusSrcAlphaFactor} from 'three/webgpu'
 import {Fn,attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionViewDirection,cameraViewMatrix,float,vec4} from 'three/tsl'
 
 /** Pass as the material option with WebGPURenderer, including its WebGL backend. */
@@ -12,7 +12,8 @@ export function matureMaterial(map,wind,eye,band){
   const flutter=loose.max(0).mul(.035).mul(sin(t.mul(7).add(positionLocal.z.mul(5))))
   m.positionNode=positionLocal.add(air.xyz.mul(sway.add(branch).add(flutter)))
   const d=base.xyz.sub(observer).length().div(base.w)
-  const detail=attribute('detail','vec4'),rind=attribute('rind','vec3')
+  const detail=attribute('detail','vec4'),rind=attribute('rind','vec4')
+  m.aoNode=rind.w.abs()
   const far=band.y>1e9,baked=map.userData.baked
   if(!far){
     const shift=detail.x.mul(base.w).mul(observer.sub(positionLocal).length().smoothstep(6,8).oneMinus())
@@ -70,7 +71,19 @@ export function matureMaterial(map,wind,eye,band){
     const ao=field.a.mul(shade.sub(1).mul(strength).add(1))
     m.colorNode=texture(map,at).mul(vec4(wood.select(vec3(ao),tint),1))
   }
-  m.alphaTestNode=sampleAt(maskUV.mul(8192).floor()).mul(.76).add(loose.greaterThan(0).select(.025,.12))
+  const cutout=sampleAt(maskUV.mul(8192).floor()).mul(.76).add(loose.greaterThan(0).select(.025,.12))
+  if(map.userData.bare){
+    const twig=rind.w.lessThan(0),alpha=m.colorNode.a
+    m.alphaToCoverage=true
+    m.blending=CustomBlending
+    m.blendSrc=OneFactor
+    m.blendDst=ZeroFactor
+    m.blendSrcAlpha=OneFactor
+    m.blendDstAlpha=OneMinusSrcAlphaFactor
+    m.alphaTest=0
+    m.maskNode=m.maskNode.and(alpha.greaterThan(twig.select(.085,cutout)))
+    m.colorNode=vec4(m.colorNode.rgb,twig.select(alpha.mul(1.35).clamp(.24,1),1))
+  }else m.alphaTestNode=cutout
   m.specularIntensityNode=loose.equal(0).select(0,1)
   // Only the moving parts of a spray transmit light.
   m.thicknessPowerNode=float(4)
