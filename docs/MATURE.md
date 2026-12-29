@@ -6,8 +6,9 @@ The two columns use matching cameras, placements and light directions on a
 plain ground plane. For the foot comparison the host uses the same
 procedural soil patch and scattered leaf geometry in both renderers.
 It reads the pocket and litter data from the tree. The library itself
-does not draw the terrain. The sky model, tone mapping and shadow filters differ.
-Open an image at full resolution to inspect individual leaves and bark.
+does not draw the terrain. Open the [synchronized viewer](mature-pairs.html)
+locally for all fifteen pairs at 100%. Scroll either side to inspect the same pixels.
+The [interactive example](../lab/mature.js) runs at `/mature.html` under `npm run dev`.
 
 | Camera | Cycles on CPU | WebGL2 |
 | --- | --- | --- |
@@ -25,6 +26,48 @@ Open an image at full resolution to inspect individual leaves and bark.
 | Six species, 150 m | ![Mixed planting](media/mature/cycles-mixed.webp) | ![Far projections](media/mature/rt-mixed.webp) |
 | Autumn | ![Autumn tint by exposure](media/mature/cycles-autumn.webp) | ![Autumn sprays](media/mature/rt-autumn.webp) |
 | Winter | ![Leafless branches](media/mature/cycles-winter.webp) | ![Bare shoot geometry](media/mature/rt-winter.webp) |
+
+## Paired image measurements
+
+Run `node scripts/compare-mature.mjs` with `CHROMIUM` pointing to a browser.
+The [script](../scripts/compare-mature.mjs) specifies a fixed rectangle
+per camera. All values use the decoded 8-bit display images. Δ means
+WebGL2 minus Cycles. Mean RGB excludes sky in crown views. Sky is any
+pixel within 65 RGB units of (201, 209, 215) by Euclidean distance.
+Coverage is the remaining fraction in percent, followed by its change in
+percentage points. This includes visible wood. For wood close-ups the
+mean includes the full crop and crown coverage is undefined.
+
+Contrast is the root mean square of luma differences between pixels
+separated by 1, 8 and 32 pixels horizontally and vertically. It includes
+sky gaps. Fine contrast includes noise in the path-traced reference.
+These statistics measure appearance in the same framing. They cannot
+detect every misplaced leaf or predict temporal shimmer.
+
+| Pair | Reference RGB | Δ RGB | Cover / Δ | Reference contrast | Δ contrast |
+| --- | --- | --- | --- | --- | --- |
+| sun | 67.8 / 79.3 / 55.7 | -3.7 / -3.3 / -5.5 | 48.4 / -2.9 | 32.6 / 44.1 / 54.7 | 2.2 / -0.2 / 1.7 |
+| back | 56.2 / 69.5 / 50.4 | 5.9 / 5.3 / -0.9 | 48.4 / -3.0 | 33.5 / 45.2 / 57.1 | 0.5 / -1.6 / -0.3 |
+| autumn | 131.9 / 101.3 / 49.2 | 1.0 / -0.2 / 3.6 | 48.6 / -2.8 | 29.6 / 39.5 / 47.5 | 1.9 / 0.3 / 1.2 |
+| winter | 123.9 / 121.5 / 115.6 | -10.6 / -12.2 / -16.1 | 18.1 / 1.2 | 22.2 / 34.8 / 40.2 | 11.7 / 10.9 / 10.5 |
+| avenue | 56.2 / 65.7 / 43.6 | 6.4 / 9.0 / 5.5 | 49.6 / -1.3 | 30.2 / 39.2 / 46.3 | -1.3 / -3.7 / -2.4 |
+| below | 49.5 / 58.8 / 38.8 | 0.1 / 1.3 / -4.7 | 65.7 / -1.8 | 36.8 / 62.1 / 67.9 | -5.0 / -12.3 / -10.4 |
+| individuals | 76.1 / 88.1 / 64.9 | -3.7 / -3.4 / -4.0 | 26.1 / -0.9 | 25.0 / 32.2 / 44.7 | 3.0 / 1.7 / -0.4 |
+| mixed | 84.7 / 97.3 / 75.2 | -8.9 / -9.7 / -9.4 | 30.1 / -2.9 | 28.9 / 38.1 / 46.6 | 6.8 / 5.1 / 3.1 |
+| strip | 77.2 / 89.7 / 65.7 | -5.1 / -4.6 / -5.9 | 18.7 / -0.5 | 21.8 / 27.8 / 39.5 | -0.5 / 0.3 / -0.4 |
+| trunk | 98.6 / 91.2 / 77.4 | -7.4 / -8.3 / -8.5 | — | 12.8 / 22.4 / 34.0 | -5.3 / -2.4 / -2.4 |
+| bark1 | 71.3 / 70.4 / 63.1 | 5.7 / 1.1 / -3.0 | — | 14.0 / 18.3 / 24.8 | -8.6 / -3.0 / 0.4 |
+| bark3 | 90.1 / 89.2 / 80.9 | -0.6 / -3.5 / -5.7 | — | 21.0 / 31.9 / 43.1 | -11.7 / -2.8 / 1.9 |
+| bark10 | 103.0 / 106.2 / 91.3 | 7.9 / 6.2 / 8.1 | — | 23.7 / 39.4 / 57.8 | -4.1 / -0.9 / -0.4 |
+| foot | 124.8 / 121.3 / 104.1 | 0.5 / 0.5 / 0.4 | — | 12.1 / 22.1 / 30.9 | -5.3 / -0.8 / 3.5 |
+| fork | 159.6 / 161.8 / 153.5 | 0.9 / 0.0 / -0.2 | — | 22.1 / 36.8 / 46.8 | 7.0 / 5.0 / 4.4 |
+
+The winter crown shows the largest short-range contrast excess.
+Fine strokes survive but separate into dark dots against bright sky.
+From below, the smaller sprays still merge at their bases. At one metre
+the bark has similar contrast across 32 pixels but less at one pixel.
+Part of that gap comes from sampling noise in the reference. The mixed
+view remains darker at 150 m.
 
 ## Distance
 
@@ -50,19 +93,18 @@ fit the narrow panels. Normalized area scales the pixel count by
 
 | Distance | Normalized pixels | Mean luma |
 | ---: | ---: | ---: |
-| 90 m | 16,892 | 74.56 |
-| 100 m | 16,701 | 74.97 |
-| 110 m | 16,211 | 74.59 |
-| 120 m | 15,603 | 73.78 |
-| 130 m | 15,614 | 73.17 |
+| 90 m | 15,698 | 74.39 |
+| 100 m | 15,593 | 75.08 |
+| 110 m | 15,087 | 74.67 |
+| 120 m | 14,407 | 73.76 |
+| 130 m | 14,352 | 73.13 |
 
-The first run exposed a 19.63% step in luma as the middle shadow
-disappeared at 123.5 m. The WebGL2 shadow pass now follows the viewing
-camera's fade. Across the same 80 intervals the largest step was 0.44%
-in luma, 0.45% in any colour channel and 0.55% in normalized area.
-Normalized area still fell by about 7.6% over the full path. The oblique
-projection loses coverage gradually. This test does not rule out
-individual pixels flickering or jumps along other paths.
+The WebGL2 shadow pass follows the viewing camera's fade. Across the
+80 intervals the largest step was 0.58% in luma, 0.74% in any colour
+channel and 0.89% in normalized area. Normalized area fell by about
+8.6% over the full path. The oblique projection loses coverage
+gradually. This test does not rule out individual pixels flickering or
+jumps along other paths.
 
 ### Measurements
 
@@ -81,19 +123,22 @@ Run `node scripts/measure-mature.mjs` with a local browser executable in
 
 | Seed 42, summer | Near triangles | Middle | Far | Area | Colour | Luma |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Linden | 60,000 | 4,782 | 4 | 3.06% | 1.51% | 1.22% |
-| Horse chestnut | 36,628 | 5,024 | 4 | 1.67% | 1.58% | 0.89% |
-| Plane | 49,330 | 6,000 | 4 | 4.20% | 0.98% | 0.65% |
-| Oak | 59,996 | 6,000 | 4 | 1.23% | 1.50% | 1.36% |
-| Birch | 59,998 | 3,290 | 4 | 4.06% | 3.50% | 3.04% |
-| Beech | 60,000 | 4,698 | 4 | 1.99% | 2.13% | 0.41% |
+| Linden | 52,864 | 4,782 | 4 | 4.04% | 2.65% | 1.66% |
+| Horse chestnut | 35,580 | 5,024 | 4 | 3.62% | 3.77% | 3.43% |
+| Plane | 44,334 | 6,000 | 4 | 1.25% | 4.16% | 3.70% |
+| Oak | 59,580 | 6,000 | 4 | 1.87% | 3.16% | 2.72% |
+| Birch | 56,834 | 3,290 | 4 | 3.67% | 3.30% | 1.97% |
+| Beech | 59,998 | 4,698 | 4 | 2.04% | 3.47% | 2.13% |
 
 These are calibration results for one view per species on a software
 WebGL2 backend. The test does not bound individual pixel error, different
 lighting, other seeds, WebGPU or different seasons. During transitions
-the renderer submits both levels. A separate 25-tree view across the three levels used seven
-draw calls including the ground and directional shadow pass. The bare
-winter linden uses 59,932, 5,952 and 4 triangles.
+the renderer submits both levels. A 25-tree view spanning all three levels used seven draws with one
+directional shadow and a ground plane. The WebGPU example performs AgX
+and display conversion in the material. The grove updates the existing
+attribute arrays, uniforms and draw ranges in place. Renderer internals
+and initial compilation are outside this allocation claim. The bare
+winter linden uses 37,654, 6,000 and 4 triangles.
 
 ## Leaf optics and lighting
 
@@ -122,19 +167,18 @@ from the sum of the two bands of scattered energy per channel. Cycles
 uses the green-band transmission fraction for its thin-sheet mix.
 The real-time approximation accounts for lost light inside sprays,
 accumulates projected area above each shoot and darkens the interior
-by radial depth. A small highlight remains. Directional transmission
+by radial depth. A small leaf highlight remains. Directional transmission
 peaks looking into the light and falls to zero facing away.
 
-The comparison uses a directional sun of strength 6 along the same
-axis in both renderers. Cycles has a world background and bounced
-light. Real time uses a hemisphere light and a shadow map.
-For the low-sun panels, compare the rectangle from x=500 to 1099
-and y=0 to 624. Exclude pixels within 65 RGB units of the upper-left
-sky sample using Euclidean distance on display bytes. The mean luma
-was 74.8 in Cycles and 73.7 in WebGL2 before WebP encoding of the
-Cycles image. Region counts were 203,836 and 219,856. The real-time
-crown still covers about 8% more of the frame. Sky thresholding and
-antialiasing both affect this estimate.
+The fixed reference uses linear RGB (0.22, 0.235, 0.12) for the soil,
+(1.12, 1.42, 1.86) for the sky, and (1, 0.81, 0.56) for the sun at
+strength 6. The [example setup](../lab/mature-light.js) uses those values,
+zero stops of exposure and the same light directions. The sky clear colour
+uses the displayed reference sample (201, 209, 215). Both paths use AgX.
+Their display transforms and indirect lighting differ. The hemisphere
+approximates ground bounce. Directional shadow filtering approximates the
+0.07 radian solar disc at a 3 m blocker distance. It cannot reproduce
+distance-dependent penumbrae. Sunlit ground still looks lighter in real time.
 
 ## Distant geometry
 
@@ -201,10 +245,56 @@ are independent meshes, so the stem topology tests do not cover them.
 The local shoot has six shortening main internodes and four lateral
 shoots. Each lateral has eight alternate buds or four opposite pairs
 on horse chestnut. Age reduces upward vigour. Birch weights the shoot
-direction downward. Winter ribbons sample complete segmented shoots within
-the remaining budget, so there are fewer shoots than in the offline frame.
+direction downward. Winter masks follow these segments in the same eight twig
+projections. Near trees can carry one cutout per shoot within the budget.
+The middle range subsamples shoots and the far views accumulate projected
+bud positions. Very thin lines still break under minification.
 
-## Full-resolution study log
+## Real-time review at 100%
+
+Each strip shows the same 480 × 320 crop of a 1600 × 900 frame.
+Cycles is on the left. Open a strip directly for native pixels on narrow
+screens. All Cycles frames and the source geometry are unchanged.
+
+1. With the new lighting the lit plate edges were too smooth and bright.
+   Faint checks survived but disappeared on the crest.
+
+   ![Initial raking comparison](media/mature/checks/1.webp)
+
+2. Signed central differences at 1 mm spacing and height-based cavity
+   shading recovered texture. The long ridges still read as rounded.
+   The final shader also samples a finer octave, removes bark highlights
+   and bounds close parallax to the tile border.
+
+   ![Fibre and cavity comparison](media/mature/checks/2.webp)
+
+3. In the summer view, the brightest outer groups still formed a continuous
+   edge. Radial lighting concealed too much of each shoot's orientation.
+
+   ![Thick groups in the upper crown](media/mature/checks/3.webp)
+
+4. Projecting every winter shoot made the twigs too heavy. Reducing
+   stroke width and opacity brought gaps back into the crown.
+
+   ![Winter strokes before thinning](media/mature/checks/4.webp)
+
+5. One folded spray admitted more sky, but darkened the crown severely.
+   The tint needed to account for the area lost to the mask.
+
+   ![Single folded spray test](media/mature/checks/5.webp)
+
+6. Correcting projected colour recovered green. The fan shapes still
+   stood out against the sky, particularly with orange foliage.
+
+   ![Light balance in the same summer crown](media/mature/checks/6.webp)
+
+7. Splitting the linden spray between two smaller planes softened those
+   fans. Clear sky remains visible between the boughs. Clumps are still
+   easier to distinguish than in the reference, especially from below.
+
+   ![Smaller paired sprays](media/mature/checks/7.webp)
+
+## Earlier geometry study log
 
 1. **Raking light at one metre.** The plate boundaries split and rejoin,
    but the narrowest seams on the lit edge produced triangular dashes.
@@ -243,8 +333,9 @@ Silhouettes used up to three. No denoiser was available. Sampling noise is most 
 overlapping foliage. The WebGL2 views use still air and a directional shadow map.
 All panels are generated from geometry and procedural materials. The
 silhouette panels stop at ground level. The WebGPU check used a 320 × 180
-frame on software Vulkan. It checks rendering separately from the WebGL2
-measurements above.
+frame on software Vulkan, including a 25-placement draw count.
+The pair statistics use WebGL2. The two backends share atlas data and
+lighting parameters but can differ in shadow filtering and edge samples.
 
 The 18 m linden uses seed 42, eight twig meshes, 5,581 placements and
 178,592 leaves in summer. Its offline stem has 845,988 triangles. A

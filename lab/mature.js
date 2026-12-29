@@ -7,6 +7,7 @@ import {matureMaterial} from '../src/grove-nodes.js'
 import {lightGrove} from './mature-light.js'
 import {inlineDisplay} from './mature-output.js'
 
+document.querySelector('details').open=innerWidth>700
 const query=new URLSearchParams(location.search)
 for(const field of document.querySelectorAll('select')){
   const value=query.get(field.name)
@@ -40,17 +41,27 @@ async function start(){
   scene.add(grove.group)
   if(gpu)inlineDisplay(renderer,scene,ground,grove)
   const name=gpu&&renderer.backend.isWebGPUBackend?'WebGPU':'WebGL2'
-  status.textContent=name+' · '+grove.triangles[0].join(' / ')+' triangles · Drag to orbit, scroll to zoom'
   const air=wind?{x:.35,z:.14}:{x:0,z:0}
   function draw(time=0){
     grove.update(camera,time*.001,air)
     renderer.render(scene,camera)
+  }
+  if(gpu){
+    grove.update(camera,0,air)
+    await renderer.compileAsync(scene,camera)
   }
   if(wind)renderer.setAnimationLoop(draw)
   else{
     controls.addEventListener('change',()=>draw())
     window.addEventListener('resize',()=>draw())
     draw()
+    if(gpu){
+      // Present again on a fresh frame after the first shadow pass.
+      await renderer.backend.device?.queue.onSubmittedWorkDone()
+      await new Promise(resolve=>requestAnimationFrame(resolve))
+      draw()
+    }
   }
+  status.textContent=name+' · '+grove.triangles[0].join(' / ')+' triangles · Drag to orbit, scroll to zoom'
 }
 start().catch(error=>{status.textContent=error.message})
