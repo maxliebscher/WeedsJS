@@ -1,19 +1,41 @@
 import {Vector3, Color, Euler, Matrix4, Float32BufferAttribute} from 'three'
 import {build,stream} from './branching.js'
 import {grain,treeSkin} from './tree-skin.js'
+import {projector} from './tree-projection.js'
 import {frames} from './mature.js'
 
-// One square per prototype. Top row holds the two orthographic views,
+// One square per prototype. Top rows hold bark colour,
 // bottom rows hold eight twig projections and two denser cushions.
 export const tile=1024
 const V=Vector3
+// The instance tint contains both lobes. Exclude the portion of the
+// transmitted light lost inside a cluster at ordinary viewing angles.
+const diffuseShare=new Color(.76,.7,.98)
 // Shared radial occlusion for twig meshes, projected groups and elevations.
-function exposure(x,y,z,height,spread){
-  const r=Math.hypot(x/spread,z/spread,(y-height*.56)*2.3)/height
-  return .34+.74*Math.min(1,r)
+function canopyLight(tree,form){
+  const width=tree.height*form.spread
+  const shade=new Float32Array(tree.instances.length)
+  // Integrate the projected leaf area above each bud. A soft 1.5 m
+  // footprint lets isolated, low shoots still receive skylight.
+  const columns=new Map()
+  const order=tree.instances.map((_,i)=>i).sort((a,b)=>tree.instances[b][2]-tree.instances[a][2])
+  const area=form.leaf[1]**2*form.leaf[2]*32*(form.fingers??1)
+  for(const i of order){
+    const [,x,y,z]=tree.instances[i]
+    const key=Math.floor(x*1.35)*65536+Math.floor(z*1.35)
+    let cover=0
+    for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+      cover+=(columns.get(key+j*65536+k)??0)/(1+2*(j*j+k*k))
+    }
+    const r=Math.hypot(x/width,z/width,(y/tree.height-.56)*2.3)
+    const sky=.59+.51*Math.exp(-cover*.24)
+    shade[i]=(.27+1.01*Math.min(1,r*r))*sky
+    columns.set(key,(columns.get(key)??0)+area)
+  }
+  return shade
 }
 
-function bake(tree,frame,pixels,stride,ox,oy){
+function bake(tree,frame,pixels,stride,ox,oy,maps,light){
   const {nodes,woodForm}=frame, size=tree.height*1.24
   const depth=new Float32Array(tile*tile).fill(-Infinity)
   function spot(x,y,z,r,c,opacity=1){
@@ -29,14 +51,34 @@ function bake(tree,frame,pixels,stride,ox,oy){
   }
   const white=new Color(),brown=new Color(woodForm.bark)
   spot(1000,998,1,18,white)
-  // Reserve a strip for fine bark grain between the geometric ridges.
-  const sample=new Color(),jitter=stream(87)
-  for(let y=900;y<1024;y++)for(let x=0;x<768;x++){
-    const u=((x-8)/750-.5)*woodForm.girth*tree.height*2*Math.PI,v=(y-907)/48
-    const relief=grain(woodForm,u,v,sample.set(0xffffff))
-    const noise=jitter()-.5
-    const value=Math.max(42,Math.min(255,177+noise*26+sample.g*37+relief*7100))
+  // Tangent slope XY, normalized height and cavity. Bake signed
+  // differences in metres before filtering the finished texture.
+  const sample=new Color(),jitter=stream(87),heights=new Float32Array(1024*512)
+  const circumference=woodForm.girth*tree.height*2*Math.PI
+  for(let y=0;y<512;y++)for(let x=0;x<1024;x++){
+    const u=((x-8)/1008-.5)*circumference,v=(y-8)/160
+    const h=grain(woodForm,u,v,sample.set(0xffffff))
+    heights[y*1024+x]=h
     const j=4*((oy+y)*stride+ox+x)
+    const value=Math.min(255,Math.max(30,183*(.17+.83*sample.g)+32*(jitter()-.5)))
+    pixels[j]=pixels[j+1]=pixels[j+2]=value;pixels[j+3]=255
+  }
+  const relief=maps.relief
+  for(let y=1;y<511;y++)for(let x=1;x<1023;x++){
+    const k=y*1024+x,j=4*((oy+y)*stride+ox+x)
+    const dx=(heights[k-1]-heights[k+1])*504/circumference
+    const dy=(heights[k-1024]-heights[k+1024])*80
+    const inv=125/Math.hypot(dx,dy,1)
+    relief[j]=128+dx*inv;relief[j+1]=128+dy*inv
+    relief[j+2]=Math.min(255,Math.max(0,128+heights[k]*2500))
+    relief[j+3]=Math.min(255,Math.max(65,235+heights[k]*5300))
+  }
+  // A small mirrored swatch supplies millimetre detail as the large
+  // plates approach their texel limit. It shares the main colour atlas.
+  for(let y=900;y<1024;y++)for(let x=0;x<768;x++){
+    const j=4*((oy+y)*stride+ox+x)
+    const fibre=grain(woodForm,x*.001,y*.001,sample.set(0xffffff))
+    const value=Math.min(255,Math.max(14,150+68*(jitter()-.5)+fibre*1200+54*sample.g))
     pixels[j]=pixels[j+1]=pixels[j+2]=value;pixels[j+3]=255
   }
   // Paint individual blade outlines at projected shoot positions. A
@@ -65,18 +107,15 @@ function bake(tree,frame,pixels,stride,ox,oy){
     }
   }
   const mat=new Matrix4(),p=new V(),col=new Color(),s=508/size
-  function both(p,r,c,opacity){
-    if(p.y<0||p.y>size*.98||Math.abs(p.x)>size*.49||Math.abs(p.z)>size*.49)return
-    spot(256+p.x*s,2+p.y*s,p.z,r,c,opacity)
-    spot(768+p.z*s,2+p.y*s,-p.x,r,c,opacity)
-  }
+  const {project,finish}=projector(size,maps.far,maps.depth,stride,ox,oy)
+  const pivot=new V()
   for(const node of nodes){
     if(node.parent<0)continue
     const a=nodes[node.parent],n=Math.ceil(a.p.distanceTo(node.p)*s)
     const bark=node.radius<.055?new Color(0x5b4632):brown
     for(let i=0;i<=n;i++){
       const radius=node.radius+(Math.min(a.radius,node.radius*1.35)-node.radius)*(1-i/n)
-      both(p.lerpVectors(a.p,node.p,i/n),Math.max(.49,radius*s),bark)
+      project(p.lerpVectors(a.p,node.p,i/n),Math.max(.45,radius*248/size),bark)
     }
   }
   // Scattered groups within a projection have their own light and air
@@ -95,11 +134,11 @@ function bake(tree,frame,pixels,stride,ox,oy){
   for(const [id,x,y,z,yaw,pitch,R,G,B] of tree.instances){
     const t=tree.twigs[id]
     mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
-    col.setRGB(R,G,B).multiply(farTint).multiplyScalar(.74*exposure(x,y,z,tree.height,woodForm.spread))
+    col.setRGB(R,G,B).multiply(diffuseShare).multiply(farTint).multiplyScalar(.74*light[shoot])
     const cushion=shoot++%frame.tips.length
     for(const k of t.blades){
       p.fromArray(t.position,3*k).applyMatrix4(mat)
-      both(p,Math.max(.68,woodForm.leaf[1]*.34*s),col,woodForm.coverage)
+      project(p,Math.max(.39,woodForm.leaf[1]*.28*s),col,woodForm.coverage,pivot.set(x,y,z))
       // Project two actual clusters, preserving their gaps between shoots.
       if(cushion<2){
         const dx=p.x-x,dy=p.y-y,scale=220/(woodForm.cluster??2.15)
@@ -113,29 +152,15 @@ function bake(tree,frame,pixels,stride,ox,oy){
       }
     }
   }
-  // Shade recessed parts of each projected crown. A symmetric depth
-  // difference makes adjacent protrusions lighter by the same amount.
-  const steps=[5,14,32,5*tile,14*tile,32*tile]
-  for(let y=2;y<510;y++)for(let x=2;x<1022;x++){
-    const k=y*tile+x,d=depth[k]
-    if(!Number.isFinite(d))continue
-    let relief=0
-    for(const step of steps)for(const other of [k-step,k+step]){
-      if(!Number.isFinite(depth[other])||Math.floor(other/tile)>=512||
-        Math.floor((other%tile)/512)!==Math.floor(x/512))continue
-      relief+=Math.max(-1,Math.min(1,(d-depth[other])*1.8))
-    }
-    const offset=((oy+y)*stride+ox+x)*4
-    const light=Math.max(.35,1.02+.075*relief)
-    for(let i=0;i<3;i++)pixels[offset+i]=Math.min(255,Math.round(pixels[offset+i]*light))
-  }
+  finish()
   return size
 }
 
-export function matureLevels(tree,pixels,stride,ox,oy){
+export function matureLevels(tree,pixels,stride,ox,oy,maps){
   const frame=frames.get(tree)
   if(!frame)throw new TypeError('Use a live growMatureTree result')
-  const {nodes,woodForm,tips}=frame, size=bake(tree,frame,pixels,stride,ox,oy)
+  const {nodes,woodForm,tips}=frame,light=canopyLight(tree,woodForm)
+  const size=bake(tree,frame,pixels,stride,ox,oy,maps,light)
   return [0,1,2].map(level=>{
     const pos=[],nor=[],uv=[],col=[],index=[],loose=[]
     const vertex=(p,n,c,u,v,w)=>{
@@ -144,13 +169,15 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       return loose.length-1
     }
     const p=new V(),n=new V(),c=new Color(),mat=new Matrix4()
-    let barkCount=0
+    let barkCount=0,coords
     if(level<2){
       const skin=treeSkin(nodes,woodForm,level)
+      coords=skin.coords
       for(let j=0;j<skin.points.length;j++){
-        const point=skin.points[j],u=Math.atan2(point.z,point.x)/Math.PI*.5+.5
-        vertex(point,skin.normals[j],skin.colors[j].multiplyScalar(1.14),
-          8+750*u,907+108*(1-Math.abs(Math.abs(point.y/2.25)%2-1)),0)
+        const point=skin.points[j],[u,v]=coords[j]
+        const angle=u/(woodForm.girth*tree.height)
+        vertex(point,skin.normals[j],skin.colors[j].multiplyScalar(1.47),
+          512+504*angle/Math.PI,8+496-Math.abs(Math.abs(v*160)%992-496),0)
       }
       barkCount=skin.points.length
       for(const k of skin.faces)index.push(k)
@@ -158,7 +185,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
 
     if(!tree.leafCount&&level<2){
       // A subpixel bare twig baked into a cutout swells to a broad stripe.
-      // Keep its physical width and sample complete five-axis sprays.
+      // Keep its physical width and sample complete bud chains.
       c.set(woodForm.bark)
       const segments=tree.twigs[0].woodIndices/18
       const count=Math.min(tree.instances.length,Math.floor(((level?6000:60000)-index.length/3)/(2*segments)))
@@ -186,7 +213,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
           n.set(p.x-x,.4+p.y-y,p.z-z).normalize()
           return vertex(p,n,c,1000,998,w)
         }
-        c.setRGB(R,G,B).multiplyScalar(exposure(x,y,z,tree.height,woodForm.spread))
+        c.setRGB(R,G,B).multiply(diffuseShare).multiplyScalar(light[i%light.length])
         const rows=woodForm.outline.length,mid=Math.floor(rows/2)
         for(const key of t.blades.slice(0,4)){
           const a=emit(key-mid*3,0),b=emit(key+1,1),d=emit(key+2,1)
@@ -221,7 +248,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       const count=Math.min(limit,level?Math.floor(tips.length*(woodForm.layers??4)):tree.instances.length)
       for(let i=0;i<count;i++){
         const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i%tree.instances.length]
-        c.setRGB(R,G,B).multiplyScalar((level?1.06:1.04)*exposure(x,y,z,tree.height,woodForm.spread))
+        c.setRGB(R,G,B).multiply(diffuseShare).multiplyScalar((level?1.06:1.04)*light[i%light.length])
         if(level)c.multiply(middleTint)
         mat.makeRotationFromEuler(new Euler(level?1.08*Math.sin(i*2.39):pitch,level?yaw+i*2.4:yaw,0,'YXZ')).setPosition(x,y,z)
         for(let j=0;j<(level?1:2);j++){
@@ -233,10 +260,18 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       }
     }
     const g=build(pos,nor,uv,col)
-    const rind=new Float32Array(loose.length)
+    const rind=new Float32Array(3*loose.length)
     const style={furrows:woodForm.relief>.02?2:1,plates:3,scales:4,diamonds:5,smooth:6}
-    rind.fill(style[woodForm.skin]??1,0,barkCount)
-    g.setAttribute('rind',new Float32BufferAttribute(rind,1))
+    for(let i=0;i<barkCount;i++)rind[3*i]=style[woodForm.skin]??1
+    const detail=new Float32Array(loose.length*4)
+    for(let j=0;j<barkCount;j++){
+      detail[4*j]=coords[j][2]
+      detail[4*j+1]=coords[j][0]
+      detail[4*j+2]=coords[j][1]
+      detail[4*j+3]=ox+oy*stride
+    }
+    g.setAttribute('detail',new Float32BufferAttribute(detail,4))
+    g.setAttribute('rind',new Float32BufferAttribute(rind,3))
     g.setIndex(index);g.setAttribute('loose',new Float32BufferAttribute(loose,1))
     return g
   })

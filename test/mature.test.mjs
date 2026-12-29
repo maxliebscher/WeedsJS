@@ -163,3 +163,37 @@ test('a lost leader carries no leaf instances',()=>{
   assert.ok(nodes.some(n=>n.spent))
   assert.ok(tips.every(n=>!n.spent))
 })
+
+test('octahedral interpolation reconstructs the continuous L1 viewing direction',async()=>{
+  const {selectViews,views}=await import('../src/tree-projection.js')
+  const weights=new Float64Array(6)
+  for(const height of [0,.02,.5,1,3,100]){
+    for(let i=0;i<360;i++){
+      const x=Math.sin(i*Math.PI/180),z=Math.cos(i*Math.PI/180)
+      selectViews(x,height,z,weights)
+      const sum=[0,0,0],scale=Math.abs(x)+height+Math.abs(z)
+      for(let j=0;j<3;j++){
+        const w=weights[j+3],v=views[weights[j]]
+        assert.ok(w>=-1e-10&&w<1+1e-10)
+        const d=(Math.abs(v.x)+Math.abs(v.z))*v.r+v.h
+        sum[0]+=w*v.x*v.r/d;sum[1]+=w*v.h/d;sum[2]+=w*v.z*v.r/d
+      }
+      assert.ok(Math.hypot(sum[0]-x/scale,sum[1]-height/scale,sum[2]-z/scale)<1e-8)
+    }
+  }
+})
+
+test('winter axes share the summer buds, with paired stalks on horse chestnut',()=>{
+  for(const kind of ['linden','horseChestnut']){
+    const summer=growMatureTree(kind,{seed:7}),winter=growMatureTree(kind,{seed:7,season:'winter'})
+    const count=kind==='linden'?38:22
+    const twig=summer.twigs[0],bare=winter.twigs[0]
+    assert.equal(bare.index.length,18*count)
+    assert.deepEqual(twig.position.slice(0,bare.position.length),bare.position)
+    const centre=(k,tip)=>[0,1,2].map(j=>[0,2,4].reduce((v,i)=>v+twig.position[(twig.index[k*18]+i+tip)*3+j]/3,0))
+    const length=k=>Math.hypot(...centre(k,1).map((v,i)=>v-centre(k,0)[i]))
+    assert.ok(length(0)>length(5))
+    const d=Math.hypot(...centre(count,0).map((v,i)=>v-centre(count+1,0)[i]))
+    assert.ok(kind==='linden'?d>.04:d<.004)
+  }
+})

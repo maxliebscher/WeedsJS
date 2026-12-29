@@ -1,14 +1,18 @@
 import * as T from 'three'
+import {selectViews,views} from './tree-projection.js'
 import {overlap} from './grove-range.js'
 import {matureLevels,tile,coverageMips} from './mature-distance.js'
 
 function classic(map,wind,eye,band){
-  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.82,alphaTest:.24})
+  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.67,alphaTest:.24})
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{gust:{value:wind},observer:{value:eye},limits:{value:band}})
+    Object.assign(s.uniforms,{baked:{value:map.userData.baked},gust:{value:wind},observer:{value:eye},limits:{value:band}})
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
       attribute float loose;
-      attribute float rind;
+      attribute vec3 rind;
+      attribute vec4 detail;
+      varying vec4 vDetail;
+      varying vec2 vOffset;
       varying vec4 vStem;
       varying float layer;
       attribute vec4 base;
@@ -17,12 +21,17 @@ function classic(map,wind,eye,band){
       varying float rangeAt;`)
     .replace('#include <begin_vertex>',`#include <begin_vertex>
       layer=loose;
-      vStem=vec4((position-base.xyz)/base.w,rind);
+      vDetail=detail;vOffset=rind.yz;
+      vStem=vec4((position-base.xyz)/base.w,rind.x);
       rangeAt=distance(base.xyz,observer)/base.w;
+      if(rind.x>.5&&loose==0.)transformed+=normal*detail.x*base.w*(1.-smoothstep(6.,8.,distance(observer,position)));
       float h=max(0.,position.y-base.y), t=gust.w, phase=dot(base.xz,vec2(.17,.23));
       float bend=h*h*.0012*sin(.9*t+phase)+.006*h*sin(t*2.+position.x*.7+phase);
       transformed.xz+=gust.xz*(bend+.035*max(loose,0.)*sin(7.*t+position.z*5.));`)
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+      uniform sampler2D baked;
+      varying vec4 vDetail;
+      varying vec2 vOffset;
       uniform vec2 limits;
       varying vec4 vStem;
       varying float layer;
@@ -32,29 +41,41 @@ function classic(map,wind,eye,band){
         q+=dot(q,q.yzx+19.19);
         return fract((q.x+q.y)*q.z);
       }
-      float grain(vec2 xy){
-        vec2 i=floor(xy),f=fract(xy);
-        f=f*f*(3.-2.*f);
-        return mix(mix(sampleAt(i),sampleAt(i+vec2(1.,0.)),f.x),
-                   mix(sampleAt(i+vec2(0.,1.)),sampleAt(i+1.),f.x),f.y);
-      }
-      float relief(vec3 p,float style){
-        vec2 q=vec2(atan(p.z,p.x)*.42,p.y);
-        float blot=grain(q*vec2(12.,7.)),salt=grain(q*vec2(310.,260.));
-        float w=grain(q*vec2(31.,12.));
-        q.x+=.035*blot+.012*w+.002*salt;
-        float fibre=grain(q*vec2(125.,42.)),chip=grain(q*vec2(58.,19.));
-        float crack=abs(sin(53.*q.x+3.*blot+1.6*w))*.28;
-        float scar=1.-smoothstep(.012,.13,crack+.18*chip-.085);
-        float grit=.17*(salt-.5)+.24*(fibre-.5)+.32*(chip-.5);
-        if(style>5.5)return grit*.46-.23*smoothstep(.72,.93,grain(q*vec2(12.,140.)));
-        if(style>4.5)return grit*.4-.61*smoothstep(.72,.91,grain(q*vec2(10.,106.))) -scar*.42*max(0.,1.-p.y);
-        if(style>2.5){
-          float plate=grain(q*(style>3.5?vec2(18.,12.):vec2(7.,6.)))+.16*chip;
-          return grit*.73+.29*smoothstep(.52,.56,plate)-.32*(1.-smoothstep(.01,.055,abs(plate-.5)));
+      `)
+    .replace('#include <map_fragment>',`
+      vec2 coord=vMapUv;
+      vec4 field=vec4(.5,.5,.5,1.);
+      if(layer<0.){
+        bool other=sampleAt(gl_FragCoord.xy+37.)<vStem.w;
+        if(other)coord=vDetail.xy;
+        // A single inverse reprojection. Reject empty depths and disallow
+        // travel across atlas cells at silhouettes.
+        vec2 ddx=dFdx(vMapUv),ddy=dFdy(vMapUv);
+        field=textureGrad(baked,coord,ddx,ddy);
+        vec2 shift=(other?vOffset:vDetail.zw)*(field.b-.502)*field.a;
+        vec2 target=coord-shift;
+        vec2 grid=vec2(textureSize(map,0))/256.;
+        if(all(equal(floor(coord*grid),floor(target*grid))))coord=target;
+        field=textureGrad(baked,coord,ddx,ddy);
+        diffuseColor*=textureGrad(map,coord,ddx,ddy);
+      }else{
+        diffuseColor*=texture2D(map,coord);
+        if(vStem.w>.5){
+          field=texture2D(baked,coord);
+          diffuseColor.rgb*=field.a*(.91+.2*field.b);
+          if(rangeAt<7.){
+            float stride=float(textureSize(map,0).x);
+            float origin=floor(vDetail.w+.5);
+            vec2 tile=vec2(mod(origin,stride),floor(origin/stride));
+            vec2 repeatUV=1.-abs(mod(vDetail.yz/vec2(.72,.108),2.)-1.);
+            vec2 micro=(tile+vec2(16.,908.)+repeatUV*vec2(720.,108.))/stride;
+            float fibre=texture2D(map,micro).r-.77;
+            float grit=sampleAt(floor(vDetail.yz*1300.))-.5;
+            float strength=(1.-smoothstep(2.,7.,rangeAt))*(vStem.w>5.5?.24:1.);
+            diffuseColor.rgb*=max(.25,1.+strength*(fibre+.21*grit));
+            field.rg+=strength*vec2(.36*grit,.93*fibre);
+          }
         }
-        float cut=style>1.5?1.-smoothstep(.015,.10,abs(grain(q*vec2(11.,9.))-.54)):0.;
-        return grit+.14*w-.6*max(scar,cut);
       }`)
     .replace('#include <alphatest_fragment>',`
       float alphaNoise=sampleAt(gl_FragCoord.xy+floor(vMapUv*512.));
@@ -73,18 +94,16 @@ function classic(map,wind,eye,band){
       if(!gl_FrontFacing&&layer!=0.) diffuseColor.rgb*=vec3(1.08,1.1,1.16);`)
     .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
       if(layer!=0.)normal*=faceDirection;
-      // Surface gradient in view space, restricted to close bark.
-      float detail=0.;
-      if(vStem.w>.5&&rangeAt<9.)detail=relief(vStem.xyz,vStem.w)*(1.-smoothstep(3.,9.,rangeAt));
-      float height=texture2D(map,vMapUv).g+detail;
-      if(vStem.w>.5)diffuseColor.rgb*=clamp(1.+detail*1.25,.25,1.52);
-      vec3 tx=dFdx(-vViewPosition),ty=dFdy(-vViewPosition);
-      vec3 sx=cross(ty,normal),sy=cross(normal,tx);
-      float det=dot(tx,sx);
-      vec3 gradient=(sx*dFdx(height)+sy*dFdy(height))*sign(det);
-      if(layer==0.&&rangeAt<9.)normal=normalize(normal-gradient*(.0038*(1.-smoothstep(3.,9.,rangeAt))/max(abs(det),1.e-9)));`)
+      if(layer<0.){
+        vec2 slope=(field.rg-.502)*2.;
+        normal=normalize(vec3(slope,sqrt(max(.05,1.-dot(slope,slope)))));
+      }else if(vStem.w>.5){
+        vec3 up=mat3(viewMatrix)*vec3(0.,1.,0.);
+        vec3 tangent=cross(normal,up);
+        normal=normalize(normal+1.55*((field.r-.502)*tangent+(field.g-.502)*up));
+      }`)
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,',`
-      reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*min(1.,abs(layer)*4.)*(.23+.72*pow(saturate(-dot(geometryViewDir,directLight.direction)),3.))*max(0.,.58-.42*dot(geometryNormal,directLight.direction))*RECIPROCAL_PI;
+      reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*min(1.,abs(layer)*4.)*(.72*pow(saturate(-dot(geometryViewDir,directLight.direction)),4.))*max(0.,.58-.42*dot(geometryNormal,directLight.direction))*RECIPROCAL_PI;
       RE_Direct( directLight,`))
   }
   return m
@@ -96,22 +115,31 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
   if(!trees.length||!places.length||reach.length!==2||!(reach[0]>0&&reach[1]>reach[0]))throw new RangeError('Expected trees, placements and two rising distances')
   const width=Math.ceil(Math.sqrt(trees.length)),stride=width*tile
   const pixels=new Uint8Array(stride*stride*4)
-  const shapes=trees.map((tree,i)=>matureLevels(tree,pixels,stride,i%width*tile,Math.floor(i/width)*tile))
-  const map=new T.DataTexture(pixels,stride,stride)
-  map.anisotropy=4
-  map.mipmaps=coverageMips(pixels,stride);map.generateMipmaps=false;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true
+  const maps={far:new Uint8Array(pixels.length),depth:new Uint8Array(pixels.length),relief:new Uint8Array(pixels.length)}
+  const shapes=trees.map((tree,i)=>matureLevels(tree,pixels,stride,i%width*tile,Math.floor(i/width)*tile,maps))
+  function texture(data,coverage){
+    const map=new T.DataTexture(data,stride,stride)
+    map.anisotropy=coverage?4:1
+    if(coverage)map.mipmaps=coverageMips(data,stride)
+    map.generateMipmaps=!coverage
+    map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true
+    return map
+  }
+  const map=texture(pixels,true),far=texture(maps.far,true)
+  map.userData.baked=texture(maps.relief,false)
+  far.userData.baked=texture(maps.depth,true)
   const wind=new T.Vector4(),eye=new T.Vector3(),group=new T.Group()
   const rows=places.map(({at,tree=0,turn=0,scale=1,tall=1,tone=1})=>{
     if(!shapes[tree]||!(scale>0&&tall>0))throw new RangeError('Invalid grove placement')
     const matrix=new T.Matrix4().makeRotationY(turn).scale(new T.Vector3(scale,scale*tall,scale)).setPosition(...at)
-    return {root:new T.Vector3(...at),tree,matrix,scale,tone,first:-1,end:-1,runs:[],
+    return {weights:new Float64Array(6),tall,root:new T.Vector3(...at),tree,matrix,scale,tone,first:-1,end:-1,runs:[],
       sin:Math.sin(turn),cos:Math.cos(turn),half:trees[tree].height*.62*scale}
   })
   const levels=[...reach,Infinity].map((upTo,l)=>{
     const vertexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].attributes.position.count,0)
     const indexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].index.count,0)
     const g=new T.BufferGeometry(),indices=new Uint32Array(indexCount)
-    for(const [name,n] of Object.entries({position:3,normal:3,color:3,uv:2,loose:1,rind:1,base:4}))
+    for(const [name,n] of Object.entries({position:3,normal:3,color:3,uv:2,loose:1,rind:3,base:4,detail:4}))
       g.setAttribute(name,new T.BufferAttribute(new Float32Array(vertexCount*n),n))
     let start=0
     for(const row of rows){
@@ -127,27 +155,38 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     }
     g.setIndex(new T.BufferAttribute(indices,1).setUsage(T.DynamicDrawUsage))
     const band=new T.Vector2(l?reach[l-1]:-1,Number.isFinite(upTo)?upTo:1e10)
-    const mesh=new T.Mesh(g,material(map,wind,eye,band))
+    const mesh=new T.Mesh(g,material(l===2?far:map,wind,eye,band))
     mesh.frustumCulled=false;mesh.visible=false;mesh.castShadow=mesh.receiveShadow=true
     group.add(mesh)
     return {upTo,mesh}
   })
-  // The two views cover the same screen pixels. Dither between them
-  // with the squared direction cosines, mirroring the reverse views.
+  // One quad carries the first frame and one shares the other two.
+  // Complementary masks cover the triangle of directions without sorting.
   function face(row,i){
-    const dx=eye.x-row.root.x,dz=eye.z-row.root.z,d=Math.hypot(dx,dz)||1
-    const x=dz/d,z=-dx/d,side=x*row.sin+z*row.cos,front=x*row.cos-z*row.sin
-    const g=levels[2].mesh.geometry.attributes
+    const dx=eye.x-row.root.x,dz=eye.z-row.root.z,h=row.half*row.tall
+    const dy=Math.max(0,eye.y-row.root.y-h),d=Math.hypot(dx,dz)
+    const x=d?dz/d:1,z=d?-dx/d:0,r=Math.hypot(d,dy)||1
+    const side=x*row.sin+z*row.cos,front=x*row.cos-z*row.sin
+    const weights=row.weights,g=levels[2].mesh.geometry.attributes
+    selectViews(-side*d,dy,front*d,weights)
+    const ox=(row.tree%width)*tile,oy=Math.floor(row.tree/width)*tile
     for(let j=0;j<8;j++){
-      const k=i*8+j,right=j%4>=2,view=j>>2
-      const w=right?row.half:-row.half,flip=view?side<0:front<0
-      g.position.setX(k,row.root.x+x*w);g.position.setZ(k,row.root.z+z*w)
-      const u=(row.tree%width)*tile+view*512+(right!==flip?510:2)
-      g.uv.setX(k,u/stride)
-      g.loose.setX(k,-1-view*2-side*side)
-      g.normal.setXYZ(k,(x*w/row.half-z)*.64,.42,(z*w/row.half+x)*.64)
+      const k=i*8+j,right=j%4>=2,upper=j%2,view=j>>2
+      const w=right?row.half:-row.half,v=upper?h:-h
+      const a=weights[view],b=weights[2],f=views[a],other=views[b]
+      g.position.setXYZ(k,row.root.x+x*w+z*dy/r*v,row.root.y+h+d/r*v,row.root.z+z*w-x*dy/r*v)
+      const u=ox+(right?252:4),t=oy+(upper?252:4)
+      g.uv.setXY(k,(u+a%4*256)/stride,(t+(a>>2)*256)/stride)
+      g.loose.setX(k,-1-view*2-(1-weights[3]))
+      const scale=255/stride
+      g.detail.setXYZW(k,(u+b%4*256)/stride,(t+(b>>2)*256)/stride,
+        (front*f.x+side*f.z)*f.r*scale,(d*f.h-dy*(front*f.z-side*f.x)*f.r)/r*scale)
+      g.rind.setXYZ(k,view?weights[5]/(weights[4]+weights[5]||1):0,(front*other.x+side*other.z)*other.r*scale,
+        (d*other.h-dy*(front*other.z-side*other.x)*other.r)/r*scale)
+      g.normal.setXYZ(k,-z*d/r,dy/r,x*d/r)
     }
     g.position.needsUpdate=g.uv.needsUpdate=g.normal.needsUpdate=g.loose.needsUpdate=true
+    g.rind.needsUpdate=g.detail.needsUpdate=true
   }
   const previousEye=new T.Vector3(Infinity,Infinity,Infinity)
   const triangles=shapes.map(level=>level.map(g=>g.index.count/3))
@@ -179,6 +218,7 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     dispose(){
       group.removeFromParent()
       for(const {mesh} of levels){mesh.geometry.dispose();mesh.material.dispose()}
-      map.dispose()
+      map.userData.baked.dispose();far.userData.baked.dispose()
+      map.dispose();far.dispose()
     }}
 }
