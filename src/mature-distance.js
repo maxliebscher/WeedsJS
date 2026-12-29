@@ -14,11 +14,11 @@ const V=Vector3
 // Gains compensate for self-shadowing and lost area after filtering.
 // They are specific to these projections, independent of leaf optics.
 const projection={
-  linden:{near:[2.43,2.35,2.94],fill:.92,coverage:.935,far:[.90,.82,.79],mid:[1.24,1.18,1.26],split:true},
+  linden:{near:[2.43,2.35,2.94],fill:.90,coverage:.91,far:[.90,.82,.79],mid:[1.24,1.18,1.26],split:true},
   horseChestnut:{near:[1.33,1.4,1.67],fill:.76,coverage:.721,far:[.84,.77,.73],mid:[.92,.91,.89]},
-  plane:{near:[1.55,1.59,1.96],fill:.96,coverage:.87,far:[.57,.54,.49]},
+  plane:{near:[1.55,1.59,1.96],fill:.96,coverage:.87,far:[.53,.51,.49]},
   oak:{near:[1.88,1.88,2.27],fill:.98,coverage:.875,far:[.92,.81,.76]},
-  birch:{near:[1.96,1.94,1.98],fill:1.074,coverage:.98,far:[1.16,1.06,.91],mid:[1.14,1.1,.98]},
+  birch:{near:[1.96,1.94,1.98],fill:1.074,coverage:.98,far:[1.16,1.04,.85],mid:[1.14,1.1,.98]},
   beech:{near:[1.91,1.9,2.12],fill:.96,coverage:.89,far:[.9,.82,.69],mid:[1,1,.92]}
 }
 // The instance tint contains both lobes. Exclude the portion of the
@@ -170,12 +170,20 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far}){
         if(t<=0||t>=1)continue
         const q=t*(outline.length-1),m=Math.floor(q)
         const width=w*(outline[m]+(outline[m+1]-outline[m])*(q-m))
-        const lateral=Math.abs((v-cy)*dx-(u-cx)*dy)
+        const across=(v-cy)*dx-(u-cx)*dy,lateral=Math.abs(across)
         const alpha=Math.min(1,width+.77-lateral)
         if(alpha<=0)continue
         const rib=Math.max(0,1-lateral*1.75)*(1-t*.58)
         plate.copy(tint).multiplyScalar(.91+.72*rib)
+        if(depth[(Y+v)*tile+X+u]>c.z)continue
         spot(X+u,Y+v,c.z,0,plate,alpha)
+        // Store a signed distance so the interpolated midrib can be
+        // thinner than a texel. Keep blade data in unused relief rows.
+        const o=4*((oy+Y+v)*stride+ox+X+u)
+        relief[o]=Math.min(255,Math.max(0,128+across*16))
+        relief[o+1]=Math.round(255*t)
+        relief[o+2]=Math.min(255,Math.round(96+64*(width-lateral)))
+        relief[o+3]=255
       }
     }
   }

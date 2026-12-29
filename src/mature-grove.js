@@ -124,6 +124,13 @@ ${hashGLSL}      `)
           field.rg+=strength*((fibre.rg-.502)*sign(1.-repeatUV)+.88*(grit.rg-.502)*sign(1.-weave));
         }
         diffuseColor*=texture2D(map,coord);
+        if(layer>0.&&rangeAt<7.){
+          vec4 blade=texture2D(baked,coord);
+          float detailAt=(1.-smoothstep(3.,7.,rangeAt))*smoothstep(.75,1.,blade.a);
+          float rib=(1.-smoothstep(.009,.036,abs(blade.r-.502)))*(1.-.72*blade.g);
+          diffuseColor.rgb*=1.+detailAt*rib*vec3(1.7,1.3,.52);
+          diffuseColor.a*=mix(1.,smoothstep(.18,.48,blade.b),detailAt);
+        }
       }`)
     .replace('#include <alphatest_fragment>',`
       if(vTwig>.5){

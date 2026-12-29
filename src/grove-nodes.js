@@ -69,7 +69,12 @@ export function matureMaterial(map,wind,eye,band){
     m.normalNode=wood.select(normalViewGeometry.add(delta.mul(2.1)).normalize(),normalViewGeometry)
     const shade=fibre.sample.a.mul(fibre.sample.b.mul(.99).add(.52)).mul(grit.sample.b.mul(.88).add(.65))
     const ao=field.a.mul(shade.sub(1).mul(strength).add(1))
-    m.colorNode=texture(map,at).mul(vec4(wood.select(vec3(ao),tint),1))
+    const close=d.smoothstep(3,7).oneMinus().mul(field.a.smoothstep(.75,1))
+    const blade=loose.greaterThan(0).select(close,0)
+    const rib=field.r.sub(.502).abs().smoothstep(.009,.036).oneMinus().mul(field.g.mul(.72).oneMinus())
+    const pigment=tint.mul(vec3(1.7,1.3,.52).mul(blade).mul(rib).add(1))
+    const opacity=field.b.smoothstep(.18,.48).oneMinus().mul(blade).oneMinus()
+    m.colorNode=texture(map,at).mul(vec4(wood.select(vec3(ao),pigment),opacity))
   }
   const cutout=sampleAt(maskUV.mul(8192).floor()).mul(.76).add(loose.greaterThan(0).select(.025,.12))
   if(map.userData.bare){
