@@ -62,6 +62,16 @@ Pick one plant in the [vegetable garden](https://maxliebscher.github.io/WeedsJS/
 
 All twelve beds share a [planting plan and harvest API](docs/API.md#harvest). Use `getBedPlan` to place the same rows in another renderer. A single [surface map](docs/API.md#garden-surface-maps) packs leaf veins and fruit skin detail. Underground meshes and their skin map are opt-in. The lab cuts away the soil so you can inspect them.
 
+### Mature broadleaves
+
+<p align="center">
+  <a href="docs/MATURE.md"><img src="docs/media/mature/cycles-sun.webp" width="32%" alt="A summer linden in low sunlight"></a>
+  <a href="docs/MATURE.md"><img src="docs/media/mature/cycles-fork.webp" width="32%" alt="The same linden showing its first forks in winter"></a>
+  <a href="docs/MATURE.md"><img src="docs/media/mature/rt-avenue.webp" width="32%" alt="Two rows of lindens with five different growth patterns"></a>
+</p>
+
+Grow linden, horse chestnut, plane, oak, birch and beech with [mature tree detail](docs/API.md#mature-broadleaves). The same branches and leaf placements drive a real-time grove and a [Cycles export](docs/API.md#cycles-export). [Compare the two renderers](docs/MATURE.md) from the root flare to a mixed group at 150 m.
+
 ### Primeval woodland
 
 <p align="center">
