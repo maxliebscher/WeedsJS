@@ -669,6 +669,85 @@ The [garden view](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal
 
 ## Orchard and woodland trees
 
+### Mature broadleaves
+
+Use `detail: 'mature'` to grow a full-size tree once. The result holds the
+offline geometry and supplies all three distance levels of a grove.
+
+```js
+import {growTree} from 'weedsjs/trees'
+import {createGrove} from 'weedsjs/grove'
+const lime = growTree('linden', {detail:'mature', height:18, seed:42})
+const grove = createGrove([lime], [{tree:0, at:[4,0,-8]}])
+scene.add(grove.group)
+```
+
+Call `grove.update(camera, seconds, {x:1, z:0.4})` before the first render
+and each subsequent frame. Call `grove.dispose()` at teardown. For
+WebGPURenderer, import `matureMaterial` from `weedsjs/grove-nodes` and pass
+`{material:matureMaterial}` as the third argument. The default material uses
+WebGLRenderer. Existing tree details and grove level arrays remain available.
+
+The equivalent named functions are `growMatureTree(kind, options)` and
+`createMatureGrove(trees, places, options)`. Use a separate grove for legacy
+levels. Place several copies of a prototype with different `turn` (radians),
+`scale`, `tall` and `tone`, or supply several seeds for different skeletons.
+
+- Choose `linden`, `horseChestnut`, `plane`, `oak`, `birch` or `beech`.
+  To add a form, copy a record in `matureForms` under a new key and change
+  its values. Per-tree overrides go in `options.form`. Spread, leader and
+  girth are fractions of height. Rise biases new shoots upwards, crook
+  adds random deviations and drop biases sprays downwards. Leaf gives
+  minimum and maximum lengths in metres and the width/length ratio.
+  Outline samples half-width from stalk to tip. Fingers counts leaflets.
+- Age defaults to 70 years. Nominal height defaults to
+  `18 * Math.sqrt(age / 70)` metres. Actual tips vary around the target.
+  Age also scales girth. The model estimates size without simulating individual years.
+- Choose `shape` from `natural`, `clipped` or `pollard`. Clipping shapes
+  the target volume. Individual shoots can extend past its edge.
+  `wind:[x,z]` biases growth by a fraction of height, independently of
+  animated wind. Neighbour crowns are local `[x,z,radius]` exclusion circles
+  in `neighbours`. The colonisation targets move away from these circles.
+- Choose `season` from `spring`, `summer`, `autumn` or `winter`. Rebuild
+  with the same seed to preserve branch and twig positions.
+
+#### Offline arrays
+
+Serialize the tree directly with `JSON.stringify`. Positions use metres,
+Y up, root at the origin. Colours are linear RGB. The live generator also
+retains a private branch graph for distance reduction. Pass the original
+object to the grove before serialization.
+
+| Field | Layout |
+| --- | --- |
+| `wood` | Flat `position` and `color` triples, three vertices per triangle. Use two-sided shading. |
+| `twigs` | Eight local meshes. Same vertex fields and a flat triangle `index`. The first `woodIndices` indices use bark. The remainder includes stalks and blades. `blades` lists centre vertex indices per leaflet. |
+| `instances` | Each row is `[variant,x,y,z,yaw,pitch,r,g,b]`. Rotate around X by pitch, then Y by yaw (radians), then translate. Multiply the leaf material by the final three values. Keep variants shared. |
+| `leafCount` | Number of compound or simple leaves. Winter keeps bare shoots. |
+| `surface` | Thin-sheet parameters. Thickness in metres, roughness, diffuse transmission weight and RGB multiplier for the reverse side. |
+| `ground.earth` | Local centre `at`, radius and compaction amount for the ground renderer. |
+| `ground.litter` | Local `at`, leaf `kind` and estimated `amount` per scatter site. The host samples ground height. |
+
+#### Distance and cost
+
+The default `reach:[32,110]` gives two switch distances in metres,
+multiplied by placement scale. Adjacent levels overlap by 12% on either side
+and use complementary screen-space tests. During a fade both levels cost
+triangles. `grove.triangles` lists the three counts for each input prototype.
+Near geometry combines explicit blades, axes and folded cut-outs projected
+from the twig variants. Middle geometry uses two projections of merged
+shoot clusters. Distant trees blend two perpendicular elevations on four
+camera-facing triangles. Directional lighting there uses approximate normals.
+
+The grove batches static placements by level. It holds a transformed copy
+of each placement's vertices at each level, trading memory for at most three
+visible meshes per pass. The atlas has 1024 pixels per side per prototype
+in a square grid. Reuse prototypes to limit memory. The update loop reuses
+its buffers. Renderer uploads, shader compilation, additional light and
+shadow passes are separate costs. [Render comparisons and limitations](MATURE.md).
+
+### Orchard trees and woodland levels
+
 The subpath `weedsjs/trees` grows fruit trees, broad trees, poplars and shrubs with real branches and leaf blades, pollards, columnar cypresses, and light conifers for a whole wood. It runs on the CPU and needs only Three.js. See the [example page](../lab/trees.js).
 
 ```js
