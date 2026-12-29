@@ -734,12 +734,13 @@ access or serialization, so a grove can skip that cost entirely.
 | Field | Layout |
 | --- | --- |
 | `wood` | Flat `position`, `normal` and `color` triples, three vertices per triangle. Equal positions share a corner. Preserve the supplied normals for fine relief. |
-| `twigs` | Eight local meshes with `position`, `color` and a flat triangle `index`. The first `woodIndices` indices use bark. The remainder includes stalks and blades. `blades` lists centre vertex indices per leaflet. |
+| `twigs` | Eight local meshes with `position`, `color` and a flat triangle `index`. The first `woodIndices` indices use bark. Petiole indices are in the bark range. The remainder contains blades. `blades` lists centre vertex indices per leaflet. |
 | `instances` | Each row is `[variant,x,y,z,yaw,pitch,r,g,b]`. Rotate around X by pitch, then Y by yaw (radians), then translate. Multiply the leaf material by the final three values. Keep variants shared. |
 | `leafCount` | Number of compound or simple leaves. Winter keeps bare shoots. |
 | `surface` | Thin-sheet parameters. Thickness in metres, roughness, diffuse transmission weight and RGB multiplier for the reverse side. |
 | `ground.earth` | Local centre `at`, radius and compaction amount for the ground renderer. |
 | `ground.litter` | Local `at`, leaf `kind` and estimated `amount` per scatter site. The host samples ground height. |
+| `ground.pockets` | Sheltered soil between roots. Each local `at` is a litter site. `radius` and `amount` give the spread and suggested soil rise in metres. |
 
 #### Cycles export
 

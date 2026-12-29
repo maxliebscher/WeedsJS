@@ -98,6 +98,7 @@ export interface MatureTree {
   leafCount: number
   surface: {thickness:number, roughness:number, translucency:number, back:[number,number,number]}
   ground: {
+    pockets?: {at:[number,number,number], radius:number, amount:number}[]
     earth: {at:[number,number,number], radius:number, amount:number}
     litter: {at:[number,number,number], kind:string, amount:number}[]
   }

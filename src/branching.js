@@ -30,6 +30,7 @@ export function skeleton(f, r) {
       const az = turn + b * 2.4 + r.range(-0.3, 0.3), rise = f.scaffoldRise ?? (f.up ? 1.6 : r.range(0.45, 1.0)), dir = new THREE.Vector3(Math.cos(az), rise, Math.sin(az)).normalize()
       let at = stems > 1 ? last : f.up ? last - (last < 24 ? Math.round(b * last / 9) : b * 3) : last - b % 3
       if (f.firstFork) at = Math.round(f.firstFork + (last - f.firstFork) * b / limbsHere)
+      if (f.scaffold) f.scaffold(dir, b)
       const count = Math.round(f.crown[0] * r.range(0.45, 0.65) / f.step)
       for (let i = 0; i < count; i++) {
         dir.x += r.range(-1, 1) * f.crook * 0.7; dir.y += r.range(-1, 1) * f.crook * 0.7; dir.z += r.range(-1, 1) * f.crook * 0.7; dir.normalize()

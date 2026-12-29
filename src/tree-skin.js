@@ -16,47 +16,56 @@ function noise(x,y){
 // Tangent distance and height are in metres. The same field supplies
 // displacement, pigment and a shorter wavelength shading normal.
 export function grain(f,x,y,c){
-  const a=noise(6*x,3*y),b=noise(19*x,8*y),fine=noise(83*x,45*y)
-  const u=x+.068*a+.022*b+.004*fine
-  const split=Math.abs(noise(24*u,2.7*y)-.5)
-  const fissure=1-clamp(split*9)
-  let d=0,k=.83+.24*a+.22*(fine-.5)
+  const a=noise(5*x,2*y),b=noise(17*x,6*y),fine=noise(76*x,38*y)
+  const u=x+.11*a+.032*b+.005*fine
+  // Two wandering families of long splits. A flat shoulder on each
+  // side avoids the strings of pits produced by thresholding noise.
+  const split=Math.abs(Math.sin(43*u+2.7*noise(8*x,4*y)))
+  const secondary=Math.abs(Math.sin(67*(x-.05*a+.016*b)-2.7*a+1.2*y))
+  const line=clamp(1.14-2.26*split)
+  const hair=clamp(1-2.8*secondary)*clamp(3*b-.84)
+  let d=0,k=.94+.2*a+.29*(fine-.5)
   switch(f.skin){
     case 'smooth': {
-      const scar=noise(9*x,80*y+3*a)
-      k*=1-.56*clamp((scar-.73)*7)
-      d=.003*a+.002*scar
+      const row=Math.floor(y/.82),dx=(x-.86*Math.floor(x/.86)-.43)*5
+      const dy=(y/.82-row-.27-.45*hash(row,Math.floor(x/.86)))*12
+      const eye=Math.hypot(dx,dy+.6*Math.abs(dx))
+      const fold=Math.exp(-((eye-1)**2)*14)
+      d=.005*a+.007*fold-.006*clamp(1-eye)
+      k*=1-.38*fold-.29*clamp(1-eye)
       break
     }
     case 'diamonds': {
-      const crack=clamp((1.7-y)*.68)*clamp((.36-split)*6)
-      const mark=clamp((noise(13*x,118*y+2*b)-.72)*8)
+      const crack=clamp((1.6-y)*.9)*clamp(line+.6*hair+.53*b)
+      const band=noise(9*x,45*y+1.3*a)
+      const mark=clamp((band-.68)*8)
       k*=1-.97*Math.max(mark,crack)
-      d=.003*b-.012*crack-.002*mark
+      d=.005*band-.013*crack-.003*mark
       break
     }
     case 'plates': {
       const plate=noise(5*u,6*y+.44*b)+.14*fine
-      c.set(plate<.43?0x7d7961:plate<.68?0xb7aa86:0xd9cfaf)
+      c.set(plate<.43?0x79745b:plate<.68?0xb7aa86:0xe1dabd)
       d=plate<.43?.009:plate<.68?.005:0
       break
     }
     case 'scales': {
-      const seam=clamp(1-10*Math.abs(noise(11*u,9*y+a)+.09*fine-.54))
-      d=.012*(a+.5*b-seam)
-      k*=1-.57*seam
+      const edge=noise(11*u,10*y+a)+.08*fine
+      const seam=clamp(1-7*Math.abs(edge-.54))
+      d=.012*(edge+.5*b-seam)
+      k*=1-.66*seam
       break
     }
     default: {
       const broken=f.relief>.02
-      const joints=broken?clamp(.95-11*Math.abs(noise(9*u,6*y)-.5)):0
-      const groove=Math.max(fissure,joints)
-      d=(f.relief??.016)*(.84*b+.37*a-groove)
-      k*=1-.78*groove
+      const joints=broken?clamp(1-6*Math.abs(noise(9*u,6*y)-.5)):0
+      const groove=Math.max(line*(.61+.39*b),joints,.65*hair)
+      d=(f.relief??.016)*(.26*b+.28*a-.81*groove)
+      k*=(1.19-.97*groove)*(1-.64*hair)
     }
   }
   c.multiplyScalar(k*(.88+.22*noise(38*u,y)))
-  return d+.0016*fine
+  return d+.001*fine
 }
 
 // Stitch loops of unequal resolution by walking both perimeters once.
@@ -80,12 +89,14 @@ export function treeSkin(nodes,f,level=-1,detail=2){
   const active=new Set(order.slice(0,keep))
   for(let i=1;i<nodes.length;i++){
     const n=nodes[i]
-    if(active.has(i)||n.root||i<8)children[n.parent].push(i)
+    if(active.has(i)||n.root||n.rootBranch||i<8)children[n.parent].push(i)
   }
   for(const list of children)list.sort((a,b)=>nodes[b].radius-nodes[a].radius)
   const add=(p,r)=>{radii.push(r);return points.push(p)-1}
+  const terminals=new Map()
   function cap(ring,p,r,reverse){
     const k=add(p,r)
+    if(!reverse)terminals.set(k,p.clone())
     if(reverse)ring=ring.slice().reverse()
     ring.forEach((v,i)=>faces.push(v,ring[(i+1)%ring.length],k))
   }
@@ -96,7 +107,7 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     if(x.lengthSq()<.001)x.set(0,0,1).cross(dir)
     x.normalize()
     const z=dir.clone().cross(x)
-    const count=Math.max(others.length*6,mid?3:node.radius>.15?16:node.radius>.055?8:offline?5:3)
+    const count=Math.max(others.length*6,mid?3:node.radius>.15?16:node.radius>.055?8:offline?6:3)
     const r=node.radius
     function ring(p,radius){
       return Array.from({length:count},(_,j)=>{
@@ -111,14 +122,14 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     }
     const a=nodes[node.parent]?.p??node.p,span=node.p.distanceTo(a)
     const apertures=[],skip=new Set()
-    const reach=others.length?Math.min(span*.63,r*1.2):0
+    const reach=others.length?Math.min(span*.42,i===1?r:Math.max(.018,nodes[others[0]].radius*1.26)):0
     if(others.length){
-      const base=ring(node.p.clone().addScaledVector(node.dir,-reach),r*(i===1?1.52:1.09))
+      const base=ring(node.p.clone().addScaledVector(node.dir,-reach),r*(i===1?1.34:1.01))
       bridge(prev,base,faces)
       prev=base
     }
     const nextRadius=main===undefined?r*.47:nodes[main].radius
-    const end=ring(node.p.clone().addScaledVector(dir,Math.min(reach*.74,nextRadius)),others.length?nextRadius*1.09:main===undefined?r*.47:r)
+    const end=ring(node.p.clone().addScaledVector(dir,Math.min(reach*.62,nextRadius)),others.length?nextRadius*1.015:main===undefined?r*.47:r)
     for(const k of others){
       const branch=nodes[k],d=branch.dir
       const w=Math.min(Math.max(1,Math.floor(count/(others.length*2))-1),Math.max(1,Math.round(count*branch.radius/(r*Math.PI))))
@@ -142,13 +153,13 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     if(main===undefined)cap(end,node.p.clone().addScaledVector(dir,r*.38),r,false)
     else grow(main,end,x)
     for(const [k,hole] of apertures){
-      const b=nodes[k],push=Math.min(node.p.distanceTo(b.p)*.78,r+b.radius*.85)
+      const b=nodes[k],push=Math.min(node.p.distanceTo(b.p)*.54,r*.88+b.radius*.52)
       const centre=node.p.clone().addScaledVector(b.dir,push)
       const u=points[hole[0]].clone().sub(centre)
       u.addScaledVector(b.dir,-u.dot(b.dir)).normalize()
       const v=b.dir.clone().cross(u)
       const collar=hole.map((_,j)=>{
-        const t=tau*j/hole.length,s=b.radius*(1.17+.08*Math.sin(t))
+        const t=tau*j/hole.length,s=b.radius*(1.025+.035*Math.sin(t))
         return add(centre.clone().addScaledVector(u,s*Math.cos(t)).addScaledVector(v,s*Math.sin(t)),s)
       })
       bridge(hole,collar,faces)
@@ -164,10 +175,10 @@ export function treeSkin(nodes,f,level=-1,detail=2){
       const a=faces[i+j],b=faces[i+(j+1)%3]
       sum[a].add(points[b]);degree[a]++
     }
-    points.forEach((p,i)=>p.lerp(sum[i].multiplyScalar(1/degree[i]),weight))
+    points.forEach((p,i)=>p.lerp(sum[i].multiplyScalar(1/degree[i]),weight*clamp(radii[i]*24)))
   }
-  relax(.29);relax(-.19)
-  const passes=offline?5:mid?0:detail
+  relax(.42);relax(.23);relax(-.27)
+  const passes=offline?6:mid?0:detail
   for(let pass=0;pass<passes;pass++){
     const cache=new Map(),old=faces.splice(0),N=points.length
     function split(a,b){
@@ -179,7 +190,7 @@ export function treeSkin(nodes,f,level=-1,detail=2){
       if(offline){
         limit=thick>.075 ? .165 : .46
         if(low&&thick>.15)limit=.033
-        if(low&&y<2.05)limit=.018
+        if(low&&y<2.05)limit=.012
       }
       if((!low&&pass>0)||thick<(offline?.05:.13)||points[a].distanceToSquared(points[b])<limit*limit)return -1
       const m=add(points[a].clone().lerp(points[b],.5),(radii[a]+radii[b])*.5)
@@ -206,6 +217,22 @@ export function treeSkin(nodes,f,level=-1,detail=2){
   // Reduce the whole cage for very old trees. Cutting a triangle buffer
   // at the budget boundary would leave a hole through the stem.
   if(level===0&&detail&&faces.length>3*36000)return treeSkin(nodes,f,level,detail-1)
+  // Relaxation can otherwise pull the terminal cap away from the
+  // instance pivot. Keep a little overlap with the woody axis.
+  for(const [i,p] of terminals)points[i].copy(p)
+  const foot=nodes[1].p,R=f.height*f.girth
+  for(const p of points){
+    if(p.y>1.2)continue
+    const dx=p.x-foot.x,dz=p.z-foot.z,r=Math.hypot(dx,dz)
+    if(r<.5*R||r>2.2*R)continue
+    let rib=0
+    for(const {a,shoulder} of f.buttresses){
+      const align=(dx*Math.cos(a)+dz*Math.sin(a))/r
+      rib+=clamp(1-p.y/shoulder)**1.4*clamp(1-(1-align)*9)**2
+    }
+    const swell=.44*R*clamp(2.2-r/R)*rib/r
+    p.x+=swell*dx;p.z+=swell*dz
+  }
   const normals=points.map(()=>new V()),ab=new V(),ac=new V()
   for(let i=0;i<faces.length;i+=3){
     const a=faces[i],b=faces[i+1],c=faces[i+2]
@@ -215,14 +242,18 @@ export function treeSkin(nodes,f,level=-1,detail=2){
   const colors=[],scratch=new Color()
   for(let i=0;i<points.length;i++){
     const p=points[i],n=normals[i].normalize(),y=p.y
-    const u=Math.atan2(p.z,p.x)*f.girth*f.height
-    const c=new Color(f.bark),d=grain(f,u,y,c),strength=clamp(radii[i]*6)
+    const dx=p.x-foot.x,dz=p.z-foot.z
+    const radial=Math.hypot(dx,dz)
+    const u=Math.atan2(dz,dx)*R
+    const v=y-Math.max(0,radial-R)*clamp(1.3-y)
+    const c=new Color(f.bark),d=grain(f,u,v,c),strength=clamp(radii[i]*6)
     p.addScaledVector(n,d*strength)
     const shade=clamp(-n.x*.75+.55*noise(u*6,y*6)-Math.max(0,y)*.22)
-    c.lerp(new Color(0x465924),shade*f.moss)
+    c.lerp(new Color(0x455524),shade*f.moss*clamp(1.48-1.1*noise(12*u,v*8)))
+    c.lerp(new Color(0xa6a477),shade*f.moss*clamp(7*(noise(24*u,27*v)-.73)))
     colors.push(c)
-    const du=(grain(f,u+.004,y,scratch)-d)*85*strength
-    const dv=(grain(f,u,y+.004,scratch)-d)*85*strength
+    const du=(grain(f,u+.004,v,scratch)-d)*49*strength
+    const dv=(grain(f,u,v+.004,scratch)-d)*49*strength
     n.addScaledVector(ab.set(-n.z,0,n.x),-du);n.y-=dv;n.normalize()
   }
   return {points,normals,colors,faces}
