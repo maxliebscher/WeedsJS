@@ -194,4 +194,3 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
 }
 
 export const frames=new WeakMap()
-

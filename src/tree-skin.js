@@ -140,7 +140,7 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     }
     bridge(prev,end,faces,skip)
     if(main===undefined)cap(end,node.p.clone().addScaledVector(dir,r*.38),r,false)
-    else grow(main,end,x,false)
+    else grow(main,end,x)
     for(const [k,hole] of apertures){
       const b=nodes[k],push=Math.min(node.p.distanceTo(b.p)*.78,r+b.radius*.85)
       const centre=node.p.clone().addScaledVector(b.dir,push)
@@ -152,10 +152,10 @@ export function treeSkin(nodes,f,level=-1,detail=2){
         return add(centre.clone().addScaledVector(u,s*Math.cos(t)).addScaledVector(v,s*Math.sin(t)),s)
       })
       bridge(hole,collar,faces)
-      grow(k,collar,u,true)
+      grow(k,collar,u)
     }
   }
-  grow(0,null,new V(1,0,0),false)
+  grow(0,null,new V(1,0,0))
   // Relax the cage before displacing it. Refine both sides of each
   // selected edge, including the transition to unrefined outer limbs.
   function relax(weight){
@@ -174,8 +174,13 @@ export function treeSkin(nodes,f,level=-1,detail=2){
       const key=Math.min(a,b)*N+Math.max(a,b)
       if(cache.has(key))return cache.get(key)
       const thick=Math.min(radii[a],radii[b])
-      const low=Math.max(points[a].y,points[b].y)<f.height*.31
-      const limit=offline?(low&&Math.max(points[a].y,points[b].y)<2.05?.018:low&&thick>.15?.033:thick>.075?.165:.46):low?.16:.36
+      const y=Math.max(points[a].y,points[b].y),low=y<f.height*.31
+      let limit=low ? .16 : .36
+      if(offline){
+        limit=thick>.075 ? .165 : .46
+        if(low&&thick>.15)limit=.033
+        if(low&&y<2.05)limit=.018
+      }
       if((!low&&pass>0)||thick<(offline?.05:.13)||points[a].distanceToSquared(points[b])<limit*limit)return -1
       const m=add(points[a].clone().lerp(points[b],.5),(radii[a]+radii[b])*.5)
       cache.set(key,m)

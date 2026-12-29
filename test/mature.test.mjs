@@ -5,6 +5,10 @@ import {growMatureTree,matureForms,growTree} from '../src/trees.js'
 import {createMatureGrove,createGrove} from '../src/grove.js'
 import {matureMaterial} from '../src/grove-nodes.js'
 
+import {frames} from '../src/mature.js'
+import {treeSkin} from '../src/tree-skin.js'
+import {coverageMips} from '../src/mature-distance.js'
+
 test('season preserves twig transforms and suppresses blades in winter',()=>{
   const a=growTree('linden',{detail:'mature',seed:42,height:18})
   const b=growMatureTree('linden',{seed:42,height:18,season:'winter'})
@@ -80,10 +84,6 @@ test('shaping, age, wind and adjacent crowns remain finite with node materials',
   assert.throws(()=>growMatureTree('missing'),RangeError)
   assert.throws(()=>growMatureTree('beech',{height:0}),RangeError)
 })
-
-import {frames} from '../src/mature.js'
-import {treeSkin} from '../src/tree-skin.js'
-import {coverageMips} from '../src/mature-distance.js'
 
 function closed({points,faces,normals}){
   // A connected, capped tree has Euler characteristic two. Every
