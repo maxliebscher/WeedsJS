@@ -70,10 +70,20 @@ at 18°. The planting order below runs left to right.
 | Birch | 53,674 | 4,198 | 4 |
 | Beech | 60,000 | 5,358 | 4 |
 
+The first middle-distance pass lost most leaves because the projected
+radius was under one texel. The cluster atlas now measures blade radii
+in its own texel scale, with a coverage test for both projected clusters.
+
 The real-time trunk loses fine relief. The folded projections are easier
 to see from below. Far trees approximate lighting on a curved normal field
 and cannot reproduce the depth or exact shadows of individual branches.
 Transitions can show dither and density changes. The path-traced views
-retain sampling noise, particularly under the crown. The pictures test a
-maximum of twelve trees together. A forty-tree offline scene remains
-unmeasured.
+retain sampling noise, particularly under the crown. The avenue uses twelve trees.
+
+A separate 320 × 180 Cycles smoke test rendered 40 placements of one linked
+linden with 238,320 twig instances. Forty unique prototypes were not tested.
+A WebGL2 scene with 25 trees from all six forms, three active levels,
+a ground plane and one directional shadow map recorded seven renderer calls.
+WebGPU also produced a 320 × 180 test frame on software Vulkan. These
+checks measure geometry and submission costs. They do not establish a
+frame rate on physical hardware or prove allocation behaviour inside the renderer.
