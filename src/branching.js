@@ -42,7 +42,8 @@ export function skeleton(f, r) {
     const u = new THREE.Vector3(r.range(-1, 1), r.range(-1, 1), r.range(-1, 1)), l = u.length()
     if (l > 1 || r() > 0.25 + l * l) continue
     const lump = 1 + 0.16 * Math.sin(u.x * 5 + f.points) * Math.cos(u.z * 4.2) + 0.1 * Math.sin(u.y * 6)
-    targets.push(new THREE.Vector3(u.x * f.crown[0] * lump, f.centre + u.y * f.crown[1] * (u.y < 0 ? 0.85 : 1), u.z * f.crown[2] * lump))
+    if (f.target) targets.push(f.target(u, lump))
+    else targets.push(new THREE.Vector3(u.x * f.crown[0] * lump, f.centre + u.y * f.crown[1] * (u.y < 0 ? 0.85 : 1), u.z * f.crown[2] * lump))
   }
   for (let round = 0; round < 90 && targets.length; round++) {
     const live = new Set()
@@ -65,11 +66,15 @@ export function skeleton(f, r) {
     targets = targets.filter(t => !fresh.some(i => nodes[i].p.distanceToSquared(t) < f.kill ** 2))
     if (nodes.length > 5000) break
   }
+  return pipeRadii(nodes, f.tip)
+}
+
+export function pipeRadii(nodes, tip) {
   const area = new Float32Array(nodes.length)
   nodes.forEach(n => { n.kids = [] })
   nodes.forEach((n, i) => { if (n.parent >= 0) nodes[n.parent].kids.push(i) })
   for (let i = nodes.length - 1; i >= 0; i--) {
-    if (!area[i]) area[i] = f.tip ** 2.3
+    if (!area[i]) area[i] = tip ** 2.3
     nodes[i].radius = area[i] ** (1 / 2.3)
     if (nodes[i].parent >= 0) area[nodes[i].parent] += area[i] * 1.02
   }
@@ -109,16 +114,18 @@ export function limbs(nodes, f, close = false) {
     x.normalize(); z.crossVectors(x, d)
     return Array.from({ length: sides + 1 }, (_, i) => {
       const a = i / sides * Math.PI * 2, o = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), flare = n.p.y < 0.35 ? 1 + (0.35 - n.p.y) * 1.1 : 1
+      if (f.ridge) return f.ridge(n, o, i / sides, flare)
       return { p: n.p.clone().addScaledVector(o, n.radius * flare), o, u: i / sides }
     })
   }
   nodes.forEach(n => {
     if (n.parent < 0) return
-    const a = nodes[n.parent], sides = close ? n.radius > 0.05 ? 18 : n.radius > 0.015 ? 10 : 6 : n.radius > 0.05 ? 10 : n.radius > 0.02 ? 6 : 4, thin = a.radius > n.radius * 1.9 ? { ...a, radius: n.radius * 1.25 } : a
+    const a = nodes[n.parent], sides = f.sides ? f.sides(n) : close ? n.radius > 0.05 ? 18 : n.radius > 0.015 ? 10 : 6 : n.radius > 0.05 ? 10 : n.radius > 0.02 ? 6 : 4, thin = a.radius > n.radius * 1.9 ? { ...a, radius: n.radius * 1.25 } : a
     const A = ringAt(thin, a.parent < 0 ? n.dir : a.dir, sides), B = ringAt(n, n.dir, sides)
     // Bark that peels in plates shows several colours side by side.
     const tone = i => { const h = Math.abs(Math.sin(Math.floor(i / 2 + n.p.y * 1.7) * 12.9898 + Math.floor(n.p.y * 2.3 + i * 0.37) * 78.233)) * 43758.5453 % 1; return h < 0.3 ? bark : flakes[Math.floor((h - 0.3) / 0.7001 * flakes.length)] }
     for (let i = 0; i < sides; i++) for (const [q, v] of [[A[i], 0], [A[i + 1], 0], [B[i + 1], 1], [A[i], 0], [B[i + 1], 1], [B[i], 1]]) {
+      if (f.ridge) { pos.push(...q.p.toArray()); nor.push(...q.o.toArray()); uv.push(q.u, q.p.y); col.push(...q.color); continue }
       if (close) { pos.push(...q.p.toArray()); nor.push(...q.o.toArray()); uv.push(q.u * Math.max(0.03, n.radius * 6.28), v ? n.along : a.along); if (flakes) c.copy(tone(i)); col.push(c.r, c.g, c.b); continue }
       if (flakes) c.copy(tone(i)); pos.push(...q.p.toArray()); nor.push(...q.o.toArray()); uv.push(q.u * Math.max(0.15, n.radius * 6), q.p.y * 1.0); const k = 0.85 + 0.15 * v; col.push(c.r * k, c.g * k, c.b * k)
     }
