@@ -66,6 +66,9 @@ export interface MatureForm {
   drop?: number
   floor?: number
   scaffoldRise?: number
+  strand?: number
+  tiers?: number
+  candles?: boolean
   relief?: number
   mass?: number
   cluster?: number

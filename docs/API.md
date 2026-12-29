@@ -706,6 +706,10 @@ levels. Place several copies of a prototype with different `turn` (radians),
   projection span in metres. `layers` gives the target number of middle
   projections per bud, subject to the triangle budget. `middleTint` and `farTint` are linear RGB
   multipliers. Optional `coverage` scales distant foliage opacity (default 1).
+  `strand` sets the longest hanging shoot in metres (0.35 to 3).
+  `tiers` from 0 to 1 biases foliage toward horizontal layers on ascending
+  branches. `candles:true` adds upright spring flowers on a branching
+  scaffold with frequent laterals. The horse chestnut uses this habit.
 - Age defaults to 70 years. Nominal height defaults to
   `18 * Math.sqrt(age / 70)` metres. Actual tips vary around the target.
   Age also scales girth. The model estimates size without simulating individual years.
@@ -789,6 +793,9 @@ Leaves and tapered winter strokes use alpha-to-coverage. Enable antialiasing on
 the renderer, or use a multisampled render target. A single-sample
 target loses the fractional edge coverage. The winter material still
 uses depth testing and shares the wood draw.
+
+In the spring export, the fixed `wood` arrays also contain the upright
+flower clusters. Their vertex colours are independent of leaf tint.
 
 The grove bakes visibility when the live tree enters the distance
 renderer. Each bud and branch vertex samples a three-dimensional field of

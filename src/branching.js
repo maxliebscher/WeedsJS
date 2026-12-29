@@ -34,6 +34,7 @@ export function skeleton(f, r) {
       const count = Math.round(f.crown[0] * r.range(0.45, 0.65) / f.step)
       for (let i = 0; i < count; i++) {
         dir.x += r.range(-1, 1) * f.crook * 0.7; dir.y += r.range(-1, 1) * f.crook * 0.7; dir.z += r.range(-1, 1) * f.crook * 0.7; dir.normalize()
+        f.guide?.(dir, nodes[at])
         at = add(nodes[at].p.clone().addScaledVector(dir, f.step), at, dir.clone())
       }
     }
@@ -58,7 +59,7 @@ export function skeleton(f, r) {
     for (const i of live) {
       const n = nodes[i], d = n.pull.clone().normalize().multiplyScalar(0.62).addScaledVector(n.dir, 0.38)
       d.x += r.range(-1, 1) * f.crook; d.y += r.range(-1, 1) * f.crook + (f.up ?? 0); d.z += r.range(-1, 1) * f.crook
-      d.normalize(); n.pull.set(0, 0, 0); n.n = 0
+      d.normalize(); f.guide?.(d, n); n.pull.set(0, 0, 0); n.n = 0
       // Balanced pulls would sprout the same twig for ever.
       if (n.grown?.some(g => g.dot(d) > 0.82) || n.grown?.length > 2) continue
       ;(n.grown ??= []).push(d)

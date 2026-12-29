@@ -319,3 +319,47 @@ test('birch sprays droop and even the innermost autumn leaves turn gold',()=>{
   assert.ok(tree.instances.every(a=>a[6]>a[7]))
   assert.ok(tree.instances.filter(a=>a[5]>Math.PI/2).length>.95*tree.instances.length)
 })
+
+test('birch whips vary in length and break bud along living internodes',()=>{
+  const birch=growMatureTree('birch',{seed:42,season:'winter'})
+  const lengths=birch.twigs.map(t=>t.position[31*18+4])
+  assert.ok(Math.max(...lengths)>2*Math.min(...lengths))
+  const {nodes}=frames.get(birch)
+  const sites=new Set()
+  for(let i=0;i<birch.instances.length;i+=9){
+    const [,x,y,z]=birch.instances[i]
+    const p=new Vector3(x,y,z)
+    const n=nodes.find(n=>n.parent>=0&&!n.spent&&
+      Math.abs(p.distanceTo(n.p)+p.distanceTo(nodes[n.parent].p)-n.p.distanceTo(nodes[n.parent].p))<1e-8)
+    assert.ok(n)
+    if(n.kids.length)sites.add(n)
+  }
+  assert.ok(sites.size>120)
+})
+
+test('beech extensions ascend and carry horizontal foliage',()=>{
+  const tree=growMatureTree('beech',{seed:42})
+  const {nodes}=frames.get(tree)
+  for(const n of nodes)for(const k of n.kids)assert.ok(nodes[k].p.y>n.p.y)
+  assert.ok(tree.instances.filter(a=>Math.abs(Math.cos(a[5]))<.45).length>.8*tree.instances.length)
+})
+
+test('chestnut candles stand upright only in spring and fit both geometry budgets',async()=>{
+  const {panicle}=await import('../src/mature.js')
+  const tree=growMatureTree('horseChestnut',{seed:42,season:'spring'})
+  const {flowers}=frames.get(tree)
+  assert.ok(flowers.length>80)
+  for(const flower of flowers){
+    let high=0
+    panicle(flower,3,p=>{
+      assert.ok(p.y>=flower.p.y)
+      high=Math.max(high,p.y-flower.p.y)
+    })
+    assert.ok(Math.abs(high-flower.length)<1e-8)
+  }
+  assert.equal(frames.get(growMatureTree('horseChestnut',{seed:42})).flowers.length,0)
+  const grove=createMatureGrove([tree],[{at:[0,0,0]}])
+  const [near,mid,far]=grove.triangles[0]
+  assert.ok(near<=60000&&mid<=6000&&far===4)
+  grove.dispose()
+})

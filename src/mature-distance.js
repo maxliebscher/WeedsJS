@@ -3,7 +3,7 @@ import {build,stream} from './branching.js'
 import {grain,treeSkin,barkFibre} from './tree-skin.js'
 import {projector} from './tree-projection.js'
 import {crownLight} from './crown-light.js'
-import {frames} from './mature.js'
+import {frames,panicle} from './mature.js'
 
 // One square per prototype. Top rows hold bark colour,
 // bottom rows hold eight twig projections and two denser cushions.
@@ -34,7 +34,13 @@ function elevationLight(form,sky,c){
   return c.multiplyScalar(.18+.82*sky)
 }
 
-function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far}){
+// A strand occupies the height of its tile regardless of internode
+// length. Use the same metric scale for baking and drawing the quad.
+function sprayScale(f,id){
+  return f.strand?147/(.12+f.strand*(.32+.68*id/7)):130
+}
+
+function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far,split}){
   const {nodes,woodForm}=frame, size=tree.height*1.24
   const depth=new Float32Array(tile*tile).fill(-Infinity)
   function spot(x,y,z,r,c,opacity=1,feather=0){
@@ -126,28 +132,34 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far}){
   // Paint individual blade outlines at projected shoot positions. A
   // minimum projected width keeps an edge-on blade from becoming a line.
   for(const [i,t] of tree.twigs.entries()){
+    const unit=sprayScale(woodForm,i)
     const X=i%4*192+96,Y=512+Math.floor(i/4)*192+20
     const a=new V(),b=new V(),c=new V(),tint=new Color()
     const {outline,leaf}=woodForm,mid=Math.floor(outline.length/2)
-    if(!tree.leafCount){
+    if(!tree.leafCount||woodForm.candles){
       // Integrate tapered strokes into a coverage mask. Keep white
       // pigment outside the strokes to avoid black bilinear fringes.
-      for(let y=Y-16;y<Y+168;y++)for(let x=X-92;x<X+92;x++){
+      if(!tree.leafCount)for(let y=Y-16;y<Y+168;y++)for(let x=X-92;x<X+92;x++){
         const o=4*((oy+y)*stride+ox+x)
         pixels[o]=pixels[o+1]=pixels[o+2]=255
       }
       for(let j=0;j<t.woodIndices/18;j++){
         a.fromArray(t.position,18*j)
         b.fromArray(t.position,18*j+3)
-        const x=X+a.x*130,y=Y+a.y*130,dx=(b.x-a.x)*130,dy=(b.y-a.y)*130
-        const norm=dx*dx+dy*dy||1,r=j<6?1-.075*j:.54
+        const vertical=tree.leafCount?123:unit
+        const x=X+a.x*unit,y=Y+a.y*vertical,dx=(b.x-a.x)*unit,dy=(b.y-a.y)*vertical
+        const norm=dx*dx+dy*dy||1,r=woodForm.strand?(j<32?.92-.013*j:.43):j<6?1-.075*j:.54
         for(let v=Math.floor(y+Math.min(0,dy)-2);v<=y+Math.max(0,dy)+2;v++){
           for(let u=Math.floor(x+Math.min(0,dx)-2);u<=x+Math.max(0,dx)+2;u++){
             const along=Math.max(0,Math.min(1,((u-x)*dx+(v-y)*dy)/norm))
             const distance=Math.hypot(u-x-along*dx,v-y-along*dy)
             const alpha=Math.min(1,.5+r*(1-.18*along)-distance)
             const o=4*((oy+v)*stride+ox+u)+3
-            if(alpha>0)pixels[o]=Math.max(pixels[o],Math.round(255*alpha))
+            if(alpha<=0||Math.abs(u-X)>87||v<Y-13||v>Y+164)continue
+            pixels[o]=Math.max(pixels[o],Math.round(255*alpha))
+            if(tree.leafCount){
+              pixels[o-3]=126;pixels[o-2]=81;pixels[o-1]=48
+            }
           }
         }
       }
@@ -156,14 +168,17 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far}){
       a.fromArray(t.position,3*(k-mid*3))
       b.fromArray(t.position,3*(k+3*(outline.length-1-mid)))
       c.fromArray(t.position,3*k)
-      const l=b.distanceTo(a)*130,w=l*leaf[2]*.405
+      const l=b.distanceTo(a)*unit,w=l*leaf[2]*.405
       const angle=Math.atan2(b.y-a.y,b.x-a.x)
       const dx=Math.cos(angle),dy=Math.sin(angle)
       tint.fromArray(t.color,3*k).multiplyScalar(.47+1.94*dy*dy)
       // Evaluate the outline at the texel centre. A circular brush
       // dilates the pointed tip and merges adjacent blades.
       const extent=Math.ceil(Math.hypot(w,l*.5))
-      const cx=c.x*130,cy=c.y*123
+      // Keep the basal insertion and round the tips of broad sprays.
+      // Shorten the axis progressively, fanning distal leaves sideways.
+      const fan=split?c.y*c.y:0
+      const cx=c.x*unit+fan*24*Math.sin(i+3*c.y),cy=c.y*(woodForm.strand?unit:123)-fan*20
       for(let v=Math.floor(cy)-extent;v<=cy+extent;v++)for(let u=Math.floor(cx)-extent;u<=cx+extent;u++){
         if(Math.abs(u)>=82||v<=-10||v>=159)continue
         const t=((u-cx)*dx+(v-cy)*dy)/l+.5
@@ -198,6 +213,10 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far}){
       const radius=node.radius+(Math.min(a.radius,node.radius*1.35)-node.radius)*(1-i/n)
       project(p.lerpVectors(a.p,node.p,i/n),Math.max(.45,radius*248/size),bark)
     }
+  }
+  for(const {p:bud,length} of frame.flowers){
+    col.set(0xfff8de)
+    for(let i=0;i<4;i++)project(p.copy(bud).setY(bud.y+length*i/4),.84-i*.1,col)
   }
   // Scattered groups within a projection have their own light and air
   // gaps. Positions are relative to the bud, in metres in the sheet.
@@ -305,13 +324,23 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
       barkCount=coords.length
     }
 
+    if(level<2&&frame.flowers.length){
+      const whorls=level?1:3
+      const available=(level?4400:45000)-index.length/3
+      const count=Math.min(frame.flowers.length,Math.floor(available/(5*whorls)))
+      for(let i=0;i<count;i++){
+        const flower=frame.flowers[Math.floor(i*frame.flowers.length/count)]
+        panicle(flower,whorls,(p,n,c)=>index.push(vertex(p,n,c,1000,998,0)))
+      }
+    }
     if(!tree.leafCount&&level<2){
       c.set(0x51331f)
-      const count=Math.min(tree.instances.length,Math.floor(((level?6000:60000)-index.length/3)/2))
+      const count=Math.min(woodForm.strand?Math.ceil(tree.instances.length*.38):tree.instances.length,Math.floor(((level?6000:60000)-index.length/3)/2))
       for(let i=0;i<count;i++){
         const [id,x,y,z,yaw,pitch]=tree.instances[Math.floor(i*tree.instances.length/count)]
         mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
-        sheet(x,y,z,1.38,1.38,id%4*192+6,518+Math.floor(id/4)*192,180,180,false)
+        const span=woodForm.strand?180/sprayScale(woodForm,id):1.38
+        sheet(x,y,z,span,span,id%4*192+6,518+Math.floor(id/4)*192,180,180,false)
       }
     }else if(!level){
       // Keep several fully modelled blades in the nearest cushions.
@@ -334,11 +363,11 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
         }
       }
     }
-    function sheet(x,y,z,w,h,u,v,du,dv,fold){
+    function sheet(x,y,z,w,h,u,v,du,dv,fold,bend=fold?.105:0){
       const steps=fold?2:1,base=loose.length
       for(let i=0;i<=steps;i++)for(let j=0;j<=1;j++){
         const t=i/steps
-        p.set((t-.5)*w,(j-(level===2?0:level&&tree.leafCount?.5:.104))*h,fold&&i===1?.105:0).applyMatrix4(mat)
+        p.set((t-.5)*w,(j-(level===2?0:level&&tree.leafCount?.5:woodForm.strand||woodForm.candles?14/180:.104))*h,fold?(i===1?bend:0):bend*(t-.5)*j).applyMatrix4(mat)
         // Preserve the shoot's pitch and azimuth under the radial bias.
         n.set(0,0,1).transformDirection(mat)
         n.set(n.x+x*.068,n.y+.29+(y-tree.height*.51)*.05,n.z+z*.068).normalize()
@@ -356,6 +385,7 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
         sheet(0,0,0,size,size,2+i*512,2,508,508,false)
       }
     }else if(tree.leafCount){
+      const variation=stream(261)
       const middleTint=new Color(...(woodForm.middleTint??[1,1,1]))
       if(profile.mid)middleTint.multiply(new Color(...profile.mid))
       const span=woodForm.cluster??2.15
@@ -369,13 +399,25 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
         else c.multiply(gain)
         mat.makeRotationFromEuler(new Euler(level?1.08*Math.sin(i*2.39):pitch,level?yaw+i*2.4:yaw,0,'YXZ')).setPosition(x,y,z)
         if(level)sheet(x,y,z,span,span,778,514+((i+Math.floor(i/tips.length))%2)*244,220,220,false)
-        else if(profile.split){
+        else if(woodForm.strand){
+          const span=woodForm.strand?180/sprayScale(woodForm,id):1.38
+          sheet(x,y,z,span,span,id%4*192+6,518+Math.floor(id/4)*192,180,180,true,.025)
+        }else if(profile.split||woodForm.candles||woodForm.tiers){
           // Divide a broad spray between two smaller bud planes. Keep
           // their common insertion point and vary the secondary azimuth.
-          for(let side=0;side<2;side++){
+          if(woodForm.candles){
+            // Preserve the main axis supporting the vertical panicle.
+            sheet(x,y,z,180/130,180/123,id%4*192+6,518+Math.floor(id/4)*192,180,180,false)
+          }
+          for(let side=woodForm.candles?1:0;side<2;side++){
             const variant=(id+side*3)%8
-            if(side)mat.makeRotationFromEuler(new Euler(pitch+.63*Math.cos(i),yaw+1.6,0,'YXZ')).setPosition(x,y,z)
-            sheet(x,y,z,1.06,1.12,variant%4*192+6,518+Math.floor(variant/4)*192,180,180,false)
+            const scale=variation.range(.7,1.23)
+            const tilt=woodForm.tiers?Math.PI*.49+variation.range(-.17,.17):
+              woodForm.candles?variation.range(.12,1.24):pitch+variation.range(-.88,.88)
+            const roll=variation.range(-1.25,1.25)
+            mat.makeRotationFromEuler(new Euler(tilt,yaw+side*1.72,roll,'YXZ')).setPosition(x,y,z)
+            const width=woodForm.tiers?1.5:woodForm.candles?1.65:1.26
+            sheet(x,y,z,width*scale,scale,variant%4*192+6,518+Math.floor(variant/4)*192,180,180,false,variation.range(-.58,.58))
           }
         }else sheet(x,y,z,1.34,1.39,id%4*192+6,518+Math.floor(id/4)*192,180,180,true)
       }

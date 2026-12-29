@@ -27,7 +27,8 @@ Enable multisampling for fine twigs and leaf edges.
 
 Set `height` and `lift` (clear stem) in metres and `age` in years.
 Choose a `season` and a `shape` of `natural`, `clipped` or `pollard`.
-Growth responds to prevailing wind and neighbouring crowns. Use
+Growth responds to prevailing wind and neighbouring crowns. Birch bears trailing shoots along the limbs, beech spreads foliage in layers
+and horse chestnut carries upright spring flowers. Use
 `rootOffsets` for uneven ground. The ground and litter records describe
 where to place material on your own terrain.
 
