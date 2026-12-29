@@ -12,7 +12,8 @@ for(const field of document.querySelectorAll('select')){
   const value=query.get(field.name)
   if(Array.from(field.options).some(option=>option.value===value))field.value=value
 }
-const {tree,season,view,backend}=Object.fromEntries(new FormData(document.querySelector('form')))
+document.querySelector('[name=wind]').checked=query.has('wind')
+const {tree,season,view,backend,wind}=Object.fromEntries(new FormData(document.querySelector('form')))
 const status=document.querySelector('output')
 async function start(){
   const gpu=backend==='WebGPU',T=gpu?GPU:GL
@@ -40,10 +41,16 @@ async function start(){
   if(gpu)inlineDisplay(renderer,scene,ground,grove)
   const name=gpu&&renderer.backend.isWebGPUBackend?'WebGPU':'WebGL2'
   status.textContent=name+' · '+grove.triangles[0].join(' / ')+' triangles · Drag to orbit, scroll to zoom'
-  const air={x:.35,z:.14}
-  renderer.setAnimationLoop(time=>{
+  const air=wind?{x:.35,z:.14}:{x:0,z:0}
+  function draw(time=0){
     grove.update(camera,time*.001,air)
     renderer.render(scene,camera)
-  })
+  }
+  if(wind)renderer.setAnimationLoop(draw)
+  else{
+    controls.addEventListener('change',()=>draw())
+    window.addEventListener('resize',()=>draw())
+    draw()
+  }
 }
 start().catch(error=>{status.textContent=error.message})

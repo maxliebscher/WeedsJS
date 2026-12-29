@@ -10,14 +10,15 @@ export const tile=1024
 const V=Vector3
 // Missing projected area varies with blade aspect ratio and overlap.
 // Correct the three approximations here, leaving the source tree intact.
-// Each row holds near RGB gain, middle fill, elevation fill and elevation RGB gain.
+// Gains compensate for self-shadowing and lost area after filtering.
+// They are specific to these projections, independent of leaf optics.
 const projection={
-  linden:[[2.43,2.35,2.94],.96,.935,[1,1,1],true],
-  horseChestnut:[[1.33,1.37,1.53],.76,.75,[.92,.88,.84]],
-  plane:[[1.55,1.56,1.8],.96,.87,[.88,.84,.82]],
-  oak:[[1.88,1.88,2.27],.98,.91,[.98,.94,.92]],
-  birch:[[1.96,1.94,1.98],1,1,[1.12,1.08,1]],
-  beech:[[1.91,1.9,2.05],.96,.92,[1,.96,.85]]
+  linden:{near:[2.43,2.35,2.94],fill:.92,coverage:.935,far:[1.09,1.04,1.07],mid:[1.24,1.18,1.26],split:true},
+  horseChestnut:{near:[1.33,1.4,1.67],fill:.76,coverage:.75,far:[.92,.88,.84]},
+  plane:{near:[1.55,1.59,1.96],fill:.96,coverage:.87,far:[.88,.84,.82]},
+  oak:{near:[1.88,1.88,2.27],fill:.98,coverage:.91,far:[.98,.94,.92]},
+  birch:{near:[1.96,1.94,1.98],fill:1.074,coverage:1,far:[1.12,1.08,1],mid:[1,1,.95]},
+  beech:{near:[1.91,1.9,2.12],fill:.96,coverage:.92,far:[1,.96,.85],mid:[1,1,.92]}
 }
 // The instance tint contains both lobes. Exclude the portion of the
 // transmitted light lost inside a cluster at ordinary viewing angles.
@@ -46,8 +47,7 @@ function canopyLight(tree,form){
   return shade
 }
 
-function bake(tree,frame,pixels,stride,ox,oy,maps,light){
-  const [,fill,coverage,elevation]=projection[tree.kind]??projection.linden
+function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far}){
   const {nodes,woodForm}=frame, size=tree.height*1.24
   const depth=new Float32Array(tile*tile).fill(-Infinity)
   function spot(x,y,z,r,c,opacity=1,feather=0){
@@ -178,7 +178,7 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
     }
     groups.push(patch)
   }
-  const farTint=new Color(...(woodForm.farTint??[1,1,1])).multiply(new Color(...elevation))
+  const farTint=new Color(...(woodForm.farTint??[1,1,1])).multiply(new Color(...far))
   let shoot=0
   for(const [id,x,y,z,yaw,pitch,R,G,B] of tree.instances){
     const t=tree.twigs[id]
@@ -217,8 +217,8 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
   if(!frame)throw new TypeError('Use a live growMatureTree result')
   const {nodes,woodForm,tips}=frame,light=canopyLight(tree,woodForm)
   const profile=projection[tree.kind]??projection.linden
-  const gain=new Color(...profile[0]),split=profile[4]??false
-  const size=bake(tree,frame,pixels,stride,ox,oy,maps,light)
+  const gain=new Color(...profile.near)
+  const size=bake(tree,frame,pixels,stride,ox,oy,maps,light,profile)
   return [0,1,2].map(level=>{
     const pos=[],nor=[],uv=[],col=[],index=[],loose=[]
     const vertex=(p,n,c,u,v,w)=>{
@@ -291,8 +291,7 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
       }
     }else if(tree.leafCount){
       const middleTint=new Color(...(woodForm.middleTint??[1,1,1]))
-      if(split)middleTint.multiplyScalar(1.09)
-      if(tree.kind==='beech')middleTint.b*=.92
+      if(profile.mid)middleTint.multiply(new Color(...profile.mid))
       const span=woodForm.cluster??2.15
       const limit=Math.floor(((level?6000:60000)-index.length/3)/(level?2:4))
       const count=Math.min(limit,level?Math.floor(tips.length*(woodForm.layers??4)):tree.instances.length)
@@ -303,7 +302,7 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
         else c.multiply(gain)
         mat.makeRotationFromEuler(new Euler(level?1.08*Math.sin(i*2.39):pitch,level?yaw+i*2.4:yaw,0,'YXZ')).setPosition(x,y,z)
         if(level)sheet(x,y,z,span,span,778,514+((i+Math.floor(i/tips.length))%2)*244,220,220,false)
-        else if(split){
+        else if(profile.split){
           // Divide a broad spray between two smaller bud planes. Keep
           // their common insertion point and vary the secondary azimuth.
           for(let side=0;side<2;side++){
