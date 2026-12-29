@@ -705,7 +705,7 @@ levels. Place several copies of a prototype with different `turn` (radians),
   `relief` scales furrow depth in metres. `cluster` sets the middle
   projection span in metres. `layers` gives the target number of middle
   projections per bud, subject to the triangle budget. `middleTint` and `farTint` are linear RGB
-  multipliers. `coverage` scales the opacity of distant foliage.
+  multipliers. Optional `coverage` scales distant foliage opacity (default 1).
 - Age defaults to 70 years. Nominal height defaults to
   `18 * Math.sqrt(age / 70)` metres. Actual tips vary around the target.
   Age also scales girth. The model estimates size without simulating individual years.
@@ -785,8 +785,7 @@ Both materials use the same generated height field. Its channels store
 two signed normal components, height and ambient visibility. A second
 sample supplies fine fibre relief. Surface parallax fades out by 7 m and
 mesh displacement by 8 m. Bark has unit roughness and no specular lobe.
-Summer cutouts use an atlas-space hash. Bare twigs use tapered,
-width-weighted strokes and alpha-to-coverage. Enable antialiasing on
+Leaves and tapered winter strokes use alpha-to-coverage. Enable antialiasing on
 the renderer, or use a multisampled render target. A single-sample
 target loses the fractional edge coverage. The winter material still
 uses depth testing and shares the wood draw.
@@ -819,9 +818,12 @@ Each sample supplies coverage, colour, a normal and depth for parallax.
 
 The grove batches static placements by level. It holds a transformed copy
 of each placement's vertices at each level, trading memory for at most three
-visible meshes per pass. Four RGBA8 atlases each use a 1024-square tile per
-prototype in a square grid. Allow about 21.3 MiB per tile slot including
-mipmaps on the GPU, plus CPU storage and placement geometry. Reuse prototypes to limit memory. The update loop reuses
+visible meshes per pass. A batch accepts up to 25 prototypes and 64 placements.
+Four RGBA8 atlases use a square grid. Each prototype starts with a
+1024-square tile, halved until the atlas fits `maxTextureSize` (default
+2048). Pass the device limit for higher resolution. Each full tile slot
+costs about 21.3 MiB with mipmaps on the GPU, plus CPU storage and placement
+geometry. Use separate batches for larger scenes. Reuse prototypes to limit memory. The update loop reuses
 its buffers. Renderer uploads, shader compilation, additional light and
 shadow passes are separate costs. [Render comparisons and limitations](MATURE.md).
 

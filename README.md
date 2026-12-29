@@ -41,7 +41,7 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 Grow a linden, horse chestnut, plane, oak, birch or beech from a seed.
 Set the age, clear stem height and season. A single tree supplies the
-twig instances for offline rendering and the three levels of a real-time grove.
+twig instances for [Cycles export](docs/API.md#cycles-export) and the three levels of a real-time grove.
 
 Run `npm run dev` and open `/mature.html` to orbit a tree, switch renderer
 or compare bark at 1, 3 and 10 metres. The grove bakes shade within and
@@ -49,7 +49,7 @@ between crowns during setup. Keep antialiasing enabled for fine winter
 shoots. The [comparison viewer](docs/mature-pairs.html) synchronizes two
 full-resolution images for inspection.
 
-[Example](lab/mature.js) · [API](docs/API.md#mature-broadleaves) · [Paired views and measurements](docs/MATURE.md)
+[Example](lab/mature.js) · [API](docs/API.md#mature-broadleaves) · [Options, costs and pairs](docs/MATURE.md)
 
 ### Central European fields
 
@@ -82,16 +82,6 @@ Use [`createMixedField`](docs/API.md#mixed-fields) to plant several crops on one
 Pick one plant in the [vegetable garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=vegetables) or [fruit garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=fruitGarden). Tap it again to restore it. **Harvest** takes the whole crop. Watch the fruit return with **Regrow**. Cut a cabbage and its outer leaves stay in place. In the [root bed](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed), lift a beet or follow a stolon to a [potato](https://maxliebscher.github.io/WeedsJS/plants.html?site=rootBed&view=tubers).
 
 All twelve beds share a [planting plan and harvest API](docs/API.md#harvest). Use `getBedPlan` to place the same rows in another renderer. A single [surface map](docs/API.md#garden-surface-maps) packs leaf veins and fruit skin detail. Underground meshes and their skin map are opt-in. The lab cuts away the soil so you can inspect them.
-
-### Mature broadleaves
-
-<p align="center">
-  <a href="docs/MATURE.md"><img src="docs/media/mature/cycles-sun.webp" width="32%" alt="A summer linden in low sunlight"></a>
-  <a href="docs/MATURE.md"><img src="docs/media/mature/cycles-fork.webp" width="32%" alt="The same linden showing its first forks in winter"></a>
-  <a href="docs/MATURE.md"><img src="docs/media/mature/rt-avenue.webp" width="32%" alt="Two rows of lindens with five different growth patterns"></a>
-</p>
-
-Grow linden, horse chestnut, plane, oak, birch and beech with [mature tree detail](docs/API.md#mature-broadleaves). The same branches and leaf placements drive a real-time grove and a [Cycles export](docs/API.md#cycles-export). [Compare the two renderers](docs/MATURE.md) from the root flare to a mixed group at 150 m.
 
 ### Primeval woodland
 

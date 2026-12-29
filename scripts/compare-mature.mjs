@@ -4,11 +4,8 @@ import {chromium} from 'playwright'
 import {readFile} from 'node:fs/promises'
 
 const frames={
-  sun:[460,0,680,620],back:[460,0,680,620],autumn:[460,0,680,620],winter:[460,0,680,620],
-  avenue:[0,0,1600,540],below:[0,0,1600,900],individuals:[0,0,1600,490],
-  mixed:[0,0,1600,490],strip:[0,0,1600,450],
-  trunk:[580,80,440,740],bark1:[580,80,440,740],bark3:[700,80,200,740],
-  bark10:[770,80,60,650],foot:[400,240,800,550],fork:[320,60,960,720]
+  autumn:[460,0,680,620],winter:[460,0,680,620],
+  avenue:[0,0,1600,540],bark1:[580,80,440,740]
 }
 const browser=await chromium.launch(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{channel:'chrome'})
 try{
