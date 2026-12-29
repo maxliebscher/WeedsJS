@@ -3,7 +3,10 @@
 [Tree and grove API](API.md#mature-broadleaves) · [Cycles export](API.md#cycles-export) · [Distance measurement](../scripts/measure-mature.mjs)
 
 The two columns use matching cameras, placements and light directions on a
-plain ground plane. The sky model, tone mapping and shadow filters differ.
+plain ground plane. For the foot comparison the host uses the same
+procedural soil patch and scattered leaf geometry in both renderers.
+It reads the pocket and litter data from the tree. The library itself
+does not draw the terrain. The sky model, tone mapping and shadow filters differ.
 Open an image at full resolution to inspect individual leaves and bark.
 
 | Camera | Cycles on CPU | WebGL2 |
@@ -47,24 +50,28 @@ Run `node scripts/measure-mature.mjs` with a local browser executable in
 
 | Seed 42, summer | Near triangles | Middle | Far | Area | Colour | Luma |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Linden | 59,998 | 3,252 | 4 | 2.53% | 2.90% | 2.74% |
-| Horse chestnut | 33,634 | 3,248 | 4 | 1.26% | 3.45% | 0.91% |
-| Plane | 46,544 | 3,480 | 4 | 3.07% | 1.55% | 0.75% |
-| Oak | 60,000 | 3,566 | 4 | 2.61% | 1.11% | 0.83% |
-| Birch | 59,996 | 3,198 | 4 | 1.27% | 1.78% | 1.56% |
-| Beech | 59,996 | 3,610 | 4 | 1.91% | 0.85% | 0.63% |
+| Linden | 59,998 | 4,480 | 4 | 2.13% | 2.75% | 1.08% |
+| Horse chestnut | 32,232 | 4,734 | 4 | 3.47% | 1.40% | 0.67% |
+| Plane | 47,574 | 6,000 | 4 | 4.07% | 1.25% | 0.68% |
+| Oak | 59,998 | 6,000 | 4 | 3.19% | 2.39% | 0.33% |
+| Birch | 59,998 | 3,766 | 4 | 1.55% | 1.98% | 0.94% |
+| Beech | 59,996 | 5,064 | 4 | 2.14% | 1.76% | 0.10% |
 
 These are calibration results for one view per species on a software
 WebGL2 backend. The test does not bound individual pixel error, different
 lighting, other seeds, WebGPU or different seasons. During transitions
-the renderer submits both levels. The bare winter linden uses 59,998,
-5,998 and 4 triangles respectively.
+the renderer submits both levels. A separate 25-tree view across the three levels used seven
+draw calls including the ground and directional shadow pass. The bare
+winter linden uses 60,000,
+5,996 and 4 triangles respectively.
 
 ## Wood
 
 The silhouette sheet isolates the wood below the crown. The top row shows
 linden, horse chestnut and plane. The lower row shows oak, birch and beech.
 Each panel has the same orthographic scale.
+Some short side shoots still resemble thorns in silhouette, especially
+on horse chestnut and oak.
 
 ![Six lower stem silhouettes](media/mature/cycles-silhouette.webp)
 
@@ -80,43 +87,69 @@ characteristic at near and middle detail for all six forms and five ages.
 They also verify the height of each buried root tip on uneven ground.
 These tests cannot rule out every local self-intersection in an acute fork.
 
-## Study log
+## Close views and growth history
 
-1. **First joined stem.** The old sleeve ended at an abrupt ledge. Shared
-   openings removed that ledge. The first roots still stood high like
-   spokes, with dark pockets between them.
-2. **Foot and fork.** Widening the bottom ring and lowering the outer
-   root control points brought the foot into contact with the plane.
-   Some roots still look too straight. The summer canopy obscured the
-   junction, so the fork comparison uses winter wood.
-3. **Bark at one metre.** Broad fluting survived the topology change.
-   Finer surface sampling, warped longitudinal grooves and broken seams
-   improved it. Early real-time grain produced a diagonal weave. The final
-   close shader evaluates fine detail in stem coordinates. The two
-   renderers still resolve different scales of relief.
-4. **Looking up.** Projecting the axes and edge-on blades into the same
-   atlas made dark needles. The new atlas uses the blade outlines with
-   a minimum projected width. Foreshortening and overlapping cut-outs can
-   still reveal the shape of a spray.
-5. **Shadowed levels.** With shadows off the first linden comparison looked
-   close. With shadows on, far luma was 131.17 versus 113.37 nearby.
-   Bright exposed birch wood also crossed the crown. The revised elevation
-   distinguishes small shoots from white bark and accounts for missing
-   interior shadow.
-6. **Cross-species calibration.** Birch still reached 128.08 versus 119.88
-   near. Beech had a red-channel shift above five percent. Adjusting
-   projection tint and cluster span reduced the discrepancies.
-7. **Distance strip.** Similar mean colours hid flat patches in the far
-   canopy. Depth differences now darken recesses and lift protruding shoots.
-   Middle cushions tilt independently. The final comparison above still
-   shows a loss of fine structure at long range. The two elevations cannot
-   supply full parallax.
+The main roots have individual shoulder heights from 0.6 to 1.2 m,
+a curved run, a smaller fork and a buried tip. The height field used
+for bark falls away along the root. Two families of winding splits meet
+on the linden. Oak adds transverse cuts and deeper relief. The other
+fields use scaly edges, three plate colours, dark basal cracks under
+horizontal bands, or small folds around eye marks. Pigment and normal
+variation share the displacement field. Weathering favours local −X.
+The bark patterns approximate species traits. Eye marks, for example,
+do not record the positions of actual lost branches.
+
+Natural growth varies the colonisation volume and scaffold by seed.
+The five individuals in the gallery use a lateral gap, a dominant axis,
+a spent leader, one-sided growth and two competing leaders respectively.
+A spent axis keeps its wood and loses its leaf placements. A short
+overlap seats each petiole inside the arm and extends it into the blade.
+The petioles now use the wood material. These small intersecting parts
+are independent meshes, so the stem topology tests do not cover them.
+
+## Study log for this revision
+
+1. **Foot and trunk.** Long furrows replaced most of the pinched dots in
+   the first low-resolution Cycles check. The grooves ran almost parallel
+   and two straight root ends remained above the soil.
+2. **Stem and individuals.** Crossing finer splits broke up the grooves.
+   Lowering and turning the second half of each root helped the profile.
+   The widest crown ran out of the right side of the five-tree frame.
+   The next version narrowed the spread of the competing leaders.
+3. **Contact and fork.** The soil pockets and litter made the bottom edge
+   less abrupt. The first winter fork looked smoother, though particularly
+   small lateral shoots can still disappear against the larger branch.
+   A first pass at separating middle sprays lost 23.58% of projected
+   area on horse chestnut.
+4. **Full-size foot and distance strip.** The larger frame exposed a
+   black crease on the left of the stem. A short root could double back
+   through the flared wall. The middle trunk also pinched in and the
+   plane still lost too much foliage. Increasing stem sides and allowing
+   more independently oriented sheets helped within the original limits.
+5. **Root opening and level comparison.** Joining the root directly to
+   the opening removed the black notch in the repeat view. Some ridges
+   still look too regular and the simplified soil has a visible outer edge.
+   The table reports the final fixed-camera comparison. Its largest area
+   error remains on plane.
+
+The middle projection uses groups of blade centres within radii of
+13.6–19.4 cm. The blade edges extend beyond those radii and groups can
+overlap in projection. A hard 40 cm limit on connected screen regions
+would also split natural overlaps. Radial exposure darkens the interior
+at all distances. The far projection adds depth contrast and approximates
+the missing interior shadows. The two elevations still lose parallax.
+Dither and subpixel leaves can leave isolated pixels, particularly against
+a bright sky. Anisotropic filtering depends on renderer support.
+The upward view still shows overlapping leaves merging into larger patches.
+Close WebGL2 bark is busier than its Cycles counterpart. The trunk at 200 m
+is particularly flat in the distance strip, which magnifies the far image.
 
 ## Capture notes
 
-Blender 4.3.2 Cycles used the CPU, two bounces and nine samples for most
-views. The upward, distance and avenue views used six samples. Silhouettes
-used three. No denoiser was available. Sampling noise is most visible through
+Blender 4.3.2 Cycles used the CPU, two bounces and up to eight samples for most
+views. The foot and trunk used up to twelve. The upward, distance and avenue views used up to six
+samples. Silhouettes
+used up to three. No denoiser was available. Sampling noise is most visible through
 overlapping foliage. The WebGL2 views use still air and a directional shadow map.
 All panels are generated from geometry and procedural materials. The
 silhouette panels stop at ground level. The WebGPU check used a 320 × 180
@@ -124,11 +157,13 @@ frame on software Vulkan. It checks rendering separately from the WebGL2
 measurements above.
 
 The 18 m linden uses seed 42, eight twig meshes, 5,581 placements and
-178,592 leaves in summer. Autumn retains the full summer count. The five
+178,592 leaves in summer. Its offline stem has 845,988 triangles. A
+direct JSON export took about 435 MiB. The supplied importer produced a
+60 MiB Blender file with shared twigs. Autumn retains the full summer count. The five
 individuals and the avenue draw from these inputs. The individual view
 spaces them 15 m apart at 85 m with a 29° vertical field of view. The
-avenue repeats the five prototypes with different rotations. The comparison
-shows gaps opening in the oldest crown. Age, pruning and seed change
+avenue repeats the five prototypes with different rotations.
+The oldest crown divides into two main lobes. Age, pruning and seed change
 together, so the row cannot isolate the effect of age alone.
 
 | Seed | Age in years | Nominal height in m | Crown lift in m |
