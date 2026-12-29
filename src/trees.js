@@ -296,3 +296,4 @@ export function growCypress({ seed = 1, height = 14, spread = 1.15, foot = 0.5, 
   wood.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: wood.attributes.position.count }, () => bark.toArray()).flat(), 3))
   return { wood, leaves }
 }
+export {matureForms,growMatureTree} from './mature.js'
