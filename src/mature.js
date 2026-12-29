@@ -4,7 +4,7 @@ import {stream, skeleton, limbs} from './branching.js'
 // Widths sampled along one side of the midrib. Lengths in metres.
 const oval = [0,.62,.91,1,.95,.75,.45,0]
 export const matureForms = {
-  linden: {spread:.34, leader:.42, rise:.09, crook:.23, girth:.023, leaf:[.07,.10,.9], outline:[0,.95,1,.94,.79,.55,.29,0], green:0x709539, bark:0x716352, skin:'furrows'},
+  linden: {spread:.34, leader:.42, rise:.09, crook:.23, girth:.023, leaf:[.07,.10,.9], outline:[0,.95,1,.94,.79,.55,.29,0], green:0x82aa40, bark:0x716352, skin:'furrows'},
   horseChestnut: {spread:.39, leader:.34, rise:.06, crook:.19, girth:.026, leaf:[.12,.19,.38], outline:[0,.28,.59,.9,1,.91,.65,0], fingers:5, green:0x548134, bark:0x746357, skin:'scales'},
   plane: {spread:.41, leader:.37, rise:.07, crook:.31, girth:.028, leaf:[.13,.19,1.08], outline:[0,.96,.58,1,.38,.49,.21,0], green:0x779340, bark:0xab9e81, skin:'plates'},
   oak: {spread:.47, leader:.28, rise:.03, crook:.43, girth:.032, leaf:[.085,.135,.58], outline:[0,.55,.3,.81,.47,1,.61,.92,.54,.73,.32,.4,0], green:0x617c32, bark:0x665848, skin:'furrows'},
@@ -62,7 +62,7 @@ function bark(f,n,o,u,flare){
   const fork=n.kids.length>1?.09:0
   const p=n.p.clone().addScaledVector(o,n.radius*flare*(1+q*(.019+.1*Math.exp(-4*Math.max(y,0))+fork)))
   const drift=a+.042*wave(4*y+3*a)+.019*wave(9*y+13*a)+.006*wave(23*y-4*a)
-  const run=.53*wave(33*drift)+.34*wave(56*drift+3*y)+.26*wave(83*drift-8*y)+.15*wave(121*a+16*y)
+  const run=.42*wave(33*drift+1.9*wave(8*a+2*y))+.22*wave(34*y+57*a+wave(77*a))+.34*wave(56*drift+3*y)+.26*wave(83*drift-8*y)+.15*wave(121*a+16*y)
   const wet=wave(a*11+.4*wave(2*y))>.83
   const patch=wave(9*a+3*y)+wave(15*y+5*a)+.45*wave(19*a-21*y)
   let relief=0, k=.94+.09*patch
@@ -70,7 +70,7 @@ function bark(f,n,o,u,flare){
     case 'smooth': if(wave(105*y+q)>.9&&patch>1)k*=.6; break
     case 'plates': k=patch>.7?1.52:patch<-.7?.55:1;relief=.003*k;break
     case 'diamonds': if(Math.abs(wave(7*a))+Math.abs(wave(y*6+q))<.32+Math.exp(-y))k=.046;relief=.004*k;break
-    default: relief=.013*(f.skin==='scales'?patch:run);k*=Math.max(.18,.85+relief*48)
+    default: relief=.009*(f.skin==='scales'?patch:run);k*=Math.max(.18,.85+relief*48)
   }
   p.addScaledVector(o,relief*Math.min(1,n.radius*6))
   const color=new Color(f.bark).multiplyScalar(k*(wet?.74:1))
@@ -79,7 +79,7 @@ function bark(f,n,o,u,flare){
 }
 
 function spray(f,r,season){
-  const position=[],color=[],index=[],wood=new Color(f.bark), fingers=f.fingers??1
+  const position=[],color=[],index=[],blades=[],wood=new Color(f.bark), fingers=f.fingers??1
   function vertex(p,c){
     position.push(...p.toArray());color.push(...c.toArray())
     return position.length/3-1
@@ -118,6 +118,7 @@ function spray(f,r,season){
       let last
       for(let k=0;k<f.outline.length;k++){
         const t=k/(f.outline.length-1)
+        if(k===Math.floor(f.outline.length/2))blades.push(position.length/3)
         const m=origin.clone().addScaledVector(d,L*t).addScaledVector(up,L*t*(.24-.38*t))
         const b=vertex(m,c)
         for(const s of [-1,1]){
@@ -133,7 +134,7 @@ function spray(f,r,season){
       }
     }
   }
-  return {position,color,index,woodIndices}
+  return {position,color,index,woodIndices,blades}
 }
 
 export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(age/70),season='summer',shape='natural',wind=[0,0],neighbours=[],form={}}={}){
@@ -156,14 +157,14 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     instances.push([i%8,p.x,p.y,p.z,Math.atan2(d.x,d.z),Math.acos(d.y),...tint.toArray()])
     if(i%12===0)litter.push({at:[p.x+d.x,0,p.z+d.z],kind,amount:season==='autumn'?90:season==='winter'?30:2})
   }
-  const woodForm={...f,ridge:(...args)=>bark(f,...args),sides:n=>n.radius>.22?192:n.radius>.08?24:5}
+  const woodForm={...f,branchRatio:1.35,ridge:(...args)=>bark(f,...args),sides:n=>n.radius>.22?136:n.radius>.08?24:5}
   // Subdivide only the lower stem for centimetre-scale relief.
   const dense=nodes.slice()
   for(let i=1;i<=7;i++){
     const a=nodes[i-1], b=nodes[i]
     let parent=i-1
-    for(let j=1;j<24;j++){
-      const t=j/24
+    for(let j=1;j<17;j++){
+      const t=j/17
       parent=dense.push({parent,p:a.p.clone().lerp(b.p,t),dir:a.dir.clone().lerp(b.dir,t).normalize(),
         radius:a.radius+(b.radius-a.radius)*t,kids:[]})-1
     }
@@ -171,8 +172,12 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
   }
   const g=limbs(dense,woodForm)
   const wood={position:Array.from(g.attributes.position.array),color:Array.from(g.attributes.color.array)}
-  return {kind,height,season,wood,twigs,instances,leafCount:season==='winter'?0:32*count,
+  const tree={kind,height,season,wood,twigs,instances,leafCount:season==='winter'?0:32*count,
     surface:{thickness:.00022,roughness:.43,translucency:.32,back:[1.18,1.12,1.4]},
-    ground:{earth:{at:[0,0,0],radius:height*f.girth*3,amount:.74},litter},
-    nodes,woodForm}
+    ground:{earth:{at:[0,0,0],radius:height*f.girth*3,amount:.74},litter}}
+  // Keep the JSON export independent of Three and the distance renderer.
+  frames.set(tree,{nodes,woodForm,tips})
+  return tree
 }
+
+export const frames=new WeakMap()

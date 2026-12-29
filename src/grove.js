@@ -1,6 +1,8 @@
 // Woods and orchards for the classic WebGLRenderer: every tree picks its detail by distance, crowns move in the wind and
 // leaves let the light through. Metres, y up. Needs only Three.js and trees from `weedsjs/trees`.
 import * as THREE from 'three'
+import {overlap} from './grove-range.js'
+export {createMatureGrove} from './mature-grove.js'
 import {growTree} from './trees.js'
 
 /** Reach of the details in metres for a tree of ordinary size. */
@@ -194,12 +196,10 @@ export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=f
           let l=0
           while(d>s.levels[l].upTo)l++
           if(!s.fade&&r.level>=0&&l!==r.level&&d<s.levels[r.level].upTo*(1+slack)&&(r.level===0||d>s.levels[r.level-1].upTo*(1-slack)))l=r.level
-          let first=l,end=l
-          if(s.fade){
-            while(first>0&&d<=s.levels[first-1].upTo*1.12)first--
-            while(end+1<s.levels.length&&d>=s.levels[end].upTo*.88)end++
-          }
-          if(first!==r.first||end!==r.end||l!==r.level){r.first=first;r.end=end;r.level=l;dirty=true;count++}
+          const prevFirst=r.first,prevEnd=r.end
+          if(s.fade)overlap(r,s.levels,l,d)
+          else r.first=r.end=l
+          if(prevFirst!==r.first||prevEnd!==r.end||l!==r.level){r.level=l;dirty=true;count++}
         }
         if(cull){const seen=inside(r);if(seen!==r.seen){r.seen=seen;dirty=true}}
       }

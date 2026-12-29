@@ -70,7 +70,7 @@ export function skeleton(f, r) {
   return pipeRadii(nodes, f.tip)
 }
 
-export function pipeRadii(nodes, tip) {
+function pipeRadii(nodes, tip) {
   const area = new Float32Array(nodes.length)
   nodes.forEach(n => { n.kids = [] })
   nodes.forEach((n, i) => { if (n.parent >= 0) nodes[n.parent].kids.push(i) })
@@ -121,7 +121,8 @@ export function limbs(nodes, f, close = false) {
   }
   nodes.forEach(n => {
     if (n.parent < 0) return
-    const a = nodes[n.parent], sides = f.sides ? f.sides(n) : close ? n.radius > 0.05 ? 18 : n.radius > 0.015 ? 10 : 6 : n.radius > 0.05 ? 10 : n.radius > 0.02 ? 6 : 4, thin = a.radius > n.radius * 1.9 ? { ...a, radius: n.radius * 1.25 } : a
+    const a = nodes[n.parent], sides = f.sides ? f.sides(n) : close ? n.radius > 0.05 ? 18 : n.radius > 0.015 ? 10 : 6 : n.radius > 0.05 ? 10 : n.radius > 0.02 ? 6 : 4, thin = a.radius > n.radius * (f.branchRatio ?? 1.9) ? { ...a, radius: n.radius * 1.25 } : a
+    if(!sides)return
     const A = ringAt(thin, a.parent < 0 ? n.dir : a.dir, sides), B = ringAt(n, n.dir, sides)
     // Bark that peels in plates shows several colours side by side.
     const tone = i => { const h = Math.abs(Math.sin(Math.floor(i / 2 + n.p.y * 1.7) * 12.9898 + Math.floor(n.p.y * 2.3 + i * 0.37) * 78.233)) * 43758.5453 % 1; return h < 0.3 ? bark : flakes[Math.floor((h - 0.3) / 0.7001 * flakes.length)] }
