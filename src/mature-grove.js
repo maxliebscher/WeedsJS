@@ -37,7 +37,7 @@ function fadeShadow(material,eye,band){
 }
 
 function classic(map,wind,eye,band){
-  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.67,alphaTest:.24})
+  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:1,alphaTest:.24})
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{baked:{value:map.userData.baked},gust:{value:wind},observer:{value:eye},limits:{value:band}})
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
@@ -87,27 +87,32 @@ ${hashGLSL}      `)
         field=textureGrad(baked,coord,ddx,ddy);
         diffuseColor*=textureGrad(map,coord,ddx,ddy);
       }else{
-        diffuseColor*=texture2D(map,coord);
         if(vStem.w>.5){
+          float stride=float(textureSize(map,0).x);
+          float strength=(1.-smoothstep(2.,7.,rangeAt))*(vStem.w>5.5?.24:1.);
+          vec3 up=mat3(viewMatrix)*vec3(0.,1.,0.);
+          vec3 eyeDir=normalize(vViewPosition);
+          vec2 ray=vec2(dot(eyeDir,cross(vNormal,up)),dot(eyeDir,up));
+          // Bound parallax inside the guard texels at grazing angles.
+          coord+=ray*(texture2D(baked,coord).b-.502)*strength*vec2(9.,3.)/stride;
           field=texture2D(baked,coord);
-          diffuseColor.rgb*=field.a*(.91+.2*field.b);
-          if(rangeAt<7.){
-            float stride=float(textureSize(map,0).x);
-            float origin=floor(vDetail.w+.5);
-            vec2 tile=vec2(mod(origin,stride),floor(origin/stride));
-            vec2 repeatUV=1.-abs(mod((vDetail.yz+vDetail.zy*vec2(.09,-.18))/vec2(.72,.108),2.)-1.);
-            vec2 micro=(tile+vec2(16.,908.)+repeatUV*vec2(720.,108.))/stride;
-            vec3 fibre=texture2D(baked,micro).rgb-vec3(.502,.502,.78);
-            float grit=sampleAt(floor(vDetail.yz*1300.))-.5;
-            float strength=(1.-smoothstep(2.,7.,rangeAt))*(vStem.w>5.5?.24:1.);
-            diffuseColor.rgb*=max(.25,1.+strength*(1.38*fibre.z+.09*grit));
-            field.rg+=strength*(1.26*fibre.xy+.06*grit);
-          }
+          float origin=floor(vDetail.w+.5);
+          vec2 tile=vec2(mod(origin,stride),floor(origin/stride));
+          vec2 repeatUV=mod((vDetail.yz+vDetail.zy*vec2(.09,-.18))/vec2(.72,.108),2.);
+          vec2 micro=(tile+vec2(16.,908.)+(1.-abs(repeatUV-1.))*vec2(720.,108.))/stride;
+          vec4 fibre=texture2D(baked,micro);
+          vec2 weave=mod(vDetail.yz*vec2(4.,3.)/vec2(.72,.108),2.);
+          vec2 small=(tile+vec2(16.,908.)+(1.-abs(weave-1.))*vec2(720.,108.))/stride;
+          vec4 grit=texture2D(baked,small);
+          float shade=fibre.a*(.52+.99*fibre.b)*(.65+.88*grit.b);
+          diffuseColor.rgb*=field.a*mix(1.,shade,strength);
+          field.rg+=strength*((fibre.rg-.502)*sign(1.-repeatUV)+.88*(grit.rg-.502)*sign(1.-weave));
         }
+        diffuseColor*=texture2D(map,coord);
       }`)
     .replace('#include <alphatest_fragment>',`
-      float alphaNoise=sampleAt(gl_FragCoord.xy+floor(vMapUv*512.));
-      if(diffuseColor.a<=.12+.76*alphaNoise)discard;
+      float alphaNoise=sampleAt(floor(coord*8192.));
+      if(diffuseColor.a<=(layer>0.?.025:.12)+.76*alphaNoise)discard;
       diffuseColor.a=1.;
       if(layer<0.){
         // A flat elevation cannot shadow its interior like a volume.
@@ -127,10 +132,12 @@ ${rangeGLSL}
       }else if(vStem.w>.5){
         vec3 up=mat3(viewMatrix)*vec3(0.,1.,0.);
         vec3 tangent=cross(normal,up);
-        normal=normalize(normal+1.55*((field.r-.502)*tangent+(field.g-.502)*up));
+        normal=normalize(normal+2.1*((field.r-.502)*tangent+(field.g-.502)*up));
       }`)
+    .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+      if(layer==0.){material.specularColor=material.specularColorBlended=vec3(0.);material.specularF90=0.;}`)
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,',`
-      reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*min(1.,abs(layer)*4.)*(.72*pow(saturate(-dot(geometryViewDir,directLight.direction)),4.))*max(0.,.58-.42*dot(geometryNormal,directLight.direction))*RECIPROCAL_PI;
+      reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*min(1.,abs(layer)*4.)*.15*pow(saturate(-dot(geometryViewDir,directLight.direction)),4.);
       RE_Direct( directLight,`))
   }
   return m

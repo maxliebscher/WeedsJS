@@ -1,9 +1,9 @@
 import {MeshSSSNodeMaterial,DoubleSide} from 'three/webgpu'
-import {attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,cameraViewMatrix,float,vec4} from 'three/tsl'
+import {attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionViewDirection,cameraViewMatrix,float,vec4} from 'three/tsl'
 
 /** Pass as the material option with WebGPURenderer, including its WebGL backend. */
 export function matureMaterial(map,wind,eye,band){
-  const m=new MeshSSSNodeMaterial({map,vertexColors:true,side:DoubleSide,roughness:.67,alphaTest:.24})
+  const m=new MeshSSSNodeMaterial({map,vertexColors:true,side:DoubleSide,roughness:1,alphaTest:.24})
   const base=attribute('base','vec4'),loose=attribute('loose','float')
   const air=uniform(wind),observer=uniform(eye),limits=uniform(band)
   const h=positionLocal.y.sub(base.y).max(0),t=air.w,phase=base.xz.dot(vec2(.17,.23))
@@ -23,7 +23,7 @@ export function matureMaterial(map,wind,eye,band){
     const v=q.add(q.dot(q.yzx.add(19.19)))
     return fract(v.x.add(v.y).mul(v.z))
   }
-  m.alphaTestNode=sampleAt(screenCoordinate.xy.add(uv().mul(512).floor())).mul(.76).add(.12)
+  m.alphaTestNode=sampleAt(uv().mul(8192).floor()).mul(.76).add(loose.greaterThan(0).select(.025,.12))
   const cut=sampleAt(screenCoordinate.xy).mul(.24).add(.88)
   const noise=sampleAt(screenCoordinate.yx.add(73))
   const visible=loose.lessThan(-2.5).select(noise.lessThan(loose.negate().sub(3)),noise.greaterThanEqual(loose.negate().sub(1)))
@@ -42,25 +42,36 @@ export function matureMaterial(map,wind,eye,band){
     m.normalNode=vec3(normal,float(1).sub(normal.dot(normal)).max(.05).sqrt()).normalize()
     m.colorNode=texture(map,at).grad(uv().dFdx(),uv().dFdy()).mul(vec4(tint,1))
   }else{
-    const wood=rind.x.greaterThan(.5),field=texture(baked)
+    const wood=rind.x.greaterThan(.5)
     const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz
     const width=map.image.width
     const origin=detail.w.add(.5).floor()
     const tile=vec2(origin.mod(width),origin.div(width).floor())
     const coord=detail.yz.add(detail.zy.mul(vec2(.09,-.18))).div(vec2(.72,.108))
-    const fold=coord.mod(2).sub(1).abs().oneMinus()
-    const micro=tile.add(vec2(16,908)).add(fold.mul(vec2(720,108))).div(width)
-    const fibre=texture(baked,micro).rgb.sub(vec3(.502,.502,.78))
+    function grain(at){
+      const repeat=at.mod(2)
+      const fold=repeat.sub(1).abs().oneMinus()
+      const sample=texture(baked,tile.add(vec2(16,908)).add(fold.mul(vec2(720,108))).div(width))
+      return {sample,slope:sample.rg.sub(.502).mul(repeat.oneMinus().sign())}
+    }
+    const fibre=grain(coord),grit=grain(detail.yz.mul(vec2(4,3)).div(vec2(.72,.108)))
     const strength=d.smoothstep(2,7).oneMinus().mul(rind.x.greaterThan(5.5).select(.24,1))
-    const slope=field.rg.sub(.502).add(fibre.xy.mul(strength).mul(1.26))
-    const delta=normalViewGeometry.cross(up).mul(slope.x).add(up.mul(slope.y))
-    m.normalNode=wood.select(normalViewGeometry.add(delta.mul(1.55)).normalize(),normalViewGeometry)
-    const ao=field.a.mul(field.b.mul(.2).add(.91)).mul(fibre.z.mul(strength).mul(1.38).add(1).max(.25))
-    m.colorNode=texture(map).mul(vec4(wood.select(vec3(ao),tint),1))
+    const tangent=normalViewGeometry.cross(up)
+    const ray=vec2(positionViewDirection.dot(tangent),positionViewDirection.dot(up))
+    const offset=ray.mul(texture(baked).b.sub(.502)).mul(strength).mul(vec2(9,3)).div(width)
+    const at=wood.select(uv().add(offset),uv())
+    const field=texture(baked,at)
+    const slope=field.rg.sub(.502).add(fibre.slope.add(grit.slope.mul(.88)).mul(strength))
+    const delta=tangent.mul(slope.x).add(up.mul(slope.y))
+    m.normalNode=wood.select(normalViewGeometry.add(delta.mul(2.1)).normalize(),normalViewGeometry)
+    const shade=fibre.sample.a.mul(fibre.sample.b.mul(.99).add(.52)).mul(grit.sample.b.mul(.88).add(.65))
+    const ao=field.a.mul(shade.sub(1).mul(strength).add(1))
+    m.colorNode=texture(map,at).mul(vec4(wood.select(vec3(ao),tint),1))
   }
+  m.specularIntensityNode=loose.equal(0).select(0,1)
   // Only the moving parts of a spray transmit light.
   m.thicknessPowerNode=float(4)
   m.thicknessDistortionNode=float(0)
-  m.thicknessColorNode=diffuseColor.rgb.mul(loose.abs().min(1)).mul(.15)
+  m.thicknessColorNode=diffuseColor.rgb.mul(loose.abs().mul(4).min(1)).mul(.15)
   return m
 }
