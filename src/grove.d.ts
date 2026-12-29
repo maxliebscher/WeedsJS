@@ -33,12 +33,16 @@ export type MatureMaterial = (
   eye: import('three').Vector3,
   band: import('three').Vector2
 ) => Material
-export function createMatureGrove(trees: import('./trees.js').MatureTree[], places: TreePlace[], options?: {
+export interface MatureGroveOptions {
+  /** Near to middle and middle to far in metres, before placement scale. */
   reach?: [number,number]
   material?: MatureMaterial
-}): {
+}
+export interface MatureGrove {
   group: Group
+  /** One [near, middle, far] triangle budget per prototype. */
   triangles: [number,number,number][]
   update(camera: Camera, seconds?: number, wind?: {x:number,z:number}): number
   dispose(): void
 }
+export function createMatureGrove(trees: import('./trees.js').MatureTree[], places: TreePlace[], options?: MatureGroveOptions): MatureGrove

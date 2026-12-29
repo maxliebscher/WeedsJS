@@ -1,5 +1,5 @@
 import {MeshSSSNodeMaterial,DoubleSide} from 'three/webgpu'
-import {attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionViewDirection,cameraViewMatrix,float,vec4} from 'three/tsl'
+import {Fn,attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionViewDirection,cameraViewMatrix,float,vec4} from 'three/tsl'
 
 /** Pass as the material option with WebGPURenderer, including its WebGL backend. */
 export function matureMaterial(map,wind,eye,band){
@@ -23,7 +23,7 @@ export function matureMaterial(map,wind,eye,band){
     const v=q.add(q.dot(q.yzx.add(19.19)))
     return fract(v.x.add(v.y).mul(v.z))
   }
-  m.alphaTestNode=sampleAt(uv().mul(8192).floor()).mul(.76).add(loose.greaterThan(0).select(.025,.12))
+  let maskUV=uv()
   const cut=sampleAt(screenCoordinate.xy).mul(.24).add(.88)
   const noise=sampleAt(screenCoordinate.yx.add(73))
   const visible=loose.lessThan(-2.5).select(noise.lessThan(loose.negate().sub(3)),noise.greaterThanEqual(loose.negate().sub(1)))
@@ -40,7 +40,9 @@ export function matureMaterial(map,wind,eye,band){
     const at=inside.all().select(target,coord)
     const normal=texture(baked,at).grad(uv().dFdx(),uv().dFdy()).rg.sub(.502).mul(2)
     m.normalNode=vec3(normal,float(1).sub(normal.dot(normal)).max(.05).sqrt()).normalize()
-    m.colorNode=texture(map,at).grad(uv().dFdx(),uv().dFdy()).mul(vec4(tint,1))
+    maskUV=at
+    const shadow=Fn(builder=>builder.renderer.shadowMap.enabled?vec3(.69,.75,.75):vec3(1))()
+    m.colorNode=texture(map,at).grad(uv().dFdx(),uv().dFdy()).mul(vec4(tint.mul(shadow),1))
   }else{
     const wood=rind.x.greaterThan(.5)
     const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz
@@ -68,6 +70,7 @@ export function matureMaterial(map,wind,eye,band){
     const ao=field.a.mul(shade.sub(1).mul(strength).add(1))
     m.colorNode=texture(map,at).mul(vec4(wood.select(vec3(ao),tint),1))
   }
+  m.alphaTestNode=sampleAt(maskUV.mul(8192).floor()).mul(.76).add(loose.greaterThan(0).select(.025,.12))
   m.specularIntensityNode=loose.equal(0).select(0,1)
   // Only the moving parts of a spray transmit light.
   m.thicknessPowerNode=float(4)

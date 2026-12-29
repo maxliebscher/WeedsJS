@@ -8,9 +8,20 @@ import {frames} from './mature.js'
 // bottom rows hold eight twig projections and two denser cushions.
 export const tile=1024
 const V=Vector3
+// Missing projected area varies with blade aspect ratio and overlap.
+// Correct the three approximations here, leaving the source tree intact.
+// Each row holds near RGB gain, middle fill, elevation fill and elevation RGB gain.
+const projection={
+  linden:[[2.43,2.35,2.94],.96,.935,[1,1,1],true],
+  horseChestnut:[[1.33,1.37,1.53],.76,.75,[.92,.88,.84]],
+  plane:[[1.55,1.56,1.8],.96,.87,[.88,.84,.82]],
+  oak:[[1.88,1.88,2.27],.98,.91,[.98,.94,.92]],
+  birch:[[1.96,1.94,1.98],1,1,[1.12,1.08,1]],
+  beech:[[1.91,1.9,2.05],.96,.92,[1,.96,.85]]
+}
 // The instance tint contains both lobes. Exclude the portion of the
 // transmitted light lost inside a cluster at ordinary viewing angles.
-const diffuseShare=new Color(.544,.485,.505)
+const diffuseShare=new Color(.65,.535,.64)
 // Shared radial occlusion for twig meshes, projected groups and elevations.
 function canopyLight(tree,form){
   const width=tree.height*form.spread
@@ -36,6 +47,7 @@ function canopyLight(tree,form){
 }
 
 function bake(tree,frame,pixels,stride,ox,oy,maps,light){
+  const [,fill,coverage,elevation]=projection[tree.kind]??projection.linden
   const {nodes,woodForm}=frame, size=tree.height*1.24
   const depth=new Float32Array(tile*tile).fill(-Infinity)
   function spot(x,y,z,r,c,opacity=1){
@@ -81,7 +93,7 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
         obstruction+=Math.atan2(Math.max(0,heights[k+dir*step*1024]-heights[k]),step/160)
       }
     }
-    relief[j+3]=Math.round(250*Math.exp(-.145*obstruction))
+    relief[j+3]=Math.round(250*Math.exp(-.096*obstruction))
   }
   // A small mirrored swatch supplies millimetre detail as the large
   // plates approach their texel limit. It shares the main colour atlas.
@@ -116,7 +128,7 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
         const steps=Math.ceil(a.distanceTo(b)*270)
         for(let l=0;l<=steps;l++){
           c.lerpVectors(a,b,l/steps)
-          spot(X+c.x*130,Y+c.y*130,c.z,j<4?.98:.71,white,.74)
+          spot(X+c.x*130,Y+c.y*130,c.z,j<4?1.04:.75,white,.76)
         }
       }
     }
@@ -162,7 +174,7 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
     }
     groups.push(patch)
   }
-  const farTint=new Color(...(woodForm.farTint??[1,1,1]))
+  const farTint=new Color(...(woodForm.farTint??[1,1,1])).multiply(new Color(...elevation))
   let shoot=0
   for(const [id,x,y,z,yaw,pitch,R,G,B] of tree.instances){
     const t=tree.twigs[id]
@@ -178,7 +190,7 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
     }
     for(const k of t.blades){
       p.fromArray(t.position,3*k).applyMatrix4(mat)
-      project(p,Math.max(.39,woodForm.leaf[1]*.28*s),col,woodForm.coverage,pivot.set(x,y,z))
+      project(p,Math.max(.39,woodForm.leaf[1]*.28*s),col,woodForm.coverage*coverage,pivot.set(x,y,z))
       // Project two actual clusters, preserving their gaps between shoots.
       if(cushion<2){
         const dx=p.x-x,dy=p.y-y,scale=220/(woodForm.cluster??2.15)
@@ -186,7 +198,7 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light){
         for(const [gx,gy,r,light] of groups[cushion]){
           if((dx-gx)**2+(dy-gy)**2>r*r)continue
           white.fromArray(t.color,3*k).multiplyScalar(light)
-          spot(888+dx*scale,624+cushion*244+dy*scale,p.z-z,Math.min(3.2,woodForm.leaf[1]*28),white)
+          spot(888+dx*scale,624+cushion*244+dy*scale,p.z-z,Math.min(3.2,woodForm.leaf[1]*28)*fill,white)
           break
         }
       }
@@ -200,6 +212,8 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
   const frame=frames.get(tree)
   if(!frame)throw new TypeError('Use a live growMatureTree result')
   const {nodes,woodForm,tips}=frame,light=canopyLight(tree,woodForm)
+  const profile=projection[tree.kind]??projection.linden
+  const gain=new Color(...profile[0]),split=profile[4]??false
   const size=bake(tree,frame,pixels,stride,ox,oy,maps,light)
   return [0,1,2].map(level=>{
     const pos=[],nor=[],uv=[],col=[],index=[],loose=[]
@@ -216,7 +230,7 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
       for(let j=0;j<skin.points.length;j++){
         const point=skin.points[j],[u,v]=coords[j]
         const angle=u/(woodForm.girth*tree.height)
-        vertex(point,skin.normals[j],skin.colors[j].multiplyScalar(1.08),
+        vertex(point,skin.normals[j],skin.colors[j].multiplyScalar(1.01),
           512+504*angle/Math.PI,8+496-Math.abs(Math.abs(v*160)%992-496),0)
       }
       barkCount=skin.points.length
@@ -224,7 +238,7 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
     }
 
     if(!tree.leafCount&&level<2){
-      c.set(woodForm.bark).multiplyScalar(1.33)
+      c.set(woodForm.bark).multiplyScalar(1.85)
       const count=Math.min(tree.instances.length,Math.floor(((level?6000:60000)-index.length/3)/2))
       for(let i=0;i<count;i++){
         const [id,x,y,z,yaw,pitch]=tree.instances[Math.floor(i*tree.instances.length/count)]
@@ -273,6 +287,8 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
       }
     }else if(tree.leafCount){
       const middleTint=new Color(...(woodForm.middleTint??[1,1,1]))
+      if(split)middleTint.multiplyScalar(1.09)
+      if(tree.kind==='beech')middleTint.b*=.92
       const span=woodForm.cluster??2.15
       const limit=Math.floor(((level?6000:60000)-index.length/3)/(level?2:4))
       const count=Math.min(limit,level?Math.floor(tips.length*(woodForm.layers??4)):tree.instances.length)
@@ -280,9 +296,18 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
         const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i%tree.instances.length]
         c.setRGB(R,G,B).multiply(diffuseShare).multiplyScalar((level?1.06:1.04)*light[i%light.length])
         if(level)c.multiply(middleTint)
+        else c.multiply(gain)
         mat.makeRotationFromEuler(new Euler(level?1.08*Math.sin(i*2.39):pitch,level?yaw+i*2.4:yaw,0,'YXZ')).setPosition(x,y,z)
         if(level)sheet(x,y,z,span,span,778,514+((i+Math.floor(i/tips.length))%2)*244,220,220,false)
-        else sheet(x,y,z,1.34,1.39,id%4*192+6,518+Math.floor(id/4)*192,180,180,true)
+        else if(split){
+          // Divide a broad spray between two smaller bud planes. Keep
+          // their common insertion point and vary the secondary azimuth.
+          for(let side=0;side<2;side++){
+            const variant=(id+side*3)%8
+            if(side)mat.makeRotationFromEuler(new Euler(pitch+.63*Math.cos(i),yaw+1.6,0,'YXZ')).setPosition(x,y,z)
+            sheet(x,y,z,1.06,1.12,variant%4*192+6,518+Math.floor(variant/4)*192,180,180,false)
+          }
+        }else sheet(x,y,z,1.34,1.39,id%4*192+6,518+Math.floor(id/4)*192,180,180,true)
       }
     }
     const g=build(pos,nor,uv,col)

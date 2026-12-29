@@ -30,6 +30,24 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 **191 catalog entries · 42 biomes · 32 interactive habitats**
 
+### Mature broadleaves
+
+<p>
+  <img src="docs/media/mature/rt-avenue.webp" width="49%" alt="A double row of pruned lindens">
+  <img src="docs/media/mature/rt-bark1.webp" width="49%" alt="Linden bark in raking light at one metre">
+  <img src="docs/media/mature/rt-autumn.webp" width="49%" alt="Autumn colour across the linden crown">
+  <img src="docs/media/mature/rt-winter.webp" width="49%" alt="The same crown after leaf fall">
+</p>
+
+Grow a linden, horse chestnut, plane, oak, birch or beech from a seed.
+Set the age, clear stem height and season. A single tree supplies the
+twig instances for offline rendering and the three levels of a real-time grove.
+
+Run `npm run dev` and open `/mature.html` to orbit a tree, switch renderer
+or compare bark at 1, 3 and 10 metres.
+
+[Example](lab/mature.js) · [API](docs/API.md#mature-broadleaves) · [Paired views and measurements](docs/MATURE.md)
+
 ### Central European fields
 
 <p align="center">

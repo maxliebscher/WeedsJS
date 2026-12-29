@@ -13,7 +13,7 @@ try{
     const {pathname}=new URL(route.request().url())
     if(pathname==='/')return route.fulfill({contentType:'text/html',body:
       '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>'})
-    if(!/^\/(src|node_modules\/three\/build)\/[\w.-]+\.js$/.test(pathname))return route.abort()
+    if(!/^\/(src|lab|node_modules\/three\/build)\/[\w.-]+\.js$/.test(pathname))return route.abort()
     return route.fulfill({path:fileURLToPath(new URL('..'+pathname,import.meta.url)),contentType:'text/javascript'})
   })
   await page.goto('http://trees.test/')
@@ -25,15 +25,12 @@ try{
     const renderer=new T.WebGLRenderer({alpha:true,preserveDrawingBuffer:true})
     const w=300,h=340,pixels=new Uint8Array(w*h*4)
     renderer.setSize(w,h)
-    renderer.shadowMap.enabled=true
-    renderer.shadowMap.type=T.PCFShadowMap
-    const scene=new T.Scene(),sun=new T.DirectionalLight(0xffdfad,6)
-    sun.position.set(-41.5,23,30)
-    sun.castShadow=true
+    const scene=new T.Scene()
+    const {lightGrove}=await import('/lab/mature-light.js')
+    const {ground,sun}=lightGrove(T,renderer,scene)
+    scene.remove(ground)
+    scene.background=null
     sun.shadow.mapSize.set(1024,1024)
-    Object.assign(sun.shadow.camera,{left:-25,right:25,bottom:-25,top:25,near:.1,far:150})
-    sun.shadow.normalBias=.035
-    scene.add(sun,new T.HemisphereLight(0xf5fbff,0xd9d3be,3.25))
     const camera=new T.PerspectiveCamera(360/Math.PI*Math.atan(21.5/100),w/h,.02,1200)
     camera.position.set(0,1.65,50)
     camera.lookAt(0,8.05,0)

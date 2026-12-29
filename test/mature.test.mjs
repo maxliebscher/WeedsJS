@@ -31,6 +31,15 @@ test('season preserves twig transforms and suppresses blades in winter',()=>{
   const bare=createMatureGrove([b],[{at:[0,0,0]}])
   const [near,mid,far]=bare.triangles[0]
   assert.ok(near<=60000&&mid<=6000&&far===4)
+  // Bare sprays must survive minification, even without any blades.
+  const winter=bare.group.children[0].material.map
+  for(const level of [0,2,4]){
+    const {width,data}=winter.mipmaps[level]
+    let area=0
+    for(let y=512>>level;y<896>>level;y++)for(let x=0;x<768>>level;x++)
+      area+=data[(y*width+x)*4+3]/255
+    assert.ok(area*4**level>1000)
+  }
   bare.dispose()
   assert.ok(a.ground.litter.every(item=>item.kind==='linden'&&item.at[1]===0))
   assert.ok(a.wood.position.every(Number.isFinite))
@@ -59,6 +68,16 @@ test('all forms fit the three budgets and share draw ranges',()=>{
       if(data[(j*width+i)*4+3])occupied++
     }
     assert.ok(occupied>220*220*.12)
+  }
+  const relief=meshes[0].material.map.userData.baked
+  assert.equal(relief,meshes[1].material.map.userData.baked)
+  assert.equal(meshes[0].material.roughness,1)
+  for(const row of [200,950]){
+    const {data,width}=relief.image
+    const values=[new Set(),new Set(),new Set(),new Set()]
+    for(let x=16;x<736;x++)for(let channel=0;channel<4;channel++)
+      values[channel].add(data[(row*width+x)*4+channel])
+    assert.ok(values.every(channel=>channel.size>10))
   }
   const buffers=meshes.map(m=>m.geometry.index.array)
   assert.equal(grove.update(camera,1),0)

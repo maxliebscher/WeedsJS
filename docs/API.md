@@ -770,13 +770,38 @@ instancer supplies tint. To insert into an existing Blender scene, import
 the JSON path. The file can be large. Export once per prototype and place
 linked copies in the scene.
 
+#### Real-time materials
+
+The [interactive example](../lab/mature.js) uses one live prototype.
+Run `npm run dev` and open `/mature.html`. The third argument to
+`createMatureGrove` has type `MatureGroveOptions`. Its return type is
+`MatureGrove`. Import both types from `weedsjs/grove`. Keep the camera and
+grove matrices current, call `update(camera, seconds, wind)` before rendering,
+then call `dispose()` when removing the grove. The update returns the number
+of placements whose active level range changed. Reuse a wind object with
+numeric `x` and `z` components.
+
+Both materials use the same generated height field. Its channels store
+two signed normal components, height and ambient visibility. A second
+sample supplies fine fibre relief. Surface parallax fades out by 7 m and
+mesh displacement by 8 m. Bark has unit roughness and no specular lobe.
+Twig masks use a hash anchored in atlas coordinates so the coverage test
+travels with a shoot. Subpixel motion can still cause shimmer. In winter
+the masks trace the internodes themselves.
+
+For a single directional shadow, budget up to three colour draws and
+three caster draws for the grove. The example uses one more for the
+ground. On WebGPU it applies the display transform in the opaque materials
+to avoid an extra output pass. Applications with a separate display pass
+must count that pass too.
+
 #### Distance and cost
 
 The default `reach:[32,110]` gives two switch distances in metres,
 multiplied by placement scale. Adjacent levels overlap by 12% on either side
 and use complementary screen-space tests. During a fade both levels cost
 triangles. `grove.triangles` lists the three counts for each input prototype.
-Near summer geometry combines explicit blades and folded cut-outs projected
+Near summer geometry combines explicit blades and smaller cut-outs projected
 from the twig variants. Middle geometry distributes two projected shoot patterns
 over several independently tilted layers at each bud. Distant trees use four camera-facing triangles
 and choose three of thirteen views on the upper half of an octahedron.
