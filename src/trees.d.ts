@@ -69,6 +69,7 @@ export interface MatureForm {
   relief?: number
   mass?: number
   cluster?: number
+  layers?: number
   middleTint?: [number,number,number]
   coverage?: number
   farTint?: [number,number,number]

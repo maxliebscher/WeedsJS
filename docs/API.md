@@ -703,7 +703,8 @@ levels. Place several copies of a prototype with different `turn` (radians),
   `floor` is the minimum fork height fraction, `scaffoldRise` is the
   vertical component per horizontal metre, and `mass` scales leaf count.
   `relief` scales furrow depth in metres. `cluster` sets the middle
-  projection span in metres. `middleTint` and `farTint` are linear RGB
+  projection span in metres. `layers` gives the target number of middle
+  projections per bud, subject to the triangle budget. `middleTint` and `farTint` are linear RGB
   multipliers. `coverage` scales the opacity of distant foliage.
 - Age defaults to 70 years. Nominal height defaults to
   `18 * Math.sqrt(age / 70)` metres. Actual tips vary around the target.
@@ -714,7 +715,9 @@ levels. Place several copies of a prototype with different `turn` (radians),
   animated wind. Neighbour crowns are local `[x,z,radius]` exclusion circles
   in `neighbours`. The colonisation targets move away from these circles.
 - `lift` raises the first scaffold in metres above the ground, up to 44%
-  of height. The larger of this value and the species minimum applies.
+  of height. Seeded low limbs can lower the species default. An explicit
+  lift still supplies a lower bound for scaffold origins, with one growth
+  step of rounding.
   Set `moss:false` or use an amount from 0 to 1. The damp side faces local −X.
 - Supply `rootOffsets:[0,.08,-.06,.02,.1]` to grade five roots on a slope.
   The array sets the count (three through eight) and the height difference
@@ -730,6 +733,9 @@ Y up, root at the origin. Colours are linear RGB. The live generator also
 retains a private branch graph for distance reduction. Pass the original
 object to the grove. The high-resolution wood arrays are built on first
 access or serialization, so a grove can skip that cost entirely.
+The wood refiner rolls back a subdivision pass above 875,000 triangles to
+limit the size of one JSON string. Large exports can still occupy hundreds
+of megabytes. Write one tree at a time.
 
 | Field | Layout |
 | --- | --- |
@@ -770,8 +776,8 @@ multiplied by placement scale. Adjacent levels overlap by 12% on either side
 and use complementary screen-space tests. During a fade both levels cost
 triangles. `grove.triangles` lists the three counts for each input prototype.
 Near summer geometry combines explicit blades and folded cut-outs projected
-from the twig variants. Middle geometry uses two projections of merged
-shoot clusters. Distant trees blend two perpendicular elevations on four
+from the twig variants. Middle geometry distributes two projected shoot patterns
+over several independently tilted layers at each bud. Distant trees blend two perpendicular elevations on four
 camera-facing triangles. Directional lighting there uses approximate normals.
 
 The grove batches static placements by level. It holds a transformed copy

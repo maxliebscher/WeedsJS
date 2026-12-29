@@ -3,7 +3,7 @@ import {attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,fro
 
 /** Pass as the material option with WebGPURenderer, including its WebGL backend. */
 export function matureMaterial(map,wind,eye,band){
-  const m=new MeshSSSNodeMaterial({map,vertexColors:true,side:DoubleSide,roughness:.64,alphaTest:.24})
+  const m=new MeshSSSNodeMaterial({map,vertexColors:true,side:DoubleSide,roughness:.82,alphaTest:.24})
   const base=attribute('base','vec4'),loose=attribute('loose','float')
   const air=uniform(wind),observer=uniform(eye),limits=uniform(band)
   const h=positionLocal.y.sub(base.y).max(0),t=air.w,phase=base.xz.dot(vec2(.17,.23))
@@ -17,7 +17,7 @@ export function matureMaterial(map,wind,eye,band){
     const v=q.add(q.dot(q.yzx.add(19.19)))
     return fract(v.x.add(v.y).mul(v.z))
   }
-  m.alphaTestNode=sampleAt(screenCoordinate.xy.add(uv().mul(512).floor()))
+  m.alphaTestNode=sampleAt(screenCoordinate.xy.add(uv().mul(512).floor())).mul(.76).add(.12)
   const cut=sampleAt(screenCoordinate.xy).mul(.24).add(.88)
   const noise=sampleAt(screenCoordinate.yx.add(73))
   const visible=loose.lessThan(-2.5).select(noise.lessThan(loose.negate().sub(3)),noise.greaterThanEqual(loose.negate().sub(1)))

@@ -3,7 +3,7 @@ import {overlap} from './grove-range.js'
 import {matureLevels,tile,coverageMips} from './mature-distance.js'
 
 function classic(map,wind,eye,band){
-  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.64,alphaTest:.24})
+  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.82,alphaTest:.24})
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{gust:{value:wind},observer:{value:eye},limits:{value:band}})
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
@@ -44,7 +44,7 @@ function classic(map,wind,eye,band){
         float w=grain(q*vec2(31.,12.));
         q.x+=.035*blot+.012*w+.002*salt;
         float fibre=grain(q*vec2(125.,42.)),chip=grain(q*vec2(58.,19.));
-        float crack=abs(grain(q*vec2(27.,3.))-.5);
+        float crack=abs(sin(53.*q.x+3.*blot+1.6*w))*.28;
         float scar=1.-smoothstep(.012,.13,crack+.18*chip-.085);
         float grit=.17*(salt-.5)+.24*(fibre-.5)+.32*(chip-.5);
         if(style>5.5)return grit*.46-.23*smoothstep(.72,.93,grain(q*vec2(12.,140.)));
@@ -57,7 +57,8 @@ function classic(map,wind,eye,band){
         return grit+.14*w-.6*max(scar,cut);
       }`)
     .replace('#include <alphatest_fragment>',`
-      if(diffuseColor.a<=sampleAt(gl_FragCoord.xy+floor(vMapUv*512.)))discard;
+      float alphaNoise=sampleAt(gl_FragCoord.xy+floor(vMapUv*512.));
+      if(diffuseColor.a<=.12+.76*alphaNoise)discard;
       diffuseColor.a=1.;
       float cut=.88+.24*sampleAt(gl_FragCoord.xy);
       if(layer<0.){
@@ -97,6 +98,7 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
   const pixels=new Uint8Array(stride*stride*4)
   const shapes=trees.map((tree,i)=>matureLevels(tree,pixels,stride,i%width*tile,Math.floor(i/width)*tile))
   const map=new T.DataTexture(pixels,stride,stride)
+  map.anisotropy=4
   map.mipmaps=coverageMips(pixels,stride);map.generateMipmaps=false;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true
   const wind=new T.Vector4(),eye=new T.Vector3(),group=new T.Group()
   const rows=places.map(({at,tree=0,turn=0,scale=1,tall=1,tone=1})=>{

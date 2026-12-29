@@ -129,3 +129,37 @@ test('mip opacity preserves area and transparent texels do not darken leaves',()
   assert.deepEqual(levels.map(m=>m.width),[4,2,1])
   assert.deepEqual(Array.from(levels[2].data),[63,110,29,80])
 })
+
+test('forked roots shelter soil and litter between successive buttresses',()=>{
+  const tree=growMatureTree('linden',{seed:42,rootOffsets:[0,.12,-.06,.02]})
+  const {nodes,woodForm}=frames.get(tree)
+  assert.equal(nodes.filter(n=>n.rootBranch).length,12)
+  assert.equal(tree.ground.pockets.length,4)
+  for(const rib of woodForm.buttresses)assert.ok(rib.shoulder>=.6&&rib.shoulder<=1.2)
+  for(const {at,radius,amount} of tree.ground.pockets){
+    assert.ok(radius>amount&&amount>0)
+    assert.ok(tree.ground.litter.some(site=>site.at===at&&site.amount>0))
+  }
+})
+
+test('woody stalks reach the midrib of each linden blade',()=>{
+  const tree=growMatureTree('linden',{seed:42})
+  for(const {blades,position,index,woodIndices} of tree.twigs){
+    assert.equal(woodIndices,18*(5+blades.length))
+    for(const [i,key] of blades.entries()){
+      const vertex=index[18*(5+i)]
+      for(let j=0;j<3;j++){
+        const component=position[3*(key-12)+j]
+        const centre=[1,3,5].reduce((v,k)=>v+position[3*(vertex+k)+j]/3,0)
+        assert.ok(Math.abs(component-centre)<.0016)
+      }
+    }
+  }
+})
+
+test('a lost leader carries no leaf instances',()=>{
+  const tree=growMatureTree('linden',{seed:92})
+  const {nodes,tips}=frames.get(tree)
+  assert.ok(nodes.some(n=>n.spent))
+  assert.ok(tips.every(n=>!n.spent))
+})

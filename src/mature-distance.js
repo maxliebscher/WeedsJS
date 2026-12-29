@@ -7,6 +7,12 @@ import {frames} from './mature.js'
 // bottom rows hold eight twig projections and two denser cushions.
 export const tile=1024
 const V=Vector3
+// Shared radial occlusion for twig meshes, projected groups and elevations.
+function exposure(x,y,z,height,spread){
+  const r=Math.hypot(x/spread,z/spread,(y-height*.56)*2.3)/height
+  return .34+.74*Math.min(1,r)
+}
+
 function bake(tree,frame,pixels,stride,ox,oy){
   const {nodes,woodForm}=frame, size=tree.height*1.24
   const depth=new Float32Array(tile*tile).fill(-Infinity)
@@ -73,21 +79,37 @@ function bake(tree,frame,pixels,stride,ox,oy){
       both(p.lerpVectors(a.p,node.p,i/n),Math.max(.49,radius*s),bark)
     }
   }
+  // Scattered groups within a projection have their own light and air
+  // gaps. Positions are relative to the bud, in metres in the sheet.
+  const groups=[],random=stream(627)
+  for(let i=0;i<2;i++){
+    const patch=[]
+    for(let j=-3;j<=3;j++)for(let k=-3;k<=3;k++){
+      const x=j*.323+random.range(-.09,.09),y=k*.323+random.range(-.09,.09)
+      if(Math.hypot(x,y)<.97)patch.push([x,y,random.range(.136,.194),random.range(.52,1.3)])
+    }
+    groups.push(patch)
+  }
   const farTint=new Color(...(woodForm.farTint??[1,1,1]))
   let shoot=0
   for(const [id,x,y,z,yaw,pitch,R,G,B] of tree.instances){
     const t=tree.twigs[id]
     mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
-    const exposure=Math.min(1,Math.hypot(x,z,y-tree.height*.56)/(tree.height*woodForm.spread))
-    col.setRGB(R,G,B).multiply(farTint).multiplyScalar(.72*(.41+.71*exposure))
+    col.setRGB(R,G,B).multiply(farTint).multiplyScalar(.74*exposure(x,y,z,tree.height,woodForm.spread))
     const cushion=shoot++%frame.tips.length
     for(const k of t.blades){
       p.fromArray(t.position,3*k).applyMatrix4(mat)
       both(p,Math.max(.68,woodForm.leaf[1]*.34*s),col,woodForm.coverage)
       // Project two actual clusters, preserving their gaps between shoots.
       if(cushion<2){
-        white.fromArray(t.color,3*k)
-        spot(888+(p.x-x)*95,624+cushion*244+(p.y-y)*95,p.z-z,woodForm.leaf[1]*42,white)
+        const dx=p.x-x,dy=p.y-y,scale=220/(woodForm.cluster??2.15)
+        if(Math.max(Math.abs(dx),Math.abs(dy))*scale>100)continue
+        for(const [gx,gy,r,light] of groups[cushion]){
+          if((dx-gx)**2+(dy-gy)**2>r*r)continue
+          white.fromArray(t.color,3*k).multiplyScalar(light)
+          spot(888+dx*scale,624+cushion*244+dy*scale,p.z-z,Math.min(5,woodForm.leaf[1]*41),white)
+          break
+        }
       }
     }
   }
@@ -163,7 +185,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
           n.set(p.x-x,.4+p.y-y,p.z-z).normalize()
           return vertex(p,n,c,1000,998,w)
         }
-        c.setRGB(R,G,B)
+        c.setRGB(R,G,B).multiplyScalar(exposure(x,y,z,tree.height,woodForm.spread))
         const rows=woodForm.outline.length,mid=Math.floor(rows/2)
         for(const key of t.blades.slice(0,4)){
           const a=emit(key-mid*3,0),b=emit(key+1,1),d=emit(key+2,1)
@@ -194,16 +216,15 @@ export function matureLevels(tree,pixels,stride,ox,oy){
     }else if(tree.leafCount){
       const middleTint=new Color(...(woodForm.middleTint??[1,1,1]))
       const span=woodForm.cluster??2.15
-      const limit=Math.floor(((level?6000:60000)-index.length/3)/(level?4:6))
-      const count=Math.min(limit,level?tips.length:tree.instances.length)
+      const limit=Math.floor(((level?6000:60000)-index.length/3)/(level?2:6))
+      const count=Math.min(limit,level?Math.floor(tips.length*(woodForm.layers??4)):tree.instances.length)
       for(let i=0;i<count;i++){
-        const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i]
-        const exposure=Math.min(1,Math.hypot(x,z,y-tree.height*.56)/(tree.height*woodForm.spread))
-        c.setRGB(R,G,B).multiplyScalar((level?.92:1.04)*(.46+.62*exposure))
+        const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i%tree.instances.length]
+        c.setRGB(R,G,B).multiplyScalar((level?1.06:1.04)*exposure(x,y,z,tree.height,woodForm.spread))
         if(level)c.multiply(middleTint)
-        mat.makeRotationFromEuler(new Euler(level?.54*Math.sin(i*2.39):pitch,yaw,0,'YXZ')).setPosition(x,y,z)
-        for(let j=0;j<2;j++){
-          if(level)sheet(x,y,z,span,span,778,514+(i%2)*244,220,220,false)
+        mat.makeRotationFromEuler(new Euler(level?1.08*Math.sin(i*2.39):pitch,level?yaw+i*2.4:yaw,0,'YXZ')).setPosition(x,y,z)
+        for(let j=0;j<(level?1:2);j++){
+          if(level)sheet(x,y,z,span,span,778,514+((i+Math.floor(i/tips.length))%2)*244,220,220,false)
           else sheet(x,y,z,1.34,1.39,id%4*192+6,518+Math.floor(id/4)*192,180,180,!j)
           mat.multiply(new Matrix4().makeRotationY(Math.PI/2))
           if(!level)mat.multiply(new Matrix4().makeRotationX(.48))

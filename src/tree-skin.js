@@ -107,7 +107,7 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     if(x.lengthSq()<.001)x.set(0,0,1).cross(dir)
     x.normalize()
     const z=dir.clone().cross(x)
-    const count=Math.max(others.length*6,mid?3:node.radius>.15?16:node.radius>.055?8:offline?6:3)
+    const count=Math.max(others.length*6,mid?(node.radius>.15?7:3):node.radius>.15?16:node.radius>.055?8:offline?6:3)
     const r=node.radius
     function ring(p,radius){
       return Array.from({length:count},(_,j)=>{
@@ -157,6 +157,12 @@ export function treeSkin(nodes,f,level=-1,detail=2){
       const centre=node.p.clone().addScaledVector(b.dir,push)
       const u=points[hole[0]].clone().sub(centre)
       u.addScaledVector(b.dir,-u.dot(b.dir)).normalize()
+      // The first root ring can be closer than the flared wall.
+      // Continue directly from the opening to avoid a folded collar.
+      if(i===1&&b.root){
+        grow(k,hole,u)
+        continue
+      }
       const v=b.dir.clone().cross(u)
       const collar=hole.map((_,j)=>{
         const t=tau*j/hole.length,s=b.radius*(1.025+.035*Math.sin(t))
@@ -211,6 +217,15 @@ export function treeSkin(nodes,f,level=-1,detail=2){
         else if(y>=0)one(b,c,a,y)
         else one(c,a,b,z)
       }
+    }
+    // A flat export has 27 numbers per face. Preserve room for the
+    // sprays under the single-string limit of common JS engines. Roll
+    // back a complete refinement pass so both sides of each edge agree.
+    if(offline&&faces.length>3*875000){
+      points.length=radii.length=N
+      faces.length=0
+      for(const index of old)faces.push(index)
+      break
     }
     relax(.36);relax(-.18)
   }
