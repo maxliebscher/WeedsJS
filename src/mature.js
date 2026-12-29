@@ -145,12 +145,15 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
   const f={...matureForms[kind],...form}, r=stream(seed)
   if(!['natural','pollard','clipped'].includes(shape)||!['spring','summer','autumn','winter'].includes(season))
     throw new RangeError('Unknown shape or season')
+  if(!(height>0&&Number.isFinite(height)&&age>0&&Number.isFinite(age)))throw new RangeError('Check height and age')
+  if(![f.spread,f.girth,f.leader,f.rise,f.crook,...(f.leaf??[]),...wind].every(Number.isFinite)
+    ||!Number.isInteger(f.fingers??1)||(f.fingers??1)<1)throw new RangeError('Invalid mature form')
   if(!(f.spread>0&&f.girth>0&&f.leaf?.[1]>0&&f.leader>=.21&&f.outline?.length>=3))
     throw new RangeError('Incomplete mature form')
   f.girth*=Math.pow(age/70,.18)
-  if(!f.leaf||!(height>0&&Number.isFinite(height)&&age>0))throw new RangeError('Check tree form, height and age')
   const frame=framework(f,height,r,shape,wind,neighbours)
   const {nodes,tips,centre,width,depth}=frame
+  if(!tips.length)throw new RangeError("No accessible buds in the crown")
   const twigs=Array.from({length:8},()=>spray(f,stream(seed+100+Math.floor(r()*1e6)),season))
   const instances=[], litter=[], count=Math.max(tips.length,Math.round(7420*(height/18)**2*(width/(height*.34))**1.3*(.085/f.leaf[1])**1.35/(f.fingers??1)))
   for(let i=0;i<count;i++){

@@ -41,7 +41,7 @@ function classic(map,wind,eye,band){
 // Static placements share one index buffer per range, across all species.
 // Only the visible index runs are recopied when a tree crosses a boundary.
 export function createMatureGrove(trees,places,{reach=[32,110],material=classic}={}){
-  if(!trees.length||!places.length||!(reach[0]>0&&reach[1]>reach[0]))throw new RangeError('Expected trees, placements and two rising distances')
+  if(!trees.length||!places.length||reach.length!==2||!(reach[0]>0&&reach[1]>reach[0]))throw new RangeError('Expected trees, placements and two rising distances')
   const width=Math.ceil(Math.sqrt(trees.length)),stride=width*tile
   const pixels=new Uint8Array(stride*stride*4)
   const shapes=trees.map((tree,i)=>matureLevels(tree,pixels,stride,i%width*tile,Math.floor(i/width)*tile))
@@ -96,11 +96,14 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     }
     g.position.needsUpdate=g.uv.needsUpdate=g.normal.needsUpdate=g.loose.needsUpdate=true
   }
+  const previousEye=new T.Vector3(Infinity,Infinity,Infinity)
   const triangles=shapes.map(level=>level.map(g=>g.index.count/3))
   return {group,triangles,
     update(camera,seconds=0,air){
       wind.set(air?.x??1,0,air?.z??.4,seconds)
       camera.updateWorldMatrix(true,false);eye.setFromMatrixPosition(camera.matrixWorld);group.worldToLocal(eye)
+      if(previousEye.equals(eye))return 0
+      previousEye.copy(eye)
       let changed=0
       for(let i=0;i<rows.length;i++){
         const row=rows[i],d=row.root.distanceTo(eye)/row.scale,first=row.first,end=row.end

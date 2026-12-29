@@ -70,7 +70,7 @@ function bake(tree,frame,pixels,stride,ox,oy){
       // Project two actual clusters, preserving their gaps between shoots.
       if(cushion<2){
         white.fromArray(t.color,3*k)
-        spot(888+(p.x-x)*95,624+cushion*244+(p.y-y)*95,p.z-z,woodForm.leaf[1]*4,white)
+        spot(888+(p.x-x)*95,624+cushion*244+(p.y-y)*95,p.z-z,woodForm.leaf[1]*42,white)
       }
     }
   }
