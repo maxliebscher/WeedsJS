@@ -31,6 +31,7 @@ export function selectViews(x,y,z,out){
 // elevation has a four-texel guard band on all sides.
 export function projector(size,colour,geometry,stride,ox,oy){
   const depth=new Float32Array(1024*1024).fill(-Infinity)
+  const hits=new Uint16Array(depth.length)
   const s=248/size
   function project(p,r,c,opacity=1,centre){
     const y=p.y-size*.5
@@ -49,6 +50,7 @@ export function projector(size,colour,geometry,stride,ox,oy){
       for(let j=Math.ceil(t-r);j<=t+r;j++)for(let k=Math.ceil(x-r);k<=x+r;k++){
         if((k-x)**2+(j-t)**2>r*r||k<2||k>253||j<2||j>253)continue
         const local=(b+j)*1024+a+k
+        if(centre)hits[local]++
         if(depth[local]>=z)continue
         depth[local]=z
         const o=((oy+b+j)*stride+ox+a+k)*4
@@ -60,7 +62,38 @@ export function projector(size,colour,geometry,stride,ox,oy){
       }
     }
   }
+  // Preserve the integrated coverage of each view while consolidating
+  // gaps between shoots. Uniform partial alpha looks like white dust
+  // when the elevation is magnified. Keep opaque wood out of this pass.
+  function distribute(){
+    const bins=512,histogram=new Uint32Array(13*bins),total=new Float64Array(13)
+    const rank=new Uint16Array(hits.length)
+    for(let k=0;k<hits.length;k++){
+      if(!hits[k])continue
+      const x=k%1024,y=k>>10,view=(y>>8)*4+(x>>8)
+      const alpha=colour[((oy+y)*stride+ox+x)*4+3]
+      if(alpha===255)continue
+      const local=hits[k]*3+hits[k-1]+hits[k+1]+hits[k-1024]+hits[k+1024]
+      const bin=Math.min(bins-1,local)
+      rank[k]=bin;histogram[view*bins+bin]++
+      total[view]+=Math.max(0,Math.min(1,(alpha/255-.12)/.76))
+    }
+    const alpha=new Uint8Array(histogram.length)
+    for(let j=histogram.length-1;j>=0;j--){
+      if(!histogram[j])continue
+      const view=Math.floor(j/bins)
+      const fraction=Math.min(1,Math.max(0,total[view]/histogram[j]))
+      alpha[j]=Math.round(255*fraction)
+      total[view]-=histogram[j]
+    }
+    for(let k=0;k<rank.length;k++){
+      if(!rank[k])continue
+      const x=k%1024,y=k>>10,view=(y>>8)*4+(x>>8)
+      colour[((oy+y)*stride+ox+x)*4+3]=alpha[view*bins+rank[k]]
+    }
+  }
   function finish(){
+    distribute()
     for(let k=0;k<depth.length;k++){
       if(!Number.isFinite(depth[k]))continue
       const x=k%1024,y=k>>10
