@@ -44,30 +44,52 @@ sky gaps. Fine contrast includes noise in the path-traced reference.
 These statistics measure appearance in the same framing. They cannot
 detect every misplaced leaf or predict temporal shimmer.
 
-| Pair | Reference RGB | Δ RGB | Cover / Δ | Reference contrast | Δ contrast |
-| --- | --- | --- | --- | --- | --- |
-| sun | 67.8 / 79.3 / 55.7 | -3.7 / -3.3 / -5.5 | 48.4 / -2.9 | 32.6 / 44.1 / 54.7 | 2.2 / -0.2 / 1.7 |
-| back | 56.2 / 69.5 / 50.4 | 5.9 / 5.3 / -0.9 | 48.4 / -3.0 | 33.5 / 45.2 / 57.1 | 0.5 / -1.6 / -0.3 |
-| autumn | 131.9 / 101.3 / 49.2 | 1.0 / -0.2 / 3.6 | 48.6 / -2.8 | 29.6 / 39.5 / 47.5 | 1.9 / 0.3 / 1.2 |
-| winter | 123.9 / 121.5 / 115.6 | -10.6 / -12.2 / -16.1 | 18.1 / 1.2 | 22.2 / 34.8 / 40.2 | 11.7 / 10.9 / 10.5 |
-| avenue | 56.2 / 65.7 / 43.6 | 6.4 / 9.0 / 5.5 | 49.6 / -1.3 | 30.2 / 39.2 / 46.3 | -1.3 / -3.7 / -2.4 |
-| below | 49.5 / 58.8 / 38.8 | 0.1 / 1.3 / -4.7 | 65.7 / -1.8 | 36.8 / 62.1 / 67.9 | -5.0 / -12.3 / -10.4 |
-| individuals | 76.1 / 88.1 / 64.9 | -3.7 / -3.4 / -4.0 | 26.1 / -0.9 | 25.0 / 32.2 / 44.7 | 3.0 / 1.7 / -0.4 |
-| mixed | 84.7 / 97.3 / 75.2 | -8.9 / -9.7 / -9.4 | 30.1 / -2.9 | 28.9 / 38.1 / 46.6 | 6.8 / 5.1 / 3.1 |
-| strip | 77.2 / 89.7 / 65.7 | -5.1 / -4.6 / -5.9 | 18.7 / -0.5 | 21.8 / 27.8 / 39.5 | -0.5 / 0.3 / -0.4 |
-| trunk | 98.6 / 91.2 / 77.4 | -7.4 / -8.3 / -8.5 | — | 12.8 / 22.4 / 34.0 | -5.3 / -2.4 / -2.4 |
-| bark1 | 71.3 / 70.4 / 63.1 | 5.7 / 1.1 / -3.0 | — | 14.0 / 18.3 / 24.8 | -8.6 / -3.0 / 0.4 |
-| bark3 | 90.1 / 89.2 / 80.9 | -0.6 / -3.5 / -5.7 | — | 21.0 / 31.9 / 43.1 | -11.7 / -2.8 / 1.9 |
-| bark10 | 103.0 / 106.2 / 91.3 | 7.9 / 6.2 / 8.1 | — | 23.7 / 39.4 / 57.8 | -4.1 / -0.9 / -0.4 |
-| foot | 124.8 / 121.3 / 104.1 | 0.5 / 0.5 / 0.4 | — | 12.1 / 22.1 / 30.9 | -5.3 / -0.8 / 3.5 |
-| fork | 159.6 / 161.8 / 153.5 | 0.9 / 0.0 / -0.2 | — | 22.1 / 36.8 / 46.8 | 7.0 / 5.0 / 4.4 |
+The last two columns compare Cycles / WebGL2 percentages in the crown
+interior. Count a tree pixel as interior when at least 90% of a centred
+17 × 17 window is also classified as tree. This excludes many edges
+and sky holes. The mask is computed separately for each renderer and
+includes dark wood. For winter it mostly selects dense branches.
+The first threshold uses relative luminance below 0.1 after decoding sRGB
+to linear RGB. The second uses display luma below 25.5 out of 255 to
+isolate the darkest patches. Both use weights 0.2126, 0.7152 and 0.0722.
 
-The winter crown shows the largest short-range contrast excess.
-Fine strokes survive but separate into dark dots against bright sky.
-From below, the smaller sprays still merge at their bases. At one metre
-the bark has similar contrast across 32 pixels but less at one pixel.
-Part of that gap comes from sampling noise in the reference. The mixed
-view remains darker at 150 m.
+| Pair | Reference RGB | Δ RGB | Cover / Δ | Reference contrast | Δ contrast | Dark % | Deep % |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| sun | 67.8 / 79.3 / 55.7 | -5.1 / -4.6 / -9.2 | 48.4 / -3.3 | 32.6 / 44.1 / 54.7 | 3.6 / 1.0 / 2.8 | 76.2 / 74.0 | 9.4 / 8.4 |
+| back | 56.2 / 69.5 / 50.4 | 4.3 / 3.6 / -4.8 | 48.4 / -3.5 | 33.5 / 45.2 / 57.1 | 1.5 / -0.6 / 0.7 | 88.0 / 79.5 | 16.4 / 8.9 |
+| autumn | 131.9 / 101.3 / 49.2 | -2.0 / -1.9 / 1.7 | 48.6 / -3.2 | 29.6 / 39.5 / 47.5 | 3.2 / 1.8 / 2.7 | 37.0 / 35.1 | 2.6 / 2.9 |
+| winter | 123.9 / 121.5 / 115.6 | 6.1 / 5.1 / 2.2 | 18.1 / 0.2 | 22.2 / 34.8 / 40.2 | -4.0 / -2.5 / -2.8 | 38.7 / 40.1 | 0.3 / 0.3 |
+| avenue | 56.2 / 65.7 / 43.6 | -5.3 / -3.6 / -8.1 | 49.6 / -1.6 | 30.2 / 39.2 / 46.3 | 0.5 / -1.5 / 0.4 | 82.9 / 84.9 | 22.8 / 19.6 |
+| below | 49.5 / 58.8 / 38.8 | -2.7 / -1.8 / -10.5 | 65.7 / -2.7 | 36.8 / 62.1 / 67.9 | -2.7 / -10.5 / -9.1 | 90.8 / 92.5 | 24.9 / 17.1 |
+| individuals | 76.1 / 88.1 / 64.9 | -6.7 / -6.7 / -10.0 | 26.1 / -1.1 | 25.0 / 32.2 / 44.7 | 4.3 / 3.0 / 1.1 | 66.8 / 66.7 | 7.4 / 6.3 |
+| mixed | 84.7 / 97.3 / 75.2 | -9.5 / -11.6 / -14.1 | 30.1 / -3.7 | 28.9 / 38.1 / 46.6 | 6.8 / 5.1 / 3.4 | 57.9 / 60.9 | 5.6 / 1.8 |
+| strip | 77.2 / 89.7 / 65.7 | -4.0 / -3.6 / -7.9 | 18.7 / -0.8 | 21.8 / 27.8 / 39.5 | -0.1 / 0.5 / -0.6 | 65.9 / 62.6 | 6.4 / 2.3 |
+| trunk | 98.6 / 91.2 / 77.4 | -8.5 / -7.4 / -4.2 | — | 12.8 / 22.4 / 34.0 | -2.2 / -1.5 / -7.5 | — | — |
+| bark1 | 71.3 / 70.4 / 63.1 | 5.4 / 2.8 / 2.1 | — | 14.0 / 18.3 / 24.8 | -5.5 / -1.5 / -3.3 | — | — |
+| bark3 | 90.1 / 89.2 / 80.9 | 0.1 / -0.9 / -0.1 | — | 21.0 / 31.9 / 43.1 | -12.6 / -9.4 / -5.8 | — | — |
+| bark10 | 103.0 / 106.2 / 91.3 | 7.8 / 7.1 / 10.2 | — | 23.7 / 39.4 / 57.8 | -4.4 / -3.4 / -3.8 | — | — |
+| foot | 124.8 / 121.3 / 104.1 | 0.8 / 1.9 / 3.7 | — | 12.1 / 22.1 / 30.9 | -5.5 / -4.8 / -2.9 | — | — |
+| fork | 159.6 / 161.8 / 153.5 | 3.2 / 2.2 / 2.1 | — | 22.1 / 36.8 / 46.8 | -6.1 / -4.8 / -4.9 | — | — |
+
+### Interior shade before and after
+
+The middle value in each group is the former real-time gallery at
+`d6b32ba`, measured with the same script. A similar mean can conceal a
+substantial change in the proportion of deep shadows.
+
+| View | Dark reference | Former | Current | Deep reference | Former | Current |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| sun | 76.2 | 74.7 | 74.0 | 9.4 | 4.5 | 8.4 |
+| back | 88.0 | 79.3 | 79.5 | 16.4 | 4.7 | 8.9 |
+| avenue | 82.9 | 77.2 | 84.9 | 22.8 | 5.8 | 19.6 |
+| below | 90.8 | 93.2 | 92.5 | 24.9 | 8.5 | 17.1 |
+| winter | 38.7 | 55.3 | 40.1 | 0.3 | 2.0 | 0.3 |
+
+The avenue now has slightly more interior pixels below 10% linear
+luminance than the reference. The deepest shade still falls short by
+3.2 percentage points there and by 7.8 points looking up. In the upward
+view the blue channel also falls 10.5 display units below the reference.
+The transmission tint leaves this view too warm.
 
 ## Distance
 
@@ -93,18 +115,40 @@ fit the narrow panels. Normalized area scales the pixel count by
 
 | Distance | Normalized pixels | Mean luma |
 | ---: | ---: | ---: |
-| 90 m | 15,698 | 74.39 |
-| 100 m | 15,593 | 75.08 |
-| 110 m | 15,087 | 74.67 |
-| 120 m | 14,407 | 73.76 |
-| 130 m | 14,352 | 73.13 |
+| 90 m | 15,592 | 72.51 |
+| 100 m | 15,423 | 73.60 |
+| 110 m | 14,820 | 73.88 |
+| 120 m | 14,001 | 72.83 |
+| 130 m | 13,892 | 72.29 |
 
 The WebGL2 shadow pass follows the viewing camera's fade. Across the
-80 intervals the largest step was 0.58% in luma, 0.74% in any colour
-channel and 0.89% in normalized area. Normalized area fell by about
-8.6% over the full path. The oblique projection loses coverage
-gradually. This test does not rule out individual pixels flickering or
-jumps along other paths.
+80 intervals the largest step was 0.77% in luma, 0.94% in any colour
+channel and 0.9% in normalized area. Normalized area fell by about
+10.9% over the full path. The oblique projection loses coverage
+gradually. Other camera paths may give different results.
+
+### Winter flicker over 60 frames
+
+![Winter dolly at native crop size](media/mature/checks/winter-dolly.webp)
+
+Run `node scripts/measure-mature.mjs --flicker` with `CHROMIUM` set.
+Optionally set `FRAMES` to an existing folder to write the PNG frames.
+The camera travels from 20 to 20.59 m in 1 cm steps in still air.
+The 480 × 320 window starts at (520, 165) in the 1600 × 900 view.
+The WebP loops at 20 frames per second. The return to frame zero is
+excluded. Measurements use raw WebGL2 pixels before compression.
+
+At every pixel subtract the average of the preceding and following
+display lumas from the centre frame. RMS is the root mean square
+over the 58 interior frames and the complete window. Spikes are the
+percentage of those samples whose absolute residual exceeds 32.
+This includes genuine edge motion. The last column gives the maximum
+relative step in the number of non-sky pixels over all 59 intervals.
+
+| Version | RMS / 255 | Spikes % | Peak area step % |
+| --- | ---: | ---: | ---: |
+| Previous | 30.205 | 19.187 | 0.817 |
+| Current | 5.022 | 0.169 | 0.385 |
 
 ### Measurements
 
@@ -123,12 +167,12 @@ Run `node scripts/measure-mature.mjs` with a local browser executable in
 
 | Seed 42, summer | Near triangles | Middle | Far | Area | Colour | Luma |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Linden | 52,864 | 4,782 | 4 | 4.04% | 2.65% | 1.66% |
-| Horse chestnut | 35,580 | 5,024 | 4 | 3.62% | 3.77% | 3.43% |
-| Plane | 44,334 | 6,000 | 4 | 1.25% | 4.16% | 3.70% |
-| Oak | 59,580 | 6,000 | 4 | 1.87% | 3.16% | 2.72% |
-| Birch | 56,834 | 3,290 | 4 | 3.67% | 3.30% | 1.97% |
-| Beech | 59,998 | 4,698 | 4 | 2.04% | 3.47% | 2.13% |
+| Linden | 52,864 | 4,782 | 4 | 4.61% | 2.09% | 1.96% |
+| Horse chestnut | 35,580 | 5,024 | 4 | 3.14% | 3.46% | 3.38% |
+| Plane | 44,334 | 6,000 | 4 | 2.17% | 4.09% | 3.69% |
+| Oak | 59,580 | 6,000 | 4 | 2.57% | 2.43% | 1.62% |
+| Birch | 56,834 | 3,290 | 4 | 2.56% | 3.46% | 3.03% |
+| Beech | 59,998 | 4,698 | 4 | 1.22% | 3.06% | 2.76% |
 
 These are calibration results for one view per species on a software
 WebGL2 backend. The test does not bound individual pixel error, different
@@ -165,10 +209,21 @@ rendering transform.
 Four forms still need direct species measurements. Summer tint starts
 from the sum of the two bands of scattered energy per channel. Cycles
 uses the green-band transmission fraction for its thin-sheet mix.
-The real-time approximation accounts for lost light inside sprays,
-accumulates projected area above each shoot and darkens the interior
-by radial depth. A small leaf highlight remains. Directional transmission
-peaks looking into the light and falls to zero facing away.
+During grove construction each prototype deposits estimated projected
+blade area at shoot centres on a 36³ lattice. Sweeps from all 26 adjacent
+directions integrate optical depth. The upper sky carries the greatest
+weight. Trilinear samples at buds and wood vertices estimate available
+light. Nearby placements attenuate it further according to the solid
+angle of their crown ellipsoids. Direct light retains a larger fraction
+than ambient light. The transmission bands attenuate blue more strongly
+in shade. The projection gains compensate for lost blade area by form
+and level. There are no camera-specific tint settings.
+
+The far atlas carries self-shade in its pigment. Its four corners per
+quad only approximate neighbour shade. The bake does not track wind or
+trace a solar ray through each placement. Real-time directional shadows
+still require a shadow map. Direct transmission peaks looking into the
+light and falls to zero facing away.
 
 The fixed reference uses linear RGB (0.22, 0.235, 0.12) for the soil,
 (1.12, 1.42, 1.86) for the sky, and (1, 0.81, 0.56) for the sun at
@@ -248,9 +303,68 @@ on horse chestnut. Age reduces upward vigour. Birch weights the shoot
 direction downward. Winter masks follow these segments in the same eight twig
 projections. Near trees can carry one cutout per shoot within the budget.
 The middle range subsamples shoots and the far views accumulate projected
-bud positions. Very thin lines still break under minification.
+internodes. Width-weighted strokes use alpha-to-coverage in the same
+draw as the bark. The stroke centre occupies at least a texel before
+filtering. Multisampling resolves fractional widths at the pixel scale.
+Extreme minification and edge-on sheets can still lose segments.
 
-## Real-time review at 100%
+## Crown and bark review at 100%
+
+The following are native 480 × 320 crops, reference left and real time
+right. Open the strips directly to inspect individual pixels.
+
+1. The first directional bake brought deep shadows back, but removed
+   too much blue from some leaves.
+
+   ![Upper crown in low sun](media/mature/checks/light-1.webp)
+
+2. The first neighbour estimate made the avenue interior too dark.
+   Reducing the optical depth of neighbouring ellipsoids left room for
+   light through the aisle.
+
+   ![First neighbour shade](media/mature/checks/light-2.webp)
+
+3. Switching to width coverage joined the twig strokes. The first
+   resolve left white edges on a transparent drawing surface.
+
+   ![Initial coverage resolve with white edges](media/mature/checks/light-3.webp)
+
+4. Separating colour sample selection from destination alpha fixed those
+   edges. The outer twigs remain more regular than in the reference.
+
+   ![Corrected stroke resolve](media/mature/checks/light-4.webp)
+
+5. A second growth scale and finer transverse checks broke up broad
+   bark cells. The lit crest still looked brown.
+
+   ![Finer bark checks](media/mature/checks/light-5.webp)
+
+6. The outline sampled at texel centres improved tips. The midrib
+   disappeared on the brightest blades where the colour atlas clipped.
+
+   ![Initial leaf profile](media/mature/checks/light-6.webp)
+
+7. The full-frame winter check preserved more connected tips. Dense
+   bundles can still merge at small scales.
+
+   ![Full-frame winter check](media/mature/checks/light-7.webp)
+
+8. Lighter lichen and a cooler dry crest reduced the colour difference.
+   The reference retains finer surface variation.
+
+   ![Final raking comparison](media/mature/checks/light-8.webp)
+
+9. Adjusting the silhouette for the mip chain recovered coverage.
+   Close sprays still look broad when seen from underneath.
+
+   ![Coverage after filtering](media/mature/checks/light-9.webp)
+
+10. Signed distance in the spare relief rows restores a narrow vein
+    near the viewer. Some adjacent blades still share an edge.
+
+    ![Near leaf detail](media/mature/checks/light-10.webp)
+
+## Earlier real-time review at 100%
 
 Each strip shows the same 480 × 320 crop of a 1600 × 900 frame.
 Cycles is on the left. Open a strip directly for native pixels on narrow
