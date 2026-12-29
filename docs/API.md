@@ -700,6 +700,11 @@ levels. Place several copies of a prototype with different `turn` (radians),
   adds random deviations and drop biases sprays downwards. Leaf gives
   minimum and maximum lengths in metres and the width/length ratio.
   Outline samples half-width from stalk to tip. Fingers counts leaflets.
+  `floor` is the minimum fork height fraction, `scaffoldRise` is the
+  vertical component per horizontal metre, and `mass` scales leaf count.
+  `relief` scales furrow depth in metres. `cluster` sets the middle
+  projection span in metres. `middleTint` and `farTint` are linear RGB
+  multipliers. `coverage` scales the opacity of distant foliage.
 - Age defaults to 70 years. Nominal height defaults to
   `18 * Math.sqrt(age / 70)` metres. Actual tips vary around the target.
   Age also scales girth. The model estimates size without simulating individual years.
@@ -708,6 +713,13 @@ levels. Place several copies of a prototype with different `turn` (radians),
   `wind:[x,z]` biases growth by a fraction of height, independently of
   animated wind. Neighbour crowns are local `[x,z,radius]` exclusion circles
   in `neighbours`. The colonisation targets move away from these circles.
+- `lift` raises the first scaffold in metres above the ground, up to 44%
+  of height. The larger of this value and the species minimum applies.
+  Set `moss:false` or use an amount from 0 to 1. The damp side faces local −X.
+- Supply `rootOffsets:[0,.08,-.06,.02,.1]` to grade five roots on a slope.
+  The array sets the count (three through eight) and the height difference
+  at each tip in metres, relative to the stem base. Roots run in increasing
+  polar angle from a seeded starting direction. Each tapers below grade.
 - Choose `season` from `spring`, `summer`, `autumn` or `winter`. Rebuild
   with the same seed to preserve branch and twig positions.
 
@@ -716,17 +728,39 @@ levels. Place several copies of a prototype with different `turn` (radians),
 Serialize the tree directly with `JSON.stringify`. Positions use metres,
 Y up, root at the origin. Colours are linear RGB. The live generator also
 retains a private branch graph for distance reduction. Pass the original
-object to the grove before serialization.
+object to the grove. The high-resolution wood arrays are built on first
+access or serialization, so a grove can skip that cost entirely.
 
 | Field | Layout |
 | --- | --- |
-| `wood` | Flat `position` and `color` triples, three vertices per triangle. Use two-sided shading. |
-| `twigs` | Eight local meshes. Same vertex fields and a flat triangle `index`. The first `woodIndices` indices use bark. The remainder includes stalks and blades. `blades` lists centre vertex indices per leaflet. |
+| `wood` | Flat `position`, `normal` and `color` triples, three vertices per triangle. Equal positions share a corner. Preserve the supplied normals for fine relief. |
+| `twigs` | Eight local meshes with `position`, `color` and a flat triangle `index`. The first `woodIndices` indices use bark. The remainder includes stalks and blades. `blades` lists centre vertex indices per leaflet. |
 | `instances` | Each row is `[variant,x,y,z,yaw,pitch,r,g,b]`. Rotate around X by pitch, then Y by yaw (radians), then translate. Multiply the leaf material by the final three values. Keep variants shared. |
 | `leafCount` | Number of compound or simple leaves. Winter keeps bare shoots. |
 | `surface` | Thin-sheet parameters. Thickness in metres, roughness, diffuse transmission weight and RGB multiplier for the reverse side. |
 | `ground.earth` | Local centre `at`, radius and compaction amount for the ground renderer. |
 | `ground.litter` | Local `at`, leaf `kind` and estimated `amount` per scatter site. The host samples ground height. |
+
+#### Cycles export
+
+From a repository checkout, run this as a Node module with Blender 4.3
+on the executable path. Choose new output paths. The importer refuses to
+overwrite an existing blend file.
+
+```js
+import {growTree} from 'weedsjs/trees'
+import {writeFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+writeFileSync('lime.json', JSON.stringify(growTree('linden', {detail:'mature', height:18, seed:42})))
+execFileSync('blender', ['-b','--python-exit-code','1','-P','scripts/import_tree.py','--','lime.json','lime.blend'])
+```
+
+Append the root empty from the saved file. It rotates the Y-up collection
+into Z-up coordinates. Eight shared meshes feed geometry nodes, and the
+instancer supplies tint. To insert into an existing Blender scene, import
+`load_tree` from [the helper](../scripts/import_tree.py) and call it with
+the JSON path. The file can be large. Export once per prototype and place
+linked copies in the scene.
 
 #### Distance and cost
 
@@ -734,7 +768,7 @@ The default `reach:[32,110]` gives two switch distances in metres,
 multiplied by placement scale. Adjacent levels overlap by 12% on either side
 and use complementary screen-space tests. During a fade both levels cost
 triangles. `grove.triangles` lists the three counts for each input prototype.
-Near geometry combines explicit blades, axes and folded cut-outs projected
+Near summer geometry combines explicit blades and folded cut-outs projected
 from the twig variants. Middle geometry uses two projections of merged
 shoot clusters. Distant trees blend two perpendicular elevations on four
 camera-facing triangles. Directional lighting there uses approximate normals.
