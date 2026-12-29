@@ -1,4 +1,4 @@
-import {output,renderOutput} from 'three/tsl'
+import {output,renderOutput,vec4} from 'three/tsl'
 import {AgXToneMapping,SRGBColorSpace,NoToneMapping,LinearSRGBColorSpace,MeshStandardNodeMaterial} from 'three/webgpu'
 
 // For this opaque demo we can convert at the fragment instead of
@@ -10,7 +10,11 @@ export function inlineDisplay(renderer,scene,ground,grove){
   const soil=ground.material
   ground.material=new MeshStandardNodeMaterial({roughness:1,color:soil.color})
   soil.dispose()
-  const display=renderOutput(output,AgXToneMapping,SRGBColorSpace)
+  // Alpha controls the MSAA sample mask. Each covered sample carries
+  // full radiance, not RGB multiplied by the fraction of samples.
+  // Older renderOutput versions always undo and restore premultiplication.
+  const rgb=renderOutput(vec4(output.rgb,1),AgXToneMapping,SRGBColorSpace)
+  const display=vec4(rgb.rgb,output.a)
   ground.material.outputNode=display
   for(const mesh of grove.group.children)mesh.material.outputNode=display
 }
