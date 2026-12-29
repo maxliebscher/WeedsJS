@@ -10,7 +10,7 @@ const V=Vector3
 function bake(tree,frame,pixels,stride,ox,oy){
   const {nodes,woodForm}=frame, size=tree.height*1.24
   const depth=new Float32Array(tile*tile).fill(-Infinity)
-  function spot(x,y,z,r,c){
+  function spot(x,y,z,r,c,opacity=1){
     for(let j=Math.round(y-r);j<=y+r;j++)for(let i=Math.round(x-r);i<=x+r;i++){
       if(i<0||j<0||i>=tile||j>=tile||(i-x)**2+(j-y)**2>r*r)continue
       const k=j*tile+i
@@ -18,7 +18,7 @@ function bake(tree,frame,pixels,stride,ox,oy){
       depth[k]=z
       const o=((oy+j)*stride+ox+i)*4
       pixels[o]=Math.min(255,c.r*255);pixels[o+1]=Math.min(255,c.g*255)
-      pixels[o+2]=Math.min(255,c.b*255);pixels[o+3]=255
+      pixels[o+2]=Math.min(255,c.b*255);pixels[o+3]=Math.round(opacity*255)
     }
   }
   const white=new Color(),brown=new Color(woodForm.bark)
@@ -33,41 +33,57 @@ function bake(tree,frame,pixels,stride,ox,oy){
     const j=4*((oy+y)*stride+ox+x)
     pixels[j]=pixels[j+1]=pixels[j+2]=value;pixels[j+3]=255
   }
+  // Paint individual blade outlines at projected shoot positions. A
+  // minimum projected width keeps an edge-on blade from becoming a line.
   for(const [i,t] of tree.twigs.entries()){
     const X=i%4*192+96,Y=512+Math.floor(i/4)*192+20
     const a=new V(),b=new V(),c=new V(),tint=new Color()
-    // Sample the projected blade triangles at subpixel spacing.
-    for(let j=0;j<t.index.length;j+=3){
-      a.fromArray(t.position,t.index[j]*3)
-      b.fromArray(t.position,t.index[j+1]*3)
-      c.fromArray(t.position,t.index[j+2]*3)
-      const n=Math.ceil(Math.max(a.distanceTo(b),a.distanceTo(c))*160)
-      tint.fromArray(t.color,t.index[j]*3)
-      for(let u=0;u<=n;u++)for(let v=0;v<=n-u;v++){
-        const s=u/n,q=v/n,w=1-s-q
-        spot(X+134*(a.x*w+b.x*s+c.x*q),Y+134*(a.y*w+b.y*s+c.y*q),a.z*w+b.z*s+c.z*q,.92,tint)
+    const {outline,leaf}=woodForm,mid=Math.floor(outline.length/2)
+    for(const k of t.blades){
+      a.fromArray(t.position,3*(k-mid*3))
+      b.fromArray(t.position,3*(k+3*(outline.length-1-mid)))
+      c.fromArray(t.position,3*k)
+      const l=b.distanceTo(a)*135,w=l*leaf[2]*.49
+      const angle=Math.atan2(b.y-a.y,b.x-a.x)
+      const dx=Math.cos(angle),dy=Math.sin(angle)
+      tint.fromArray(t.color,3*k)
+      for(let j=0;j<=l;j+=.65){
+        const q=j/l*(outline.length-1),m=Math.floor(q)
+        const width=w*(outline[m]+((outline[m+1]??0)-outline[m])*(q-m))
+        for(let h=-width;h<=width;h+=.72){
+          const u=c.x*130+dx*(j-l*.5)-dy*h
+          const v=c.y*123+dy*(j-l*.5)+dx*h
+          if(Math.abs(u)<82&&v>-10&&v<159)spot(X+u,Y+v,c.z,.78,tint)
+        }
       }
     }
   }
   const mat=new Matrix4(),p=new V(),col=new Color(),s=508/size
-  function both(p,r,c){
-    spot(256+p.x*s,2+p.y*s,p.z,r,c)
-    spot(768+p.z*s,2+p.y*s,-p.x,r,c)
+  function both(p,r,c,opacity){
+    if(p.y<0||p.y>size*.98||Math.abs(p.x)>size*.49||Math.abs(p.z)>size*.49)return
+    spot(256+p.x*s,2+p.y*s,p.z,r,c,opacity)
+    spot(768+p.z*s,2+p.y*s,-p.x,r,c,opacity)
   }
   for(const node of nodes){
     if(node.parent<0)continue
     const a=nodes[node.parent],n=Math.ceil(a.p.distanceTo(node.p)*s)
-    for(let i=0;i<=n;i++)both(p.lerpVectors(a.p,node.p,i/n),Math.max(.66,node.radius*s),brown)
+    const bark=node.radius<.055?new Color(0x5b4632):brown
+    for(let i=0;i<=n;i++){
+      const radius=node.radius+(Math.min(a.radius,node.radius*1.35)-node.radius)*(1-i/n)
+      both(p.lerpVectors(a.p,node.p,i/n),Math.max(.49,radius*s),bark)
+    }
   }
+  const farTint=new Color(...(woodForm.farTint??[1,1,1]))
   let shoot=0
   for(const [id,x,y,z,yaw,pitch,R,G,B] of tree.instances){
     const t=tree.twigs[id]
     mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
-    col.setRGB(R,G,B).multiplyScalar(.84)
+    const exposure=Math.min(1,Math.hypot(x,z,y-tree.height*.56)/(tree.height*woodForm.spread))
+    col.setRGB(R,G,B).multiply(farTint).multiplyScalar(.72*(.41+.71*exposure))
     const cushion=shoot++%frame.tips.length
     for(const k of t.blades){
       p.fromArray(t.position,3*k).applyMatrix4(mat)
-      both(p,Math.max(.68,woodForm.leaf[1]*.39*s),col)
+      both(p,Math.max(.68,woodForm.leaf[1]*.34*s),col,woodForm.coverage)
       // Project two actual clusters, preserving their gaps between shoots.
       if(cushion<2){
         white.fromArray(t.color,3*k)
@@ -99,8 +115,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       }
       for(const k of skin.faces)index.push(k)
     }
-    // Keep an explicit curved blade and the supporting axis on the first
-    // spray of each cushion. The rest of the shoot uses the projected mesh.
+
     if(!tree.leafCount&&level<2){
       // A subpixel bare twig baked into a cutout swells to a broad stripe.
       // Keep its physical width and sample complete five-axis sprays.
@@ -121,7 +136,8 @@ export function matureLevels(tree,pixels,stride,ox,oy){
         }
       }
     }else if(!level){
-      for(let i=0;i<tips.length&&index.length<179900;i++){
+      // Keep several fully modelled blades in the nearest cushions.
+      for(let i=0;i<tips.length&&index.length<103000;i++){
         const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i],t=tree.twigs[id]
         mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
         const emit=(key,w)=>{
@@ -129,8 +145,6 @@ export function matureLevels(tree,pixels,stride,ox,oy){
           n.set(p.x-x,.4+p.y-y,p.z-z).normalize()
           return vertex(p,n,c,1000,998,w)
         }
-        c.set(woodForm.bark)
-        for(let j=0;j<36;j++)index.push(emit(t.index[j],0))
         c.setRGB(R,G,B)
         const rows=woodForm.outline.length,mid=Math.floor(rows/2)
         for(const key of t.blades.slice(0,4)){
@@ -145,7 +159,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
       for(let i=0;i<=steps;i++)for(let j=0;j<=1;j++){
         const t=i/steps
         p.set((t-.5)*w,(j-(level===2?0:level?.5:.104))*h,fold&&i===1?.105:0).applyMatrix4(mat)
-        n.set(p.x-x,.46+p.y-y,p.z-z).normalize()
+        n.set(x*.13+(p.x-x)*.59,.48+(y-tree.height*.51)*.095+(p.y-y)*.34,z*.13+(p.z-z)*.59).normalize()
         if(level===2)n.set(0,.84,.54)
         vertex(p,n,c,u+du*t,v+dv*j,level===2?0:j)
       }
@@ -160,16 +174,21 @@ export function matureLevels(tree,pixels,stride,ox,oy){
         sheet(0,0,0,size,size,2+i*512,2,508,508,false)
       }
     }else if(tree.leafCount){
+      const middleTint=new Color(...(woodForm.middleTint??[1,1,1]))
+      const span=woodForm.cluster??2.15
       const limit=Math.floor(((level?6000:60000)-index.length/3)/(level?4:6))
       const count=Math.min(limit,level?tips.length:tree.instances.length)
       for(let i=0;i<count;i++){
         const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i]
-        c.setRGB(R,G,B).multiplyScalar(1.13)
+        const exposure=Math.min(1,Math.hypot(x,z,y-tree.height*.56)/(tree.height*woodForm.spread))
+        c.setRGB(R,G,B).multiplyScalar((level?.92:1.04)*(.46+.62*exposure))
+        if(level)c.multiply(middleTint)
         mat.makeRotationFromEuler(new Euler(level?0:pitch,yaw,0,'YXZ')).setPosition(x,y,z)
         for(let j=0;j<2;j++){
-          if(level)sheet(x,y,z,1.98,1.98,778,514+(i%2)*244,220,220,false)
-          else sheet(x,y,z,1.43,1.43,id%4*192,512+Math.floor(id/4)*192,192,192,!j)
+          if(level)sheet(x,y,z,span,span,778,514+(i%2)*244,220,220,false)
+          else sheet(x,y,z,1.34,1.39,id%4*192+6,518+Math.floor(id/4)*192,180,180,!j)
           mat.multiply(new Matrix4().makeRotationY(Math.PI/2))
+          if(!level)mat.multiply(new Matrix4().makeRotationX(.48))
         }
       }
     }
@@ -177,4 +196,28 @@ export function matureLevels(tree,pixels,stride,ox,oy){
     g.setIndex(index);g.setAttribute('loose',new Float32BufferAttribute(loose,1))
     return g
   })
+}
+
+// Average opacity gives the probability of coverage under stochastic
+// alpha testing. Average pigment only over the occupied subpixels.
+export function coverageMips(data,width){
+  const chain=[]
+  while(true){
+    chain.push({data,width,height:width})
+    if(width===1)return chain
+    const size=Math.floor(width/2),next=new Uint8Array(size*size*4)
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const i=(y*size+x)*4,j=(y*width+x)*8
+      let r=0,g=0,b=0,a=0
+      for(let k=0;k<4;k++){
+        const s=j+4*((k&1)+(k>>1)*width),v=data[s+3]
+        a+=v;r+=data[s]*v;g+=data[s+1]*v;b+=data[s+2]*v
+      }
+      if(a){
+        next[i]=Math.round(r/a);next[i+1]=Math.round(g/a);next[i+2]=Math.round(b/a)
+        next[i+3]=Math.round(a*.25)
+      }
+    }
+    data=next;width=size
+  }
 }

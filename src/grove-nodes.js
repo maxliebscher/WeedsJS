@@ -1,5 +1,5 @@
 import {MeshSSSNodeMaterial,DoubleSide} from 'three/webgpu'
-import {attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor} from 'three/tsl'
+import {attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv} from 'three/tsl'
 
 /** Pass as the material option with WebGPURenderer, including its WebGL backend. */
 export function matureMaterial(map,wind,eye,band){
@@ -12,11 +12,17 @@ export function matureMaterial(map,wind,eye,band){
   const flutter=loose.max(0).mul(.035).mul(sin(t.mul(7).add(positionLocal.z.mul(5))))
   m.positionNode=positionLocal.add(air.xyz.mul(sway.add(branch).add(flutter)))
   const d=base.xyz.sub(observer).length().div(base.w)
-  const cut=fract(fract(screenCoordinate.xy.dot(vec2(.06711,.005837))).mul(52.982)).mul(.24).add(.88)
-  const noise=fract(cut.mul(37.17))
+  function sampleAt(xy){
+    const q=fract(xy.xyx.mul(vec3(.1031,.11369,.13787)))
+    const v=q.add(q.dot(q.yzx.add(19.19)))
+    return fract(v.x.add(v.y).mul(v.z))
+  }
+  m.alphaTestNode=sampleAt(screenCoordinate.xy.add(uv().mul(512).floor()))
+  const cut=sampleAt(screenCoordinate.xy).mul(.24).add(.88)
+  const noise=sampleAt(screenCoordinate.yx.add(73))
   const visible=loose.lessThan(-2.5).select(noise.lessThan(loose.negate().sub(3)),noise.greaterThanEqual(loose.negate().sub(1)))
   m.maskNode=visible.and(d.greaterThan(limits.x.mul(cut)).and(d.lessThanEqual(limits.y.mul(cut))))
-  m.colorNode=texture(map).mul(frontFacing.select(vec3(1),vec3(1.18,1.12,1.4)))
+  m.colorNode=texture(map).mul(frontFacing.select(vec3(1),vec3(1.08,1.1,1.16)))
   // Only the moving parts of a spray transmit light.
   m.thicknessColorNode=diffuseColor.rgb.mul(loose.abs().min(1)).mul(.32)
   return m

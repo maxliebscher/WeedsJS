@@ -68,6 +68,10 @@ export interface MatureForm {
   scaffoldRise?: number
   relief?: number
   mass?: number
+  cluster?: number
+  middleTint?: [number,number,number]
+  coverage?: number
+  farTint?: [number,number,number]
 }
 export const matureForms: Record<Broadleaf, MatureForm> & Record<string, MatureForm>
 export interface MatureOptions {

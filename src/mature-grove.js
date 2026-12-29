@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {overlap} from './grove-range.js'
-import {matureLevels,tile} from './mature-distance.js'
+import {matureLevels,tile,coverageMips} from './mature-distance.js'
 
 function classic(map,wind,eye,band){
   const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.64,alphaTest:.24})
@@ -22,17 +22,30 @@ function classic(map,wind,eye,band){
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
       uniform vec2 limits;
       varying float layer;
-      varying float rangeAt;`)
-    .replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
-      float cut=.88+.24*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      varying float rangeAt;
+      float sampleAt(vec2 xy){
+        vec3 q=fract(xy.xyx*vec3(.1031,.11369,.13787));
+        q+=dot(q,q.yzx+19.19);
+        return fract((q.x+q.y)*q.z);
+      }`)
+    .replace('#include <alphatest_fragment>',`
+      if(diffuseColor.a<=sampleAt(gl_FragCoord.xy+floor(vMapUv*512.)))discard;
+      diffuseColor.a=1.;
+      float cut=.88+.24*sampleAt(gl_FragCoord.xy);
       if(layer<0.){
-        float noise=fract(37.17*cut);
+        // A flat elevation cannot shadow its interior like a volume.
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          diffuseColor.rgb*=vec3(.69,.75,.75);
+        #endif
+        float noise=sampleAt(gl_FragCoord.yx+73.);
         if(layer < -2.5 ? noise>=-3.-layer : noise< -1.-layer)discard;
       }
       if(rangeAt<=limits.x*cut||rangeAt>limits.y*cut)discard;
-      if(!gl_FrontFacing) diffuseColor.rgb*=vec3(1.18,1.12,1.4);`)
+      if(!gl_FrontFacing&&layer!=0.) diffuseColor.rgb*=vec3(1.08,1.1,1.16);`)
+    .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+      if(layer!=0.)normal*=faceDirection;`)
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,',`
-      reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*.32*max(0.,-dot(geometryNormal,directLight.direction))*RECIPROCAL_PI;
+      reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*min(1.,abs(layer)*4.)*(.23+.72*pow(saturate(-dot(geometryViewDir,directLight.direction)),3.))*max(0.,.58-.42*dot(geometryNormal,directLight.direction))*RECIPROCAL_PI;
       RE_Direct( directLight,`))
   }
   return m
@@ -46,7 +59,7 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
   const pixels=new Uint8Array(stride*stride*4)
   const shapes=trees.map((tree,i)=>matureLevels(tree,pixels,stride,i%width*tile,Math.floor(i/width)*tile))
   const map=new T.DataTexture(pixels,stride,stride)
-  map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true
+  map.mipmaps=coverageMips(pixels,stride);map.generateMipmaps=false;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true
   const wind=new T.Vector4(),eye=new T.Vector3(),group=new T.Group()
   const rows=places.map(({at,tree=0,turn=0,scale=1,tall=1,tone=1})=>{
     if(!shapes[tree]||!(scale>0&&tall>0))throw new RangeError('Invalid grove placement')

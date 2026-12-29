@@ -5,12 +5,18 @@ import {stream, skeleton} from './branching.js'
 // Widths sampled along one side of the midrib. Lengths in metres.
 const oval = [0,.62,.91,1,.95,.75,.45,0]
 export const matureForms = {
-  linden: {floor:.19, scaffoldRise:1.26, relief:.016, spread:.34, leader:.42, rise:.09, crook:.23, girth:.023, leaf:[.07,.10,.9], outline:[0,.95,1,.94,.79,.55,.29,0], green:0x82aa40, bark:0x716352, skin:'furrows'},
-  horseChestnut: {floor:.15, scaffoldRise:.74, spread:.37, leader:.34, rise:.06, crook:.19, girth:.026, leaf:[.12,.19,.38], outline:[0,.28,.59,.9,1,.91,.65,0], fingers:5, green:0x548134, bark:0x746357, skin:'scales'},
-  plane: {floor:.26, scaffoldRise:.69, mass:.68, spread:.48, leader:.37, rise:.07, crook:.31, girth:.028, leaf:[.13,.19,1.08], outline:[0,.96,.58,1,.38,.49,.21,0], green:0x83954b, bark:0xab9e81, skin:'plates'},
-  oak: {floor:.16, scaffoldRise:.24, relief:.032, spread:.53, leader:.28, rise:.03, crook:.43, girth:.032, leaf:[.085,.135,.58], outline:[0,.55,.3,.81,.47,1,.61,.92,.54,.73,.32,.4,0], green:0x617c32, bark:0x665848, skin:'furrows'},
-  birch: {floor:.23, scaffoldRise:.38, mass:1.42, spread:.215, leader:.78, rise:.13, crook:.22, girth:.014, drop:.92, leaf:[.04,.07,.8], outline:[0,.77,1,.87,.61,.42,.25,0], green:0x92b336, bark:0xd9d6c9, skin:'diamonds'},
-  beech: {floor:.058, scaffoldRise:.52, mass:1.18, spread:.43, leader:.55, rise:.06, crook:.21, girth:.025, leaf:[.065,.10,.67], outline:oval, green:0x42692c, bark:0x8b8880, skin:'smooth'}
+  linden: {cluster:2.23, middleTint:[0.96, 0.93, 0.95], coverage:1, farTint:[0.95, 1.02, 1.05],
+    floor:.19, scaffoldRise:1.26, relief:.016, spread:.34, leader:.42, rise:.09, crook:.23, girth:.023, leaf:[.07,.10,.9], outline:[0,.95,1,.94,.79,.55,.29,0], green:0x82aa40, bark:0x716352, skin:'furrows'},
+  horseChestnut: {cluster:1.82, middleTint:[1.12, 1, 1.14], coverage:0.875, farTint:[0.99, 1.1, 1.16],
+    floor:.15, scaffoldRise:.74, spread:.37, leader:.34, rise:.06, crook:.19, girth:.026, leaf:[.12,.19,.38], outline:[0,.28,.59,.9,1,.91,.65,0], fingers:5, green:0x548134, bark:0x746357, skin:'scales'},
+  plane: {cluster:2.22, middleTint:[1.02, 1.01, 1.07], coverage:1, farTint:[0.94, 1.03, 1.06],
+    floor:.26, scaffoldRise:.69, mass:.68, spread:.48, leader:.37, rise:.07, crook:.31, girth:.028, leaf:[.13,.19,1.08], outline:[0,.96,.58,1,.38,.49,.21,0], green:0x83954b, bark:0xab9e81, skin:'plates'},
+  oak: {cluster:1.96, middleTint:[0.94, 0.88, 0.98], coverage:0.92, farTint:[0.84, 0.94, 0.96],
+    floor:.16, scaffoldRise:.24, relief:.032, spread:.53, leader:.28, rise:.03, crook:.43, girth:.032, leaf:[.085,.135,.58], outline:[0,.55,.3,.81,.47,1,.61,.92,.54,.73,.32,.4,0], green:0x617c32, bark:0x665848, skin:'furrows'},
+  birch: {cluster:2.29, middleTint:[0.92, 0.89, 1.02], coverage:1, farTint:[0.95, 1.03, 1.0],
+    floor:.23, scaffoldRise:.38, mass:1.42, spread:.215, leader:.78, rise:.13, crook:.22, girth:.014, drop:.92, leaf:[.04,.07,.8], outline:[0,.77,1,.87,.61,.42,.25,0], green:0x92b336, bark:0xd9d6c9, skin:'diamonds'},
+  beech: {cluster:1.98, middleTint:[1.03, 0.96, 1.08], coverage:0.92, farTint:[0.85, 0.99, 0.96],
+    floor:.058, scaffoldRise:.52, mass:1.18, spread:.43, leader:.55, rise:.06, crook:.21, girth:.025, leaf:[.065,.10,.67], outline:oval, green:0x42692c, bark:0x8b8880, skin:'smooth'}
 }
 
 const V = Vector3, tau = Math.PI*2

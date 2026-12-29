@@ -72,7 +72,7 @@ function bridge(a,b,faces,skip){
 
 // A side shoot takes over a sector of the parent wall. Its first loop
 // is the boundary of the opening, including the two saddle edges.
-export function treeSkin(nodes,f,level=-1){
+export function treeSkin(nodes,f,level=-1,detail=2){
   const offline=level<0,mid=level===1
   const points=[],faces=[],radii=[],children=nodes.map(()=>[])
   const keep=mid?205:offline?Infinity:1150
@@ -167,7 +167,7 @@ export function treeSkin(nodes,f,level=-1){
     points.forEach((p,i)=>p.lerp(sum[i].multiplyScalar(1/degree[i]),weight))
   }
   relax(.29);relax(-.19)
-  const passes=offline?5:mid?0:2
+  const passes=offline?5:mid?0:detail
   for(let pass=0;pass<passes;pass++){
     const cache=new Map(),old=faces.splice(0),N=points.length
     function split(a,b){
@@ -198,6 +198,9 @@ export function treeSkin(nodes,f,level=-1){
     }
     relax(.36);relax(-.18)
   }
+  // Reduce the whole cage for very old trees. Cutting a triangle buffer
+  // at the budget boundary would leave a hole through the stem.
+  if(level===0&&detail&&faces.length>3*36000)return treeSkin(nodes,f,level,detail-1)
   const normals=points.map(()=>new V()),ab=new V(),ac=new V()
   for(let i=0;i<faces.length;i+=3){
     const a=faces[i],b=faces[i+1],c=faces[i+2]

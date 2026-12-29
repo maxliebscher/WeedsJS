@@ -26,7 +26,7 @@ test('season preserves twig transforms and suppresses blades in winter',()=>{
   assert.ok(b.twigs.every(t=>t.index.length===t.woodIndices))
   const bare=createMatureGrove([b],[{at:[0,0,0]}])
   const [near,mid,far]=bare.triangles[0]
-  assert.ok(near<=60000&&mid<=8000&&far===4)
+  assert.ok(near<=60000&&mid<=6000&&far===4)
   bare.dispose()
   assert.ok(a.ground.litter.every(item=>item.kind==='linden'&&item.at[1]===0))
   assert.ok(a.wood.position.every(Number.isFinite))
@@ -39,7 +39,7 @@ test('all forms fit the three budgets and share draw ranges',()=>{
   const grove=createGrove(trees,places)
   for(const [near,mid,far] of grove.triangles){
     assert.ok(near>mid&&near<=60000)
-    assert.ok(mid>far&&mid<=8000)
+    assert.ok(mid>far&&mid<=6000)
     assert.equal(far,4)
   }
   const camera=new PerspectiveCamera()
@@ -79,4 +79,53 @@ test('shaping, age, wind and adjacent crowns remain finite with node materials',
   }
   assert.throws(()=>growMatureTree('missing'),RangeError)
   assert.throws(()=>growMatureTree('beech',{height:0}),RangeError)
+})
+
+import {frames} from '../src/mature.js'
+import {treeSkin} from '../src/tree-skin.js'
+import {coverageMips} from '../src/mature-distance.js'
+
+function closed({points,faces,normals}){
+  // A connected, capped tree has Euler characteristic two. Every
+  // directed edge must also appear once in the opposite direction.
+  const n=points.length,edges=new Set()
+  assert.equal(n-faces.length/6,2)
+  assert.ok(points.every(p=>Number.isFinite(p.lengthSq())))
+  assert.ok(normals.every(p=>Math.abs(p.length()-1)<1e-5))
+  for(let i=0;i<faces.length;i++){
+    const a=faces[i],b=faces[i%3===2?i-2:i+1]
+    if(a===b||edges.has(a*n+b))assert.fail('duplicate edge')
+    if(!edges.delete(b*n+a))edges.add(a*n+b)
+  }
+  assert.equal(edges.size,0)
+}
+
+test('connected wood from root cap through saddles, five ages per form',()=>{
+  const rootOffsets=[-.12,.04,.17,-.03,.02]
+  for(const kind of Object.keys(matureForms)){
+    const signatures=new Set()
+    for(const [i,seed] of [42,7,92,209,108].entries()){
+      const age=[70,40,120,165,200][i]
+      const tree=growMatureTree(kind,{seed,age,rootOffsets,lift:i%2?4:0,moss:false})
+      const {nodes,woodForm}=frames.get(tree)
+      assert.equal(nodes.filter(n=>n.root).length,20)
+      const roots=nodes.filter(n=>n.root)
+      rootOffsets.forEach((y,k)=>assert.ok(Math.abs(roots[k*4+3].p.y-y+tree.height*woodForm.girth*.28)<1e-6))
+      signatures.add(nodes[1].p.x/tree.height)
+      const near=treeSkin(nodes,woodForm,0),mid=treeSkin(nodes,woodForm,1)
+      closed(near);closed(mid)
+      assert.ok(near.faces.length<=36000*3)
+      assert.ok(mid.faces.length<=6000*3)
+    }
+    assert.equal(signatures.size,5)
+  }
+  assert.throws(()=>growMatureTree('oak',{rootOffsets:[0,0]}),RangeError)
+})
+
+test('mip opacity preserves area and transparent texels do not darken leaves',()=>{
+  const pixels=new Uint8Array(64)
+  for(const i of [0,1,4,10,14])pixels.set([63,110,29,255],4*i)
+  const levels=coverageMips(pixels,4)
+  assert.deepEqual(levels.map(m=>m.width),[4,2,1])
+  assert.deepEqual(Array.from(levels[2].data),[63,110,29,80])
 })
