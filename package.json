@@ -34,6 +34,7 @@
     "./turf": "./src/turf.js",
     "./rows": "./src/rows.js",
     "./grove": "./src/grove.js",
+    "./grove-nodes": "./src/grove-nodes.js",
     "./floating": "./src/floating.js",
     "./coat": "./src/coat.js",
     "./arches": "./src/arches.js",

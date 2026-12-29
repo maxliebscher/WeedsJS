@@ -1,6 +1,6 @@
 import {Vector3, Color, Euler, Matrix4, Float32BufferAttribute} from 'three'
-import {build, limbs, stream} from './branching.js'
-import {frames} from './mature.js'
+import {build, limbs} from './branching.js'
+import {frames,subdivideStem} from './mature.js'
 
 // One square per prototype. Top row holds the two orthographic views,
 // bottom rows hold eight twig projections and two denser cushions.
@@ -20,8 +20,18 @@ function bake(tree,frame,pixels,stride,ox,oy){
       pixels[o+2]=Math.min(255,c.b*255);pixels[o+3]=255
     }
   }
-  const r=stream(91),white=new Color(),brown=new Color(woodForm.bark)
+  const white=new Color(),brown=new Color(woodForm.bark)
   spot(1000,998,1,18,white)
+  // Reserve a strip for fine bark grain between the geometric ridges.
+  const furrow=woodForm.skin==='furrows'
+  for(let y=900;y<1024;y++)for(let x=0;x<768;x++){
+    const u=x+.9*Math.sin(x*.16+y*.14)+2*Math.sin(y*.07+x*.26)
+    const noise=Math.sin(87*x+24*y)*342.15%1
+    const seam=Math.sin(u*.39)+.63*Math.sin(u*1.52+y*.18)+noise*.38
+    const value=Math.min(255,215+noise*31+(furrow?58:14)*seam)
+    const j=4*((oy+y)*stride+ox+x)
+    pixels[j]=pixels[j+1]=pixels[j+2]=value;pixels[j+3]=255
+  }
   for(const [i,t] of tree.twigs.entries()){
     const X=i%4*192+96,Y=512+Math.floor(i/4)*192+20
     const a=new V(),b=new V(),c=new V(),tint=new Color()
@@ -38,11 +48,6 @@ function bake(tree,frame,pixels,stride,ox,oy){
       }
     }
   }
-  // Several sprays share a volume at middle distance.
-  for(let i=0;i<2;i++)for(let j=0;j<740;j++){
-    const a=r()*6.28,d=Math.sqrt(r())*r.range(60,106)
-    if(tree.leafCount)spot(888+d*Math.sin(a),624+i*244+d*Math.cos(a),r(),r.range(2,5),white.setScalar(r.range(.48,1)))
-  }
   const mat=new Matrix4(),p=new V(),col=new Color(),s=508/size
   function both(p,r,c){
     spot(256+p.x*s,2+p.y*s,p.z,r,c)
@@ -53,11 +58,21 @@ function bake(tree,frame,pixels,stride,ox,oy){
     const a=nodes[node.parent],n=Math.ceil(a.p.distanceTo(node.p)*s)
     for(let i=0;i<=n;i++)both(p.lerpVectors(a.p,node.p,i/n),Math.max(.66,node.radius*s),brown)
   }
+  let shoot=0
   for(const [id,x,y,z,yaw,pitch,R,G,B] of tree.instances){
     const t=tree.twigs[id]
     mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
     col.setRGB(R,G,B).multiplyScalar(.84)
-    for(const k of t.blades)both(p.fromArray(t.position,3*k).applyMatrix4(mat),Math.max(.68,woodForm.leaf[1]*.39*s),col)
+    const cushion=shoot++%frame.tips.length
+    for(const k of t.blades){
+      p.fromArray(t.position,3*k).applyMatrix4(mat)
+      both(p,Math.max(.68,woodForm.leaf[1]*.39*s),col)
+      // Project two actual clusters, preserving their gaps between shoots.
+      if(cushion<2){
+        white.fromArray(t.color,3*k)
+        spot(888+(p.x-x)*95,624+cushion*244+(p.y-y)*95,p.z-z,woodForm.leaf[1]*4,white)
+      }
+    }
   }
   return size
 }
@@ -75,13 +90,37 @@ export function matureLevels(tree,pixels,stride,ox,oy){
     }
     const p=new V(),n=new V(),c=new Color(),mat=new Matrix4()
     if(level<2){
-      const keep=level?Math.floor(4100/6):nodes.length
+      const branches=level?nodes:subdivideStem(nodes,6)
+      const keep=level?Math.floor(4100/6):branches.length
       // Parents precede children. Keep load-bearing branches first.
-      const threshold=nodes.map(n=>n.radius).sort((a,b)=>b-a)[keep]??0
-      const wood=limbs(nodes,{...woodForm,sides:a=>a.radius<=threshold?0:level?3:a.radius>.2?44:a.radius>.065?7:3})
-      const {position,normal,color}=wood.attributes
-      for(let i=0;i<position.count;i++){
-        index.push(vertex(p.fromBufferAttribute(position,i),n.fromBufferAttribute(normal,i),c.fromBufferAttribute(color,i),1000,998,0))
+      const threshold=branches.map(n=>n.radius).sort((a,b)=>b-a)[keep]??0
+      const wood=limbs(branches,{...woodForm,sides:a=>a.radius<=threshold?0:level?3:a.radius>.2&&a.p.y<tree.height*.2?86:a.radius>.065?7:3})
+      const {position,normal,color,uv:coord}=wood.attributes
+      for(let i=0;i<Math.min(position.count,level?12300:78000);i++){
+        const j=i%3===0?i:i%3===1?i+1:i-1
+        index.push(vertex(p.fromBufferAttribute(position,j),n.fromBufferAttribute(normal,j),c.fromBufferAttribute(color,j).multiplyScalar(1.19),8+750*coord.getX(j),907+108*Math.abs(coord.getY(j)%2-1),0))
+      }
+    }
+    // Keep an explicit curved blade and the supporting axis on the first
+    // spray of each cushion. The rest of the shoot uses the projected mesh.
+    if(!level){
+      for(let i=0;i<tips.length&&index.length<179900;i++){
+        const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i],t=tree.twigs[id]
+        mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
+        const emit=(key,w)=>{
+          p.fromArray(t.position,3*key).applyMatrix4(mat)
+          n.set(p.x-x,.4+p.y-y,p.z-z).normalize()
+          return vertex(p,n,c,1000,998,w)
+        }
+        c.set(woodForm.bark)
+        for(let j=0;j<36;j++)index.push(emit(t.index[j],0))
+        c.setRGB(R,G,B)
+        const rows=woodForm.outline.length,mid=Math.floor(rows/2)
+        for(const key of t.blades.slice(0,4)){
+          const a=emit(key-mid*3,0),b=emit(key+1,1),d=emit(key+2,1)
+          const e=emit(key+(rows-1-mid)*3,1),m=emit(key,.5)
+          index.push(a,b,m,b,e,m,e,d,m,d,a,m)
+        }
       }
     }
     function sheet(x,y,z,w,h,u,v,du,dv,fold){

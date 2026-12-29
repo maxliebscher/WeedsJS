@@ -48,3 +48,46 @@ export function growPollard(options?: PollardOptions): Willow
 export function growConifer(options?: Record<string, unknown>): Tree
 export function growCypress(options?: Record<string, unknown>): Tree
 export function plantTrees(prototypes: Tree[], places: TreePlace[], materials: {wood: Material, leaves: Material}): Group
+
+export type Broadleaf = 'linden' | 'horseChestnut' | 'plane' | 'oak' | 'birch' | 'beech'
+export interface MatureForm {
+  spread: number
+  leader: number
+  rise: number
+  crook: number
+  girth: number
+  leaf: [number, number, number]
+  outline: number[]
+  green: number
+  bark: number
+  skin: 'furrows' | 'scales' | 'plates' | 'diamonds' | 'smooth'
+  fingers?: number
+  drop?: number
+}
+export const matureForms: Record<Broadleaf, MatureForm> & Record<string, MatureForm>
+export interface MatureOptions {
+  seed?: number
+  age?: number
+  height?: number
+  season?: 'spring' | 'summer' | 'autumn' | 'winter'
+  shape?: 'natural' | 'clipped' | 'pollard'
+  wind?: [number, number]
+  neighbours?: [number, number, number][]
+  form?: Partial<MatureForm>
+}
+export interface TreeArrays { position: number[], color: number[] }
+export interface MatureTree {
+  kind: string
+  height: number
+  season: NonNullable<MatureOptions['season']>
+  wood: TreeArrays
+  twigs: (TreeArrays & {index: number[], woodIndices: number, blades: number[]})[]
+  instances: [variant:number,x:number,y:number,z:number,yaw:number,pitch:number,r:number,g:number,b:number][]
+  leafCount: number
+  surface: {thickness:number, roughness:number, translucency:number, back:[number,number,number]}
+  ground: {
+    earth: {at:[number,number,number], radius:number, amount:number}
+    litter: {at:[number,number,number], kind:string, amount:number}[]
+  }
+}
+export function growMatureTree(kind?: string, options?: MatureOptions): MatureTree

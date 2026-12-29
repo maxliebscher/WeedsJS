@@ -25,3 +25,19 @@ export function createGrove(species: (GroveLevel | {
   set(options?: {glow?: number}): void
   dispose(): void
 }
+
+export type MatureMaterial = (
+  atlas: import('three').DataTexture,
+  wind: import('three').Vector4,
+  eye: import('three').Vector3,
+  band: import('three').Vector2
+) => Material
+export function createMatureGrove(trees: import('./trees.js').MatureTree[], places: TreePlace[], options?: {
+  reach?: [number,number]
+  material?: MatureMaterial
+}): {
+  group: Group
+  triangles: [number,number,number][]
+  update(camera: Camera, seconds?: number, wind?: {x:number,z:number}): number
+  dispose(): void
+}

@@ -8,20 +8,27 @@ function classic(map,wind,eye,band){
     Object.assign(s.uniforms,{gust:{value:wind},observer:{value:eye},limits:{value:band}})
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
       attribute float loose;
+      varying float layer;
       attribute vec4 base;
       uniform vec4 gust;
       uniform vec3 observer;
       varying float rangeAt;`)
     .replace('#include <begin_vertex>',`#include <begin_vertex>
+      layer=loose;
       rangeAt=distance(base.xyz,observer)/base.w;
       float h=max(0.,position.y-base.y), t=gust.w, phase=dot(base.xz,vec2(.17,.23));
       float bend=h*h*.0012*sin(.9*t+phase)+.006*h*sin(t*2.+position.x*.7+phase);
-      transformed.xz+=gust.xz*(bend+.035*loose*sin(7.*t+position.z*5.));`)
+      transformed.xz+=gust.xz*(bend+.035*max(loose,0.)*sin(7.*t+position.z*5.));`)
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
       uniform vec2 limits;
+      varying float layer;
       varying float rangeAt;`)
     .replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
       float cut=.88+.24*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      if(layer<0.){
+        float noise=fract(37.17*cut);
+        if(layer < -2.5 ? noise>=-3.-layer : noise< -1.-layer)discard;
+      }
       if(rangeAt<=limits.x*cut||rangeAt>limits.y*cut)discard;
       if(!gl_FrontFacing) diffuseColor.rgb*=vec3(1.18,1.12,1.4);`)
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,',`
@@ -44,7 +51,8 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
   const rows=places.map(({at,tree=0,turn=0,scale=1,tall=1,tone=1})=>{
     if(!shapes[tree]||!(scale>0&&tall>0))throw new RangeError('Invalid grove placement')
     const matrix=new T.Matrix4().makeRotationY(turn).scale(new T.Vector3(scale,scale*tall,scale)).setPosition(...at)
-    return {root:new T.Vector3(...at),tree,matrix,scale,tone,first:-1,end:-1,runs:[]}
+    return {root:new T.Vector3(...at),tree,matrix,scale,tone,first:-1,end:-1,runs:[],
+      sin:Math.sin(turn),cos:Math.cos(turn),half:trees[tree].height*.62*scale}
   })
   const levels=[...reach,Infinity].map((upTo,l)=>{
     const vertexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].attributes.position.count,0)
@@ -71,6 +79,23 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     group.add(mesh)
     return {upTo,mesh}
   })
+  // The two views cover the same screen pixels. Dither between them
+  // with the squared direction cosines, mirroring the reverse views.
+  function face(row,i){
+    const dx=eye.x-row.root.x,dz=eye.z-row.root.z,d=Math.hypot(dx,dz)||1
+    const x=dz/d,z=-dx/d,side=x*row.sin+z*row.cos,front=x*row.cos-z*row.sin
+    const g=levels[2].mesh.geometry.attributes
+    for(let j=0;j<8;j++){
+      const k=i*8+j,right=j%4>=2,view=j>>2
+      const w=right?row.half:-row.half,flip=view?side<0:front<0
+      g.position.setX(k,row.root.x+x*w);g.position.setZ(k,row.root.z+z*w)
+      const u=(row.tree%width)*tile+view*512+(right!==flip?510:2)
+      g.uv.setX(k,u/stride)
+      g.loose.setX(k,-1-view*2-side*side)
+      g.normal.setXYZ(k,(x*w/row.half-z)*.64,.42,(z*w/row.half+x)*.64)
+    }
+    g.position.needsUpdate=g.uv.needsUpdate=g.normal.needsUpdate=g.loose.needsUpdate=true
+  }
   const triangles=shapes.map(level=>level.map(g=>g.index.count/3))
   return {group,triangles,
     update(camera,seconds=0,air){
@@ -80,6 +105,7 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
       for(let i=0;i<rows.length;i++){
         const row=rows[i],d=row.root.distanceTo(eye)/row.scale,first=row.first,end=row.end
         overlap(row,levels,d<=reach[0]?0:d<=reach[1]?1:2,d)
+        if(row.end===2)face(row,i)
         if(first!==row.first||end!==row.end)changed++
       }
       if(changed)for(let l=0;l<3;l++){

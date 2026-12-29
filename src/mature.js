@@ -159,17 +159,7 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
   }
   const woodForm={...f,branchRatio:1.35,ridge:(...args)=>bark(f,...args),sides:n=>n.radius>.22?136:n.radius>.08?24:5}
   // Subdivide only the lower stem for centimetre-scale relief.
-  const dense=nodes.slice()
-  for(let i=1;i<=7;i++){
-    const a=nodes[i-1], b=nodes[i]
-    let parent=i-1
-    for(let j=1;j<17;j++){
-      const t=j/17
-      parent=dense.push({parent,p:a.p.clone().lerp(b.p,t),dir:a.dir.clone().lerp(b.dir,t).normalize(),
-        radius:a.radius+(b.radius-a.radius)*t,kids:[]})-1
-    }
-    dense[i]={...b,parent}
-  }
+  const dense=subdivideStem(nodes,17)
   const g=limbs(dense,woodForm)
   const wood={position:Array.from(g.attributes.position.array),color:Array.from(g.attributes.color.array)}
   const tree={kind,height,season,wood,twigs,instances,leafCount:season==='winter'?0:32*count,
@@ -181,3 +171,18 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
 }
 
 export const frames=new WeakMap()
+
+export function subdivideStem(nodes,steps){
+  const dense=nodes.slice()
+  for(let i=1;i<=7;i++){
+    const a=nodes[i-1], b=nodes[i]
+    let parent=i-1
+    for(let j=1;j<steps;j++){
+      const t=j/steps
+      parent=dense.push({parent,p:a.p.clone().lerp(b.p,t),dir:a.dir.clone().lerp(b.dir,t).normalize(),
+        radius:a.radius+(b.radius-a.radius)*t,kids:[]})-1
+    }
+    dense[i]={...b,parent}
+  }
+  return dense
+}
