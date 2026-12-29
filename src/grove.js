@@ -2,7 +2,9 @@
 // leaves let the light through. Metres, y up. Needs only Three.js and trees from `weedsjs/trees`.
 import * as THREE from 'three'
 import {overlap} from './grove-range.js'
-export {createMatureGrove} from './mature-grove.js'
+import {frames} from './mature.js'
+export {createMatureGrove}
+import {createMatureGrove} from './mature-grove.js'
 import {growTree} from './trees.js'
 
 /** Reach of the details in metres for a tree of ordinary size. */
@@ -128,7 +130,9 @@ function moving(source,shared,glow,band){
  * A level may bring its own `wood` and `leaves` materials. `cull` draws only the trees that the camera of `update` can see,
  * while shadow maps still get all of them.
  */
-export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=false}={}){
+export function createGrove(species,places,options={}){
+  if(frames.has(species[0]))return createMatureGrove(species,places,options)
+  const {wood,leaves,glow=.8,slack=.12,cull=false}=options
   if(!species.length||species.some(l=>!l.length||l.some((v,i)=>!(v.upTo>(i?l[i-1].upTo:0)))||l.at(-1).upTo!==Infinity))throw new RangeError('Levels need a rising reach that ends with Infinity')
   if(places.some(p=>!species[p.tree??0]))throw new RangeError('A place names a tree that does not exist')
   if(species.some(l=>l.some(v=>!v.card&&(!(v.wood??wood)||!(v.leaves??leaves)))))throw new RangeError('A grove needs a material for wood and one for leaves')

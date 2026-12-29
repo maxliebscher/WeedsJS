@@ -9,6 +9,7 @@ export interface GroveLevel {
   leaves?: Material
 }
 export function growLevels(form?: string, options?: TreeOptions, reach?: Record<string, number>): GroveLevel[]
+export function createGrove(...args: Parameters<typeof createMatureGrove>): ReturnType<typeof createMatureGrove>
 export function createGrove(species: (GroveLevel | {
   card: {geometry: BufferGeometry, material: Material, shadow?: Material}
   upTo: number

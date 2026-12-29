@@ -33,6 +33,10 @@ function framework(f,h,r,shape,wind,neighbours) {
     }}
   const nodes=skeleton(form,r), tips=[]
   const scale=h*f.girth/nodes[0].radius
+  if(poll){
+    // Repeated cutting leaves a swollen head under the new rods.
+    for(let i=16;i<=19;i++)nodes[i].radius*=i===17||i===18?1.52:1.16
+  }
   for(const n of nodes){
     n.radius*=scale
     if(!n.kids.length && n.p.y>h*.21 && (!poll||n.p.y>h*.54)) tips.push(n)
@@ -139,6 +143,11 @@ function spray(f,r,season){
 
 export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(age/70),season='summer',shape='natural',wind=[0,0],neighbours=[],form={}}={}){
   const f={...matureForms[kind],...form}, r=stream(seed)
+  if(!['natural','pollard','clipped'].includes(shape)||!['spring','summer','autumn','winter'].includes(season))
+    throw new RangeError('Unknown shape or season')
+  if(!(f.spread>0&&f.girth>0&&f.leaf?.[1]>0&&f.leader>=.21&&f.outline?.length>=3))
+    throw new RangeError('Incomplete mature form')
+  f.girth*=Math.pow(age/70,.18)
   if(!f.leaf||!(height>0&&Number.isFinite(height)&&age>0))throw new RangeError('Check tree form, height and age')
   const frame=framework(f,height,r,shape,wind,neighbours)
   const {nodes,tips,centre,width,depth}=frame

@@ -103,7 +103,26 @@ export function matureLevels(tree,pixels,stride,ox,oy){
     }
     // Keep an explicit curved blade and the supporting axis on the first
     // spray of each cushion. The rest of the shoot uses the projected mesh.
-    if(!level){
+    if(!tree.leafCount&&level<2){
+      // A subpixel bare twig baked into a cutout swells to a broad stripe.
+      // Keep its physical width and sample complete five-axis sprays.
+      c.set(woodForm.bark)
+      const count=Math.min(tree.instances.length,Math.floor(((level?8000:60000)-index.length/3)/10))
+      for(let i=0;i<count;i++){
+        const [id,x,y,z,yaw,pitch]=tree.instances[i]
+        mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
+        const twig=tree.twigs[id]
+        for(let j=0;j<5;j++){
+          const base=loose.length
+          for(const k of [0,1,2,3]){
+            p.fromArray(twig.position,3*(6*j+k)).applyMatrix4(mat)
+            n.set(p.x-x,.4+p.y-y,p.z-z).normalize()
+            vertex(p,n,c,1000,998,0)
+          }
+          index.push(base,base+1,base+2,base+2,base+1,base+3)
+        }
+      }
+    }else if(!level){
       for(let i=0;i<tips.length&&index.length<179900;i++){
         const [id,x,y,z,yaw,pitch,R,G,B]=tree.instances[i],t=tree.twigs[id]
         mat.makeRotationFromEuler(new Euler(pitch,yaw,0,'YXZ')).setPosition(x,y,z)
@@ -142,7 +161,7 @@ export function matureLevels(tree,pixels,stride,ox,oy){
         mat.makeRotationY(-i*Math.PI/2)
         sheet(0,0,0,size,size,2+i*512,2,508,508,false)
       }
-    }else if(!level||tree.leafCount){
+    }else if(tree.leafCount){
       const limit=Math.floor(((level?8000:60000)-index.length/3)/(level?4:6))
       const count=Math.min(limit,level?tips.length:tree.instances.length)
       for(let i=0;i<count;i++){

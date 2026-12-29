@@ -42,6 +42,7 @@ export interface TreePlace {
   turn?: number
 }
 export const treeForms: Record<string, Record<string, unknown>>
+export function growTree(form: string, options: MatureOptions & {detail:'mature'}): MatureTree
 export function growTree(form: 'willow', options?: TreeOptions & {detail?: WillowDetail}): Willow
 export function growTree(form?: string | Record<string, unknown>, options?: TreeOptions): Tree & {nodes: number}
 export function growPollard(options?: PollardOptions): Willow
