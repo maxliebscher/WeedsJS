@@ -36,6 +36,8 @@ export type MatureMaterial = (
 /** Static crown visibility is baked at construction. Use a multisampled
  * target for fractional coverage along winter shoots. */
 export interface MatureGroveOptions {
+  /** Device texture limit in texels. Defaults to 2048. */
+  maxTextureSize?: number
   /** Near to middle and middle to far in metres, before placement scale. */
   reach?: [number,number]
   material?: MatureMaterial

@@ -60,14 +60,15 @@ function support(nodes,form,h){
   for(let i=form.firstFork+1;i<original;i++){
     const n=nodes[i],parent=nodes[n.parent]
     n.span=parent.kids.length===1?(parent.span??0)+1:1
-    if(n.span<3||n.kids.length!==1)continue
+    const low=n.p.y<h*.32&&!form.drop
+    if(n.span<(low?2:3)||n.kids.length!==1)continue
     const next=nodes[n.kids[0]]
     if(!next.kids.length)continue
     const side=i%2?1:-1
-    const dir=new V(-side*n.dir.z,.42-(form.drop??0)*.35,side*n.dir.x)
+    const dir=new V(-side*n.dir.z,low?1.18:.42-(form.drop??0)*.35,side*n.dir.x)
     dir.addScaledVector(n.dir,.36).normalize()
-    const p=n.p.clone().addScaledVector(dir,step*1.35)
-    n.kids.push(nodes.push({parent:i,p,dir,kids:[],spent:n.spent})-1)
+    const p=n.p.clone().addScaledVector(dir,step*(low?1.9:1.35))
+    n.kids.push(nodes.push({parent:i,p,dir,kids:[],spent:n.spent,lateral:low})-1)
   }
   // Each living tip receives an equal share of the leaf cohorts.
   const pipe=new Float64Array(nodes.length)
@@ -84,7 +85,7 @@ function support(nodes,form,h){
   const base=h*form.girth
   for(let i=nodes.length-1;i>=0;i--){
     const n=nodes[i],flow=base*(pipe[i]/pipe[0])**(1/2.3)
-    const lever=i>form.firstFork?n.reach*(form.drop?.013:.018):0
+    const lever=i>form.firstFork?n.reach*(n.lateral?.044:form.drop?.013:.0145):0
     n.radius=Math.hypot(flow,lever)
     for(const k of n.kids)n.radius=Math.max(n.radius,nodes[k].radius*1.002)
   }
@@ -323,7 +324,7 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     const rank=Math.floor(i/tips.length),cohorts=Math.ceil(count/tips.length)
     const p=n.p.clone().lerp(nodes[n.parent].p,.84*rank/cohorts)
     const d=new V(r()-.5,r()-.48,r()-.5).addScaledVector(n.dir,.48)
-    if(f.drop)d.multiplyScalar(.72)
+    if(f.drop)d.multiplyScalar(.75)
     d.y+=.14*Math.min(1,55/age)-(f.drop??0)-.12*rank/cohorts
     d.normalize()
     const outside=Math.hypot(p.x/width,(p.y-centre)/depth,p.z/width)

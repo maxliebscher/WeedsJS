@@ -70,15 +70,20 @@ test('all forms fit the three budgets and share draw ranges',()=>{
   // A leaf must span several texels at the cluster scale. Otherwise the
   // mip chain erases the entire crown before the middle level appears.
   const {data,width}=meshes[1].material.map.image
+  assert.ok(width<=2048)
+  const shrink=3072/width
   for(const y of [514,758]){
     let occupied=0
     for(let j=y;j<y+220;j++)for(let i=778;i<998;i++){
-      if(data[(j*width+i)*4+3])occupied++
+      if(data[(Math.floor(j/shrink)*width+Math.floor(i/shrink))*4+3])occupied++
     }
     assert.ok(occupied>220*220*.12)
   }
   const near=meshes[0].geometry.attributes
   assert.ok(Object.keys(near).length<=8)
+  const slots=new Set()
+  for(let i=0;i<near.rind.count;i++)if(near.rind.getX(i)>0)slots.add(near.detail.getW(i))
+  assert.deepEqual([...slots],[0,1,2,3,4,5])
   const sky=[[],[]]
   for(let i=0;i<near.rind.count;i+=19){
     const value=near.rind.getW(i)
@@ -96,7 +101,7 @@ test('all forms fit the three budgets and share draw ranges',()=>{
     const {data,width}=relief.image
     const values=[new Set(),new Set(),new Set(),new Set()]
     for(let x=16;x<736;x++)for(let channel=0;channel<4;channel++)
-      values[channel].add(data[(row*width+x)*4+channel])
+      values[channel].add(data[(Math.floor(row/shrink)*width+Math.floor(x/shrink))*4+channel])
     assert.ok(values.every(channel=>channel.size>10))
   }
   const buffers=meshes.map(m=>m.geometry.index.array)
@@ -118,6 +123,10 @@ test('shaping, age, wind and adjacent crowns remain finite with node materials',
     assert.ok(tree.instances.length&&tree.instances.every(row=>row.every(Number.isFinite)))
     const grove=createMatureGrove([tree],[{at:[0,0,0]}],{material:matureMaterial})
     assert.ok(grove.group.children.every(m=>m.material.isNodeMaterial))
+    for(const {material} of grove.group.children){
+      assert.equal(material.map,null)
+      assert.ok(material.maskShadowNode&&material.alphaToCoverage)
+    }
     grove.dispose()
   }
   assert.throws(()=>growMatureTree('missing'),RangeError)
@@ -252,4 +261,61 @@ test('side foliage reduces sky visibility and only nearby leafy neighbours cast 
   assert.equal(rows[0].nearby.length,1)
   assert.ok(neighbourSky(rows[0].nearby,1,6,0)<neighbourSky(rows[0].nearby,-1,6,0))
   assert.equal(neighbourSky(rows[3].nearby,50,6,0),1)
+})
+
+test('invalid input fails before allocating an atlas or generating non-finite pigments',()=>{
+  for(const options of [{seed:NaN},{wind:[0]},{neighbours:[[0,1,Infinity]]},
+    ...[{floor:1},{leaf:[0,.1,1]},{coverage:NaN},{outline:[0,Infinity,0]},
+      {farTint:[1,NaN,1]},{mass:Infinity}].map(form=>({form}))]){
+    assert.throws(()=>growMatureTree('linden',{season:'autumn',...options}),RangeError)
+  }
+  const tree=growMatureTree(),place={at:[0,0,0]}
+  for(const bad of [{tree:.1},{at:[1,2]},{tone:Infinity},{turn:NaN},{scale:Infinity},{tall:NaN}]){
+    assert.throws(()=>createMatureGrove([tree],[{...place,...bad}]),RangeError)
+  }
+  for(const reach of [[32,Infinity],[32,1e9]])assert.throws(()=>createMatureGrove([tree],[place],{reach}),RangeError)
+  assert.throws(()=>createMatureGrove(Array(65).fill(tree),[place]),RangeError)
+  assert.throws(()=>createMatureGrove([tree],Array(215).fill(place)),RangeError)
+})
+
+test('custom coverage, angular seam, local wind and both shadow casters',()=>{
+  const tree=growMatureTree('linden',{seed:42,form:{coverage:undefined}})
+  const grove=createMatureGrove([tree],[{at:[0,0,0]}])
+  const [near,,far]=grove.group.children
+  assert.ok(far.material.map.image.data.some((v,i,a)=>i%4===1&&v>a[i-1]&&a[i+2]>0))
+  const {attributes:{uv,rind,position},index}=near.geometry
+  const foot=frames.get(tree).nodes[1].p
+  for(let i=0;i<index.count;i+=3){
+    const tri=index.array.subarray(i,i+3)
+    if(!tri.every(k=>rind.getX(k)&&position.getX(k)<foot.x))continue
+    const u=Array.from(tri,k=>uv.getX(k))
+    assert.ok(Math.max(...u)-Math.min(...u)<.51)
+  }
+  const camera=new PerspectiveCamera()
+  grove.group.rotation.y=Math.PI
+  grove.group.position.x=-200
+  grove.update(camera,2,{x:2,z:0})
+  assert.ok(far.visible&&!near.visible)
+  for(const m of [far.customDepthMaterial,far.customDistanceMaterial]){
+    const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',
+      fragmentShader:'#include <common>\n#include <map_fragment>\n#include <alphatest_fragment>'}
+    m.onBeforeCompile(shader)
+    assert.equal(shader.uniforms.gust.value.x,-2)
+    assert.match(shader.vertexShader,/gust.xyz/)
+    assert.match(shader.vertexShader,/normal\*detail.x/)
+    assert.match(shader.vertexShader,/transpose\(mat3\(modelViewMatrix\)\)/)
+    assert.match(shader.fragmentShader,/vDetail.xy/)
+    assert.match(shader.fragmentShader,/\.085/)
+    assert.doesNotMatch(shader.fragmentShader,/alphatest_fragment/)
+  }
+  grove.group.position.x=0
+  grove.update(camera)
+  assert.ok(near.visible&&!far.visible)
+  grove.dispose()
+})
+
+test('birch sprays droop and even the innermost autumn leaves turn gold',()=>{
+  const tree=growMatureTree('birch',{seed:42,season:'autumn'})
+  assert.ok(tree.instances.every(a=>a[6]>a[7]))
+  assert.ok(tree.instances.filter(a=>a[5]>Math.PI/2).length>.95*tree.instances.length)
 })

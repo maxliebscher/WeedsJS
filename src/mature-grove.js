@@ -16,41 +16,7 @@ const rangeGLSL=`
       float cut=.88+.24*sampleAt(gl_FragCoord.xy);
       if(rangeAt<=limits.x*cut||rangeAt>limits.y*cut)discard;`
 
-// Shadow cameras need the *viewer's* distance bands. Otherwise a fading
-// crown keeps casting its full shadow until its draw range becomes empty.
-function fadeShadow(material,eye,band){
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.observer={value:eye}
-    shader.uniforms.limits={value:band}
-    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
-      attribute vec4 base;
-      uniform vec3 observer;
-      varying float rangeAt;`)
-    .replace('#include <begin_vertex>',`#include <begin_vertex>
-      rangeAt=distance(base.xyz,observer)/base.w;`)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-      uniform vec2 limits;
-      varying float rangeAt;
-      ${hashGLSL}`)
-    .replace('#include <alphatest_fragment>',`#include <alphatest_fragment>
-      ${rangeGLSL}`)
-  }
-  return material
-}
-
-function classic(map,wind,eye,band){
-  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:1,alphaTest:.24,alphaToCoverage:!!map.userData.bare})
-  if(m.alphaToCoverage){
-    // Coverage selects colour samples. Preserve the target's opaque
-    // alpha instead of unpremultiplying the resolved colour twice.
-    m.blending=T.CustomBlending
-    m.blendSrc=T.OneFactor
-    m.blendDst=T.ZeroFactor
-    m.blendSrcAlpha=T.OneFactor
-    m.blendDstAlpha=T.OneMinusSrcAlphaFactor
-  }
-  m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{baked:{value:map.userData.baked},gust:{value:wind},observer:{value:eye},limits:{value:band}})
+function moveWood(s){
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
       varying float vTwig;
       varying float vSky;
@@ -71,13 +37,67 @@ function classic(map,wind,eye,band){
       vStem=vec4((position-base.xyz)/base.w,rind.x);
       rangeAt=distance(base.xyz,observer)/base.w;
       if(rind.x>.5&&loose==0.)transformed+=normal*detail.x*base.w*(1.-smoothstep(6.,8.,distance(observer,position)));
+      #ifdef TREE_SHADOW
+        // Far vertices store signed half-extents in the unused normal.
+        // Rebuild the plane in the light basis while retaining the
+        // viewer's blend of elevations and distance bands.
+        if(loose<0.){
+          mat3 axes=transpose(mat3(modelViewMatrix));
+          transformed=base.xyz+vec3(0.,normal.z,0.)
+            +normalize(axes[0])*normal.x+normalize(axes[1])*normal.y;
+        }
+      #endif
       float h=max(0.,position.y-base.y), t=gust.w, phase=dot(base.xz,vec2(.17,.23));
       float bend=h*h*.0012*sin(.9*t+phase)+.006*h*sin(t*2.+position.x*.7+phase);
-      transformed.xz+=gust.xz*(bend+.035*max(loose,0.)*sin(7.*t+position.z*5.));`)
+      transformed+=gust.xyz*(bend+.035*max(loose,0.)*sin(7.*t+position.z*5.));`)
+}
+
+// Shadow cameras share the viewer's distance bands and the wood motion.
+// The renderer forces alphaTest=.5 for MSAA. Use our own stroke test
+// because shadow maps are single-sampled.
+function fadeShadow(material,eye,band,wind){
+  material.defines={...material.defines,TREE_SHADOW:1}
+  material.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{gust:{value:wind},observer:{value:eye},limits:{value:band}})
+    moveWood(s)
+    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+      varying float rangeAt,layer,vTwig;
+      varying vec4 vStem,vDetail;
+      uniform vec2 limits;
+      ${hashGLSL}`)
+    .replace('#include <map_fragment>',`
+      vec2 at=vMapUv;
+      if(layer<0.){
+        float noise=sampleAt(gl_FragCoord.yx+73.);
+        if(layer < -2.5 ? noise>=-3.-layer : noise< -1.-layer)discard;
+        if(sampleAt(gl_FragCoord.xy+37.)<vStem.w)at=vDetail.xy;
+      }
+      float area=textureGrad(map,at,dFdx(vMapUv),dFdy(vMapUv)).a;
+      if((layer<0.||vStem.w<.5)&&area<(vTwig>.5?.085:.35))discard;
+      ${rangeGLSL}`)
+    .replace('#include <alphatest_fragment>','')
+  }
+  return material
+}
+
+function classic(map,wind,eye,band){
+  const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:1,alphaToCoverage:true})
+  // Coverage selects colour samples. Preserve the target's opaque
+  // alpha instead of unpremultiplying the resolved colour twice.
+  m.blending=T.CustomBlending
+  m.blendSrc=T.OneFactor
+  m.blendDst=T.ZeroFactor
+  m.blendSrcAlpha=T.OneFactor
+  m.blendDstAlpha=T.OneMinusSrcAlphaFactor
+  m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{stride:{value:map.userData.stride},baked:{value:map.userData.baked},gust:{value:wind},observer:{value:eye},limits:{value:band}})
+    moveWood(s)
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
       varying float vSky;
       varying float vTwig;
       uniform sampler2D baked;
+      uniform float stride;
+      uniform mat4 modelMatrix;
       varying vec4 vDetail;
       varying vec2 vOffset;
       uniform vec2 limits;
@@ -97,22 +117,23 @@ ${hashGLSL}      `)
         field=textureGrad(baked,coord,ddx,ddy);
         vec2 shift=(other?vOffset:vDetail.zw)*(field.b-.502)*field.a;
         vec2 target=coord-shift;
-        vec2 grid=vec2(textureSize(map,0))/256.;
+        vec2 grid=vec2(stride/256.);
         if(all(equal(floor(coord*grid),floor(target*grid))))coord=target;
         field=textureGrad(baked,coord,ddx,ddy);
         diffuseColor*=textureGrad(map,coord,ddx,ddy);
       }else{
         if(vStem.w>.5){
-          float stride=float(textureSize(map,0).x);
+          float origin=floor(vDetail.w+.5),cols=stride/1024.;
+          vec2 tile=vec2(mod(origin,cols),floor(origin/cols))*1024.;
+          coord.x=(tile.x+8.+mod(coord.x*stride-tile.x-8.,1008.))/stride;
           float strength=(1.-smoothstep(2.,7.,rangeAt))*(vStem.w>5.5?.24:1.);
-          vec3 up=mat3(viewMatrix)*vec3(0.,1.,0.);
+          vec3 up=normalize(mat3(viewMatrix)*modelMatrix[1].xyz);
           vec3 eyeDir=normalize(vViewPosition);
           vec2 ray=vec2(dot(eyeDir,cross(vNormal,up)),dot(eyeDir,up));
           // Bound parallax inside the guard texels at grazing angles.
-          coord+=ray*(texture2D(baked,coord).b-.502)*strength*vec2(9.,3.)/stride;
-          field=texture2D(baked,coord);
-          float origin=floor(vDetail.w+.5);
-          vec2 tile=vec2(mod(origin,stride),floor(origin/stride));
+          coord+=ray*(textureGrad(baked,coord,dFdx(vMapUv),dFdy(vMapUv)).b-.502)*strength*vec2(9.,3.)/stride;
+          field=textureGrad(baked,coord,dFdx(vMapUv),dFdy(vMapUv));
+
           vec2 repeatUV=mod((vDetail.yz+vDetail.zy*vec2(.09,-.18))/vec2(.72,.108),2.);
           vec2 micro=(tile+vec2(16.,908.)+(1.-abs(repeatUV-1.))*vec2(720.,108.))/stride;
           vec4 fibre=texture2D(baked,micro);
@@ -123,9 +144,12 @@ ${hashGLSL}      `)
           diffuseColor.rgb*=field.a*mix(1.,shade,strength);
           field.rg+=strength*((fibre.rg-.502)*sign(1.-repeatUV)+.88*(grit.rg-.502)*sign(1.-weave));
         }
-        diffuseColor*=texture2D(map,coord);
+        // Winter strokes carry pigment in the vertex colour. Transparent
+        // texels contribute only coverage, never a second RGB attenuation.
+        vec4 paint=textureGrad(map,coord,dFdx(vMapUv),dFdy(vMapUv));
+        diffuseColor*=vTwig>.5?vec4(vec3(1.),paint.a):paint;
         if(layer>0.&&rangeAt<7.){
-          vec4 blade=texture2D(baked,coord);
+          vec4 blade=textureGrad(baked,coord,dFdx(vMapUv),dFdy(vMapUv));
           float detailAt=(1.-smoothstep(3.,7.,rangeAt))*smoothstep(.75,1.,blade.a);
           float rib=(1.-smoothstep(.009,.036,abs(blade.r-.502)))*(1.-.72*blade.g);
           diffuseColor.rgb*=1.+detailAt*rib*vec3(1.7,1.3,.52);
@@ -136,13 +160,12 @@ ${hashGLSL}      `)
       if(vTwig>.5){
         // No stochastic holes along a connected twig. A subpixel
         // width contributes partial MSAA coverage on a solid centreline.
-        float coverage=diffuseColor.a;
-        if(coverage<.085)discard;
-        diffuseColor.a=clamp(coverage*1.35,.24,1.);
+        if(diffuseColor.a<.12)discard;
+        diffuseColor.a=clamp(diffuseColor.a*1.65,.25,1.);
       }else{
-        float alphaNoise=sampleAt(floor(coord*8192.));
-        if(diffuseColor.a<=(layer>0.?.025:.12)+.76*alphaNoise)discard;
-        diffuseColor.a=1.;
+        float edge=layer>0.?.025:.12;
+        if(diffuseColor.a<=edge)discard;
+        diffuseColor.a=clamp((diffuseColor.a-edge)/(layer>0.?.56:.76),0.,1.);
       }
       if(layer<0.){
         // A flat elevation cannot shadow its interior like a volume.
@@ -160,7 +183,7 @@ ${rangeGLSL}
         vec2 slope=(field.rg-.502)*2.;
         normal=normalize(vec3(slope,sqrt(max(.05,1.-dot(slope,slope)))));
       }else if(vStem.w>.5){
-        vec3 up=mat3(viewMatrix)*vec3(0.,1.,0.);
+        vec3 up=normalize(mat3(viewMatrix)*modelMatrix[1].xyz);
         vec3 tangent=cross(normal,up);
         normal=normalize(normal+2.1*((field.r-.502)*tangent+(field.g-.502)*up));
       }`)
@@ -177,27 +200,55 @@ ${rangeGLSL}
 
 // Static placements share one index buffer per range, across all species.
 // Only the visible index runs are recopied when a tree crosses a boundary.
-export function createMatureGrove(trees,places,{reach=[32,110],material=classic}={}){
+export function createMatureGrove(trees,places,{reach=[32,110],material=classic,maxTextureSize=2048}={}){
   if(!trees.length||!places.length||reach.length!==2||!(reach[0]>0&&reach[1]>reach[0]))throw new RangeError('Expected trees, placements and two rising distances')
+  if(!reach.every(Number.isFinite)||reach[1]>=1e9||!Number.isInteger(maxTextureSize)||maxTextureSize<2048||
+    trees.length>25||places.length>64)throw new RangeError('Check reach, texture limit and grove batch size')
+  for(const {tree=0,at,scale=1,tall=1,tone=1,turn=0} of places){
+    if(!Number.isInteger(tree)||!trees[tree]||!Array.isArray(at)||at.length!==3||
+      ![...at,scale,tall,scale*tall,tone,turn].every(v=>Number.isFinite(v)&&Number.isFinite(Math.fround(v)))||
+      !(scale>0&&tall>0&&tone>=0))throw new RangeError('Invalid grove placement')
+  }
   const width=Math.ceil(Math.sqrt(trees.length)),stride=width*tile
-  const pixels=new Uint8Array(stride*stride*4)
-  const maps={far:new Uint8Array(pixels.length),depth:new Uint8Array(pixels.length),relief:new Uint8Array(pixels.length)}
-  const shapes=trees.map((tree,i)=>matureLevels(tree,pixels,stride,i%width*tile,Math.floor(i/width)*tile,maps))
+  let size=tile
+  while(width*size>maxTextureSize)size/=2
+  const side=width*size
+  function buffers(n){
+    const rgba=()=>new Uint8Array(n*n*4)
+    return {pixels:rgba(),far:rgba(),depth:rgba(),relief:rgba()}
+  }
+  // Bake one full tile at a time. On smaller devices pack a lower mip
+  // without changing the UV layout or allocating a full-size atlas.
+  const maps=buffers(side),scratch=buffers(tile)
+  const shapes=trees.map((tree,i)=>{
+    const x=i%width,y=Math.floor(i/width)
+    for(const data of Object.values(scratch))data.fill(0)
+    const levels=matureLevels(tree,scratch.pixels,tile,0,0,scratch)
+    for(const [key,data] of Object.entries(scratch)){
+      const src=size===tile?data:coverageMips(data,tile)[Math.log2(tile/size)].data
+      for(let j=0;j<size;j++)maps[key].set(src.subarray(j*size*4,(j+1)*size*4),4*((y*size+j)*side+x*size))
+    }
+    for(const {attributes:{uv,detail,rind}} of levels)for(let k=0;k<uv.count;k++){
+      uv.setXY(k,(x+uv.getX(k))/width,(y+uv.getY(k))/width)
+      if(rind.getX(k)>.5)detail.setW(k,i)
+    }
+    return levels
+  })
   function texture(data,coverage){
-    const map=new T.DataTexture(data,stride,stride)
+    const map=new T.DataTexture(data,side,side)
+    map.userData.stride=stride
     map.anisotropy=coverage?4:1
-    if(coverage)map.mipmaps=coverageMips(data,stride)
+    if(coverage)map.mipmaps=coverageMips(data,side)
     map.generateMipmaps=!coverage
     map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true
     return map
   }
-  const map=texture(pixels,true),far=texture(maps.far,true)
+  const map=texture(maps.pixels,true),far=texture(maps.far,true)
   far.userData.bare=map.userData.bare=trees.some(tree=>!tree.leafCount)
   map.userData.baked=texture(maps.relief,false)
   far.userData.baked=texture(maps.depth,true)
   const wind=new T.Vector4(),eye=new T.Vector3(),group=new T.Group()
   const rows=places.map(({at,tree=0,turn=0,scale=1,tall=1,tone=1})=>{
-    if(!shapes[tree]||!(scale>0&&tall>0))throw new RangeError('Invalid grove placement')
     const matrix=new T.Matrix4().makeRotationY(turn).scale(new T.Vector3(scale,scale*tall,scale)).setPosition(...at)
     return {weights:new Float64Array(6),tall,root:new T.Vector3(...at),tree,matrix,scale,tone,first:-1,end:-1,runs:[],
       sin:Math.sin(turn),cos:Math.cos(turn),half:trees[tree].height*.62*scale}
@@ -235,8 +286,8 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
     const band=new T.Vector2(l?reach[l-1]:-1,Number.isFinite(upTo)?upTo:1e10)
     const mesh=new T.Mesh(g,material(l===2?far:map,wind,eye,band))
     if(material===classic){
-      mesh.customDepthMaterial=fadeShadow(new T.MeshDepthMaterial(),eye,band)
-      mesh.customDistanceMaterial=fadeShadow(new T.MeshDistanceMaterial(),eye,band)
+      mesh.customDepthMaterial=fadeShadow(new T.MeshDepthMaterial(),eye,band,wind)
+      mesh.customDistanceMaterial=fadeShadow(new T.MeshDistanceMaterial(),eye,band,wind)
     }
     mesh.frustumCulled=false;mesh.visible=false;mesh.castShadow=mesh.receiveShadow=true
     group.add(mesh)
@@ -265,17 +316,23 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic}
         (front*f.x+side*f.z)*f.r*scale,(d*f.h-dy*(front*f.z-side*f.x)*f.r)/r*scale)
       g.rind.setXYZ(k,view?weights[5]/(weights[4]+weights[5]||1):0,(front*other.x+side*other.z)*other.r*scale,
         (d*other.h-dy*(front*other.z-side*other.x)*other.r)/r*scale)
-      g.normal.setXYZ(k,-z*d/r,dy/r,x*d/r)
+      g.normal.setXYZ(k,w,v,h)
     }
     g.position.needsUpdate=g.uv.needsUpdate=g.normal.needsUpdate=g.loose.needsUpdate=true
     g.rind.needsUpdate=g.detail.needsUpdate=true
   }
+  const inverse=new T.Matrix4(),localWind=new T.Vector3()
   const previousEye=new T.Vector3(Infinity,Infinity,Infinity)
   const triangles=shapes.map(level=>level.map(g=>g.index.count/3))
   return {group,triangles,
     update(camera,seconds=0,air){
-      wind.set(air?.x??1,0,air?.z??.4,seconds)
-      camera.updateWorldMatrix(true,false);eye.setFromMatrixPosition(camera.matrixWorld);group.worldToLocal(eye)
+      if(!Number.isFinite(seconds)||!Number.isFinite(air?.x??1)||!Number.isFinite(air?.z??.4))throw new RangeError('Invalid wind or time')
+      group.updateWorldMatrix(true,false)
+      inverse.copy(group.matrixWorld).invert()
+      localWind.set(air?.x??1,0,air?.z??.4).applyMatrix4(inverse)
+      const e=inverse.elements
+      wind.set(localWind.x-e[12],localWind.y-e[13],localWind.z-e[14],seconds)
+      camera.updateWorldMatrix(true,false);eye.setFromMatrixPosition(camera.matrixWorld);eye.applyMatrix4(inverse)
       if(previousEye.equals(eye))return 0
       previousEye.copy(eye)
       let changed=0

@@ -1,9 +1,9 @@
 import {MeshSSSNodeMaterial,DoubleSide,CustomBlending,OneFactor,ZeroFactor,OneMinusSrcAlphaFactor} from 'three/webgpu'
-import {Fn,attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionViewDirection,cameraViewMatrix,float,vec4} from 'three/tsl'
+import {Fn,attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionViewDirection,modelViewMatrix,float,vec4} from 'three/tsl'
 
 /** Pass as the material option with WebGPURenderer, including its WebGL backend. */
 export function matureMaterial(map,wind,eye,band){
-  const m=new MeshSSSNodeMaterial({map,vertexColors:true,side:DoubleSide,roughness:1,alphaTest:.24})
+  const m=new MeshSSSNodeMaterial({vertexColors:true,side:DoubleSide,roughness:1})
   const base=attribute('base','vec4'),loose=attribute('loose','float')
   const air=uniform(wind),observer=uniform(eye),limits=uniform(band)
   const h=positionLocal.y.sub(base.y).max(0),t=air.w,phase=base.xz.dot(vec2(.17,.23))
@@ -15,7 +15,16 @@ export function matureMaterial(map,wind,eye,band){
   const detail=attribute('detail','vec4'),rind=attribute('rind','vec4')
   m.aoNode=rind.w.abs()
   const far=band.y>1e9,baked=map.userData.baked
-  if(!far){
+  if(far){
+    // Far normals come from the depth atlas, leaving the vertex
+    // normal available for signed quad extents in the shadow pass.
+    const size=attribute('normal','vec3')
+    const axes=modelViewMatrix.transpose()
+    const right=axes.mul(vec4(1,0,0,0)).xyz.normalize()
+    const up=axes.mul(vec4(0,1,0,0)).xyz.normalize()
+    m.castShadowPositionNode=base.xyz.add(vec3(0,size.z,0))
+      .add(right.mul(size.x)).add(up.mul(size.y)).add(air.xyz.mul(sway.add(branch)))
+  }else{
     const shift=detail.x.mul(base.w).mul(observer.sub(positionLocal).length().smoothstep(6,8).oneMinus())
     m.positionNode=m.positionNode.add(normalLocal.mul(shift))
   }
@@ -24,7 +33,7 @@ export function matureMaterial(map,wind,eye,band){
     const v=q.add(q.dot(q.yzx.add(19.19)))
     return fract(v.x.add(v.y).mul(v.z))
   }
-  let maskUV=uv()
+  const width=map.userData.stride
   const cut=sampleAt(screenCoordinate.xy).mul(.24).add(.88)
   const noise=sampleAt(screenCoordinate.yx.add(73))
   const visible=loose.lessThan(-2.5).select(noise.lessThan(loose.negate().sub(3)),noise.greaterThanEqual(loose.negate().sub(1)))
@@ -36,20 +45,23 @@ export function matureMaterial(map,wind,eye,band){
     const offset=other.select(rind.yz,detail.zw)
     const field=texture(baked,coord).grad(uv().dFdx(),uv().dFdy())
     const target=coord.sub(offset.mul(field.b.sub(.502)).mul(field.a))
-    const tiles=map.image.width/256
+    const tiles=width/256
     const inside=target.mul(tiles).floor().equal(coord.mul(tiles).floor())
     const at=inside.all().select(target,coord)
     const normal=texture(baked,at).grad(uv().dFdx(),uv().dFdy()).rg.sub(.502).mul(2)
     m.normalNode=vec3(normal,float(1).sub(normal.dot(normal)).max(.05).sqrt()).normalize()
-    maskUV=at
     const shadow=Fn(builder=>builder.renderer.shadowMap.enabled?vec3(.69,.75,.75):vec3(1))()
     m.colorNode=texture(map,at).grad(uv().dFdx(),uv().dFdy()).mul(vec4(tint.mul(shadow),1))
   }else{
     const wood=rind.x.greaterThan(.5)
-    const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz
-    const width=map.image.width
+    const up=modelViewMatrix.mul(vec4(0,1,0,0)).xyz.normalize()
+    const cols=width/1024
     const origin=detail.w.add(.5).floor()
-    const tile=vec2(origin.mod(width),origin.div(width).floor())
+    const tile=vec2(origin.mod(cols),origin.div(cols).floor()).mul(1024)
+    const start=tile.x.add(8)
+    const wrapped=uv().x.mul(width).sub(start).mod(1008).add(start).div(width)
+    const barkUV=vec2(wrapped,uv().y)
+    const read=(tex,at)=>texture(tex,at).grad(uv().dFdx(),uv().dFdy())
     const coord=detail.yz.add(detail.zy.mul(vec2(.09,-.18))).div(vec2(.72,.108))
     function grain(at){
       const repeat=at.mod(2)
@@ -61,9 +73,9 @@ export function matureMaterial(map,wind,eye,band){
     const strength=d.smoothstep(2,7).oneMinus().mul(rind.x.greaterThan(5.5).select(.24,1))
     const tangent=normalViewGeometry.cross(up)
     const ray=vec2(positionViewDirection.dot(tangent),positionViewDirection.dot(up))
-    const offset=ray.mul(texture(baked).b.sub(.502)).mul(strength).mul(vec2(9,3)).div(width)
-    const at=wood.select(uv().add(offset),uv())
-    const field=texture(baked,at)
+    const offset=ray.mul(read(baked,barkUV).b.sub(.502)).mul(strength).mul(vec2(9,3)).div(width)
+    const at=wood.select(barkUV.add(offset),uv())
+    const field=read(baked,at)
     const slope=field.rg.sub(.502).add(fibre.slope.add(grit.slope.mul(.88)).mul(strength))
     const delta=tangent.mul(slope.x).add(up.mul(slope.y))
     m.normalNode=wood.select(normalViewGeometry.add(delta.mul(2.1)).normalize(),normalViewGeometry)
@@ -74,21 +86,23 @@ export function matureMaterial(map,wind,eye,band){
     const rib=field.r.sub(.502).abs().smoothstep(.009,.036).oneMinus().mul(field.g.mul(.72).oneMinus())
     const pigment=tint.mul(vec3(1.7,1.3,.52).mul(blade).mul(rib).add(1))
     const opacity=field.b.smoothstep(.18,.48).oneMinus().mul(blade).oneMinus()
-    m.colorNode=texture(map,at).mul(vec4(wood.select(vec3(ao),pigment),opacity))
+    m.colorNode=read(map,at).mul(vec4(wood.select(vec3(ao),pigment),opacity))
   }
-  const cutout=sampleAt(maskUV.mul(8192).floor()).mul(.76).add(loose.greaterThan(0).select(.025,.12))
-  if(map.userData.bare){
-    const twig=rind.w.lessThan(0),alpha=m.colorNode.a
-    m.alphaToCoverage=true
-    m.blending=CustomBlending
-    m.blendSrc=OneFactor
-    m.blendDst=ZeroFactor
-    m.blendSrcAlpha=OneFactor
-    m.blendDstAlpha=OneMinusSrcAlphaFactor
-    m.alphaTest=0
-    m.maskNode=m.maskNode.and(alpha.greaterThan(twig.select(.085,cutout)))
-    m.colorNode=vec4(m.colorNode.rgb,twig.select(alpha.mul(1.35).clamp(.24,1),1))
-  }else m.alphaTestNode=cutout
+  // The graph owns the sole colour/alpha lookup. Setting material.map
+  // as well would multiply another, unshifted sample into shadow alpha.
+  const twig=rind.w.lessThan(0),alpha=m.colorNode.a
+  const edge=loose.greaterThan(0).select(.025,.12)
+  m.alphaToCoverage=true
+  m.blending=CustomBlending
+  m.blendSrc=OneFactor
+  m.blendDst=ZeroFactor
+  m.blendSrcAlpha=OneFactor
+  m.blendDstAlpha=OneMinusSrcAlphaFactor
+  m.maskShadowNode=m.maskNode.and(alpha.greaterThan(twig.select(.085,.35)))
+  m.maskNode=m.maskNode.and(alpha.greaterThan(twig.select(.12,edge)))
+  const pigment=far?m.colorNode.rgb:twig.select(vec3(1),m.colorNode.rgb)
+  const leaf=alpha.sub(edge).div(loose.greaterThan(0).select(.56,.76)).clamp(0,1)
+  m.colorNode=vec4(pigment,twig.select(alpha.mul(1.65).clamp(.25,1),leaf))
   m.specularIntensityNode=loose.equal(0).select(0,1)
   // Only the moving parts of a spray transmit light.
   m.thicknessPowerNode=float(4)

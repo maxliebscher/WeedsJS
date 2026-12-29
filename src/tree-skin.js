@@ -111,10 +111,10 @@ function bridge(a,b,faces,skip){
 
 // A side shoot takes over a sector of the parent wall. Its first loop
 // is the boundary of the opening, including the two saddle edges.
-export function treeSkin(nodes,f,level=-1,detail=2){
+export function treeSkin(nodes,f,level=-1,detail=2,limit){
   const offline=level<0,mid=level===1
   const points=[],faces=[],radii=[],children=nodes.map(()=>[])
-  const keep=mid?205:offline?Infinity:1150
+  const keep=limit??(mid?205:offline?Infinity:1150)
   const order=nodes.map((_,i)=>i).sort((a,b)=>nodes[b].radius-nodes[a].radius)
   const active=new Set(order.slice(0,keep))
   for(let i=1;i<nodes.length;i++){
@@ -203,6 +203,13 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     }
   }
   grow(0,null,new V(1,0,0))
+  // Thick, old limbs need more ring vertices. Reserve space for
+  // foliage by reducing whole terminal subtrees before subdivision.
+  const budget=mid?3900:36000
+  if(!offline&&faces.length>3*budget&&keep>8){
+    const smaller=Math.max(8,Math.floor(keep*budget*3/faces.length*.94))
+    return treeSkin(nodes,f,level,detail,smaller)
+  }
   // Relax the cage before displacing it. Refine both sides of each
   // selected edge, including the transition to unrefined outer limbs.
   function relax(weight){
@@ -260,9 +267,6 @@ export function treeSkin(nodes,f,level=-1,detail=2){
     }
     relax(.36);relax(-.18)
   }
-  // Reduce the whole cage for very old trees. Cutting a triangle buffer
-  // at the budget boundary would leave a hole through the stem.
-  if(level===0&&detail&&faces.length>3*36000)return treeSkin(nodes,f,level,detail-1)
   // Relaxation can otherwise pull the terminal cap away from the
   // instance pivot. Keep a little overlap with the woody axis.
   for(const [i,p] of terminals)points[i].copy(p)
