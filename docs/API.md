@@ -785,9 +785,19 @@ Both materials use the same generated height field. Its channels store
 two signed normal components, height and ambient visibility. A second
 sample supplies fine fibre relief. Surface parallax fades out by 7 m and
 mesh displacement by 8 m. Bark has unit roughness and no specular lobe.
-Twig masks use a hash anchored in atlas coordinates so the coverage test
-travels with a shoot. Subpixel motion can still cause shimmer. In winter
-the masks trace the internodes themselves.
+Summer cutouts use an atlas-space hash. Bare twigs use tapered,
+width-weighted strokes and alpha-to-coverage. Enable antialiasing on
+the renderer, or use a multisampled render target. A single-sample
+target loses the fractional edge coverage. The winter material still
+uses depth testing and shares the wood draw.
+
+The grove bakes visibility when the live tree enters the distance
+renderer. Each bud and branch vertex samples a three-dimensional field of
+projected leaf area. Neighbouring crown ellipsoids reduce the light at
+each placed vertex. Both materials attenuate ambient light more strongly
+than direct light and filter shaded colour using the form's transmission.
+Wind animation leaves this static approximation in place.
+Rebuild the grove after changing placement, pruning or season.
 
 For a single directional shadow, budget up to three colour draws and
 three caster draws for the grove. The example uses one more for the

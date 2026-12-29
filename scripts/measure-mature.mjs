@@ -1,6 +1,7 @@
 // Fixed framing isolates the cost and appearance of a level change from
 // perspective, sky coverage and the changing footprint of the whole tree.
 import {chromium} from 'playwright'
+import {writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 
 const browser=await chromium.launch({
@@ -18,16 +19,58 @@ try{
   })
   await page.goto('http://trees.test/')
   const dolly=process.argv.includes('--dolly')
-  const results=await page.evaluate(async dolly=>{
+  const flicker=process.argv.includes('--flicker')
+  const capture=flicker&&!!process.env.FRAMES
+  if(capture)await page.exposeFunction('saveFrame',(i,uri)=>
+    writeFile(process.env.FRAMES+'/'+i+'.png',Buffer.from(uri.split(',')[1],'base64')))
+  const results=await page.evaluate(async ({dolly,flicker,capture})=>{
     const T=await import('three')
     const {growTree,matureForms}=await import('/src/trees.js')
     const {createGrove}=await import('/src/grove.js')
-    const renderer=new T.WebGLRenderer({alpha:true,preserveDrawingBuffer:true})
-    const w=300,h=340,pixels=new Uint8Array(w*h*4)
+    const renderer=new T.WebGLRenderer({antialias:flicker,alpha:true,preserveDrawingBuffer:true})
+    const w=flicker?480:300,h=flicker?320:340,pixels=new Uint8Array(w*h*4)
     renderer.setSize(w,h)
     const scene=new T.Scene()
     const {lightGrove}=await import('/lab/mature-light.js')
     const {ground,sun}=lightGrove(T,renderer,scene)
+    if(flicker){
+      const tree=growTree('linden',{seed:42,height:18,age:70,season:'winter',detail:'mature'})
+      const grove=createGrove([tree],[{at:[0,0,0]}])
+      scene.add(grove.group)
+      const camera=new T.PerspectiveCamera(54,16/9,.02,1200)
+      camera.setViewOffset(1600,900,520,165,w,h)
+      const rows=[],count=w*h,previous=new Float32Array(count),before=new Float32Array(count)
+      const wind={x:0,z:0},gl=renderer.getContext()
+      // The tree is still and stays in the near band. Reuse its shadow.
+      renderer.shadowMap.autoUpdate=false
+      renderer.shadowMap.needsUpdate=true
+      for(let frame=0;frame<60;frame++){
+        const d=20+.01*frame
+        camera.position.set(0,1.65,d)
+        camera.lookAt(0,8.05,0)
+        grove.update(camera,0,wind)
+        renderer.render(scene,camera)
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+        let area=0,flickerEnergy=0,spikes=0
+        for(let i=0;i<count;i++){
+          const r=pixels[i*4],g=pixels[i*4+1],b=pixels[i*4+2]
+          const y=.2126*r+.7152*g+.0722*b
+          if((r-201)**2+(g-209)**2+(b-215)**2>65**2)area++
+          if(frame>=2){
+            const residual=previous[i]-.5*(before[i]+y)
+            flickerEnergy+=residual**2
+            if(Math.abs(residual)>32)spikes++
+          }
+          before[i]=previous[i]
+          previous[i]=y
+        }
+        rows.push([frame,d,area,Math.sqrt(flickerEnergy/count),spikes*100/count])
+        if(capture)await window.saveFrame(frame,renderer.domElement.toDataURL())
+      }
+      grove.dispose()
+      renderer.dispose()
+      return rows
+    }
     scene.remove(ground)
     scene.background=null
     sun.shadow.mapSize.set(1024,1024)
@@ -67,8 +110,15 @@ try{
     }
     renderer.dispose()
     return rows
-  },dolly)
-  for(const {kind,triangles,levels} of results){
+  },{dolly,flicker,capture})
+  if(flicker){
+    console.log('Frame, distance, covered pixels, three-frame RMS and percent above 32 (last two centred one frame earlier)')
+    for(const row of results)console.log(row.map(v=>v.toFixed(3)).join(' '))
+    const samples=results.slice(2)
+    console.log('RMS',Math.sqrt(samples.reduce((v,r)=>v+r[3]**2,0)/samples.length),
+      'spikes',samples.reduce((v,r)=>v+r[4],0)/samples.length,
+      'peak area step',Math.max(...results.slice(1).map((r,i)=>100*Math.abs(r[2]/results[i][2]-1))))
+  }else for(const {kind,triangles,levels} of results){
     if(dolly){
       console.log('Distance (m), normalized area, red, green, blue, luma')
       for(const [i,row] of levels.entries())console.log(90+i*.5,row.map(v=>v.toFixed(2)).join(' '))

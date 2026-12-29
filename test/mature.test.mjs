@@ -5,6 +5,8 @@ import {growMatureTree,matureForms,growTree} from '../src/trees.js'
 import {createMatureGrove,createGrove} from '../src/grove.js'
 import {matureMaterial} from '../src/grove-nodes.js'
 
+import {crownLight,crownVolumes,neighbourSky} from '../src/crown-light.js'
+import {Vector3} from 'three'
 import {frames} from '../src/mature.js'
 import {treeSkin} from '../src/tree-skin.js'
 import {coverageMips} from '../src/mature-distance.js'
@@ -32,6 +34,12 @@ test('season preserves twig transforms and suppresses blades in winter',()=>{
   const [near,mid,far]=bare.triangles[0]
   assert.ok(near<=60000&&mid<=6000&&far===4)
   // Bare sprays must survive minification, even without any blades.
+  for(const mesh of bare.group.children){
+    assert.equal(mesh.material.alphaToCoverage,true)
+    assert.ok(Object.keys(mesh.geometry.attributes).length<=8)
+    const rind=mesh.geometry.attributes.rind
+    assert.ok(rind.array.some((v,i)=>i%4===3&&v<0))
+  }
   const winter=bare.group.children[0].material.map
   for(const level of [0,2,4]){
     const {width,data}=winter.mipmaps[level]
@@ -68,6 +76,18 @@ test('all forms fit the three budgets and share draw ranges',()=>{
       if(data[(j*width+i)*4+3])occupied++
     }
     assert.ok(occupied>220*220*.12)
+  }
+  const near=meshes[0].geometry.attributes
+  assert.ok(Object.keys(near).length<=8)
+  const sky=[[],[]]
+  for(let i=0;i<near.rind.count;i+=19){
+    const value=near.rind.getW(i)
+    assert.ok(value>0&&value<=1)
+    sky[Number(near.rind.getX(i)===0)].push(value)
+  }
+  for(const values of sky){
+    assert.ok(values.some(v=>v<.35))
+    assert.ok(values.some(v=>v>.85))
   }
   const relief=meshes[0].material.map.userData.baked
   assert.equal(relief,meshes[1].material.map.userData.baked)
@@ -215,4 +235,21 @@ test('winter axes share the summer buds, with paired stalks on horse chestnut',(
     const d=Math.hypot(...centre(count,0).map((v,i)=>v-centre(count+1,0)[i]))
     assert.ok(kind==='linden'?d>.04:d<.004)
   }
+})
+
+
+test('side foliage reduces sky visibility and only nearby leafy neighbours cast shade',()=>{
+  const shoot=[0,0,6,0,0,0]
+  const tree={height:12,leafCount:32,instances:[shoot]}
+  const form={leaf:[.07,.1,.9]}
+  const initial=crownLight(tree,form)(0,6,0)
+  tree.instances.push(...Array(50).fill([0,1.2,6,0,0,0]))
+  const sky=crownLight(tree,form)
+  assert.ok(sky(0,6,0)<initial)
+  assert.equal(sky(0,40,0),1)
+  const rows=[0,2,4,50].map((x,i)=>({tree:i===2?1:0,root:new Vector3(x,0,0),scale:1,tall:1,half:7}))
+  crownVolumes(rows,[tree,{...tree,leafCount:0}])
+  assert.equal(rows[0].nearby.length,1)
+  assert.ok(neighbourSky(rows[0].nearby,1,6,0)<neighbourSky(rows[0].nearby,-1,6,0))
+  assert.equal(neighbourSky(rows[3].nearby,50,6,0),1)
 })

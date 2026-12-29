@@ -33,6 +33,8 @@ export type MatureMaterial = (
   eye: import('three').Vector3,
   band: import('three').Vector2
 ) => Material
+/** Static crown visibility is baked at construction. Use a multisampled
+ * target for fractional coverage along winter shoots. */
 export interface MatureGroveOptions {
   /** Near to middle and middle to far in metres, before placement scale. */
   reach?: [number,number]

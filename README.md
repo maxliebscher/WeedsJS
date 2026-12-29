@@ -44,7 +44,10 @@ Set the age, clear stem height and season. A single tree supplies the
 twig instances for offline rendering and the three levels of a real-time grove.
 
 Run `npm run dev` and open `/mature.html` to orbit a tree, switch renderer
-or compare bark at 1, 3 and 10 metres.
+or compare bark at 1, 3 and 10 metres. The grove bakes shade within and
+between crowns during setup. Keep antialiasing enabled for fine winter
+shoots. The [comparison viewer](docs/mature-pairs.html) synchronizes two
+full-resolution images for inspection.
 
 [Example](lab/mature.js) · [API](docs/API.md#mature-broadleaves) · [Paired views and measurements](docs/MATURE.md)
 
