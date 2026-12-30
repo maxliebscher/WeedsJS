@@ -40,7 +40,7 @@ function wallMaterial(u,info){
   const pose=rose?kind.equal(3).select(mix(anchor,positionGeometry,smoothstep(.221,.483,age)),positionGeometry):positionGeometry
   const phase=hinge.x.mul(12).add(hinge.y.mul(19)).add(hinge.z.mul(8))
   const pressure=gustNode(hinge,u,.11,.44).mul(u.wind.clamp(-2,2))
-  const flutter=sin(u.time.mul(4.35).add(phase)).mul(u.gusts)
+  const flutter=sin(u.windTime.mul(4.35).add(phase)).mul(u.gusts)
   const angle=pressure.mul(u.direction.x.mul(.12).add(flutter.mul(.086))).clamp(-.26,.26)
   const axis=positionGeometry.sub(hinge.xyz)
   const s=sin(angle),c=angle.cos()

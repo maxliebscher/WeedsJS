@@ -1,6 +1,7 @@
 // Dense grass for the classic WebGLRenderer. Blades stand in repeated tiles, height and growth of the ground travel with
 // the viewer in two small textures, so moving costs a few texture rows instead of a new scatter. Metres, y up.
 import * as THREE from 'three'
+import {windTime} from './wind-time.js'
 
 const mod=(a,n)=>(a%n+n)%n
 function stream(seed){let a=seed>>>0;return()=>{a=a+0x6d2b79f5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -134,7 +135,7 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
       camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld)
       sample(eye.x,eye.z,probe);group.visible=eye.y-(probe.y??0)<ceiling;if(!group.visible)return 0
       let count=0;for(const f of fields)count+=f.follow(eye.x,eye.z,stale);stale=false;if(count)bare.clear()
-      shared.uTurf.value.w=seconds;if(wind)shared.uBreeze.value.set(wind.x,wind.z)
+      shared.uTurf.value.w=windTime(seconds);if(wind)shared.uBreeze.value.set(wind.x,wind.z)
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem)
       for(const{ring,mesh,span}of sets){
         const T=ring.tile,ci=Math.floor(eye.x/T),cj=Math.floor(eye.z/T);let n=0

@@ -1686,7 +1686,9 @@ A cut is a target length above the soil. Blade tilt, uneven edges and species va
 
 ## Shared weather
 
-Pass a number for wind along the preset’s local bearing. A fixed world vector such as `{x: 0.6, z: 0.15}` drives a steady breeze in world XZ. For changing direction or strength, share one `createGrassWind(x, z)` across all plots. Call `wind.advance(deltaSeconds, targetX, targetZ)` once per simulation step before updating any fields. This smooths steering and integrates travel continuously. A moving wind uses two world units per second at strength 1. Set `wind.gusts` between 0 for constant pressure and 1 for full gusts. For replay, start with the same initial wind and inputs. Freeze both elapsed time and the wind step when pausing.
+Pass a number for wind along the preset’s local bearing. A fixed world vector such as `{x: 0.6, z: 0.15}` drives a steady breeze in world XZ. For changing direction or strength, share one `createGrassWind(x, z)` across all plots. Call `wind.advance(deltaSeconds, targetX, targetZ)` once per simulation step before updating any fields. This smooths steering and integrates travel continuously. A moving wind averages two world units per second at strength 1. Set `wind.gusts` between 0 for constant pressure and 1 for full gusts. For replay, start with the same initial wind and inputs. Freeze both elapsed time and the wind step when pausing.
+
+Gusts speed up and slow down in a fixed, seeded rhythm, so the movement does not fall into a loop. The same elapsed time always gives the same pose for a number or a fixed vector, also after a jump or a rewind.
 
 If the host already integrates horizontal air motion, pass `{x, z, offsetX, offsetZ, gusts}`. The two offsets are cumulative travel in world units. The shader handles local bending, lag and flutter. It does not read other weather systems automatically.
 

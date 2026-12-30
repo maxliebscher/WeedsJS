@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import {createPalmateTexture,createPalmateWind,crownLight,growPalmateLeaves,palmatePixels} from '../src/palmate.js'
+import {windTime} from '../src/wind-time.js'
 
 const shoots=Array.from({length:400},(_,i)=>{const a=i*2.4,y=1-(i+.5)/200,q=Math.sqrt(1-y*y),r=i%4?2:.4;return{position:[Math.cos(a)*q*r,4+y*r,Math.sin(a)*q*r],quaternion:[0,0,0,1],size:[.4,.4]}}),points=g=>g.attributes.position.count
 test('the picture keeps its coverage in the smaller levels',()=>{
@@ -36,7 +37,7 @@ test('the wind moves the tips and keeps what the material had',()=>{
   const m=new THREE.MeshStandardMaterial();let seen=0;m.onBeforeCompile=s=>{seen++;s.uniforms.mine={value:1}}
   const w=createPalmateWind(m,{strength:.4}),s={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:''};m.onBeforeCompile(s)
   assert.equal(seen,1);assert.ok(s.uniforms.mine&&s.uniforms.uPalmTime);assert.ok(s.vertexShader.includes('#include <begin_vertex>')&&s.vertexShader.includes('palmTip'));assert.match(m.customProgramCacheKey(),/palmate-wind$/)
-  w.update(3,1);assert.equal(s.uniforms.uPalmTime.value,3);assert.equal(s.uniforms.uPalmWind.value.z,1)
+  w.update(3,1);assert.equal(s.uniforms.uPalmTime.value,windTime(3));assert.equal(s.uniforms.uPalmWind.value.z,1)
   assert.throws(()=>createPalmateWind(m,{strength:9}),RangeError);assert.throws(()=>createPalmateWind({}),TypeError)
 })
 test('the wind is patched once and its settings can change',()=>{

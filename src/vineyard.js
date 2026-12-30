@@ -87,7 +87,7 @@ function vineMaterial(u,map,training){
   const wind=u.wind.mul(site.x).clamp(-2,2)
   const load=u.direction.mul(wind.mul(gust)).add(dr.div(max(.04,d)).mul(push.mul(1.43)))
   const tip=rise.mul(rise).mul(.098)
-  const flutter=sin(u.time.mul(5.5).add(phase.mul(13)).add(hinge.w.mul(21)).add(tone.mul(5)))
+  const flutter=sin(u.windTime.mul(5.5).add(phase.mul(13)).add(hinge.w.mul(21)).add(tone.mul(5)))
     .mul(u.gusts).mul(wind).mul(.069)
   const reach=leaf.select(length(organ.xy.sub(vec2(.5,.19))).mul(size).mul(.26),0)
   const droop=reach.mul(stress.mul(.23).add(u.wet.mul(.036)).add(flutter))

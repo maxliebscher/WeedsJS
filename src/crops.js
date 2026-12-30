@@ -34,8 +34,8 @@ const rootGap={maize:.115,wheat:.017,barley:.019,rapeseed:.054,sunflower:.238,
 // Height, rather than a leaf's UV, sets lag so adjacent branches stay joined.
 function surge(root,u,f){
   const x=dot(root.xyz,u.flowX.xyz),z=dot(root.xyz,u.flowZ.xyz)
-  const wave=sin(x.mul(1.42).add(z.mul(.75)).sub(u.time.mul(1.21)).add(f.mul(.86)))
-  const eddy=sin(z.mul(2.4).sub(x.mul(.82)).sub(u.time.mul(.74)).add(f.mul(.61)))
+  const wave=sin(x.mul(1.42).add(z.mul(.75)).sub(u.windTime.mul(1.21)).add(f.mul(.86)))
+  const eddy=sin(z.mul(2.4).sub(x.mul(.82)).sub(u.windTime.mul(.74)).add(f.mul(.61)))
   return wave.mul(.72).add(eddy.mul(.29)).mul(u.gusts).add(.34)
 }
 
@@ -217,7 +217,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   // Phase follows the attachment on the oral disc. Every cross-section
   // of one tentacle drifts together, with a different lag at each tip.
   if(name==='seaAnemone'){
-    const pulse=sin(dot(hinge.xz,vec2(57,36)).add(u.time.mul(1.86)).sub(f.mul(2.4)))
+    const pulse=sin(dot(hinge.xz,vec2(57,36)).add(u.windTime.mul(1.86)).sub(f.mul(2.4)))
     gust=gust.add(pulse.mul(.36).mul(u.gusts)).mul(smoothstep(.25,.87,f))
   }
   const wind=u.wind.mul(zone.x)
@@ -232,7 +232,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   if(support)bend=bend.mul(smoothstep(support,.193,length(pos.xz)))
   // A cantilever profile keeps the stem planted. Extra movement starts at
   // the leaf attachment, so gusts don't detach grain, silks or flowers.
-  const wave=sin(u.time.mul(3.54).add(habit.w.mul(6.28)).add(birth.mul(13)).sub(t.mul(2.4)))
+  const wave=sin(u.windTime.mul(3.54).add(habit.w.mul(6.28)).add(birth.mul(13)).sub(t.mul(2.4)))
   const blade=t.mul(t).mul(leaf).mul(emerge).mul(motion).mul(profile.leafLoad??(basal?.12:1))
   const droop=profile.submerged?float(0):blade.mul(stress.mul(.082).add(u.wet.mul(.025))
     .add(wave.mul(wind.clamp(-1,1)).mul(u.gusts).mul(.031).mul(float(1).sub(far))))
@@ -267,7 +267,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const footprint=keep.mul(float(2).sub(keep))
   let xz=p.add(radial).add(bend.mul(y.mul(f).mul(footprint)))
   if(profile.drift){
-    const glide=sin(u.time.mul(.49).add(habit.w.mul(6.28))).mul(profile.drift).mul(wind.clamp(-1,1))
+    const glide=sin(u.windTime.mul(.49).add(habit.w.mul(6.28))).mul(profile.drift).mul(wind.clamp(-1,1))
     xz=xz.add(u.direction.mul(glide))
   }
   const shorten=dot(bend,bend).mul(f.mul(f)).mul(.59)

@@ -34,7 +34,7 @@ function hedgeMaterial(species,u,height){
   const organ=attribute('organ','vec4'),hinge=attribute('hinge','vec4')
   const leaf=organ.x,local=positionGeometry.sub(hinge.xyz)
   const base=organ.w,scale=u.height.div(height).mul(u.growth)
-  const phase=hinge.x.mul(4.7).add(hinge.z.mul(7.21)).add(u.time.mul(2.07))
+  const phase=hinge.x.mul(4.7).add(hinge.z.mul(7.21)).add(u.windTime.mul(2.07))
   const tilt=sin(phase).mul(u.wind.clamp(-1,1)).mul(u.gusts).mul(.086)
   // Clippers leave a stiff, continuous silhouette. Only the fringe moves.
   const y=positionGeometry.y.sub(base).add(local.x.mul(tilt).mul(leaf))
