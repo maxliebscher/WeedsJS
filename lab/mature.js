@@ -26,9 +26,9 @@ async function start(){
   const {ground}=lightGrove(T,renderer,scene,view)
   const bark=view.startsWith('bark')
   const camera=new T.PerspectiveCamera(bark?56:54,1,.02,1200)
-  camera.position.set(0,bark?1.2:1.65,bark?Number(view.slice(4)):20)
+  camera.position.set(0,bark?1.2:1.65,bark?Number(view.slice(4)):29)
   const controls=new OrbitControls(camera,renderer.domElement)
-  controls.target.set(0,bark?1.2:8.05,0)
+  controls.target.set(0,bark?1.2:8.7,0)
   controls.update()
   function resize(){
     camera.aspect=innerWidth/innerHeight
