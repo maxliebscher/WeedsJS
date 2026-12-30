@@ -42,7 +42,7 @@ export interface TreePlace {
   turn?: number
 }
 export const treeForms: Record<string, Record<string, unknown>>
-export function growTree(form: string, options: MatureOptions & {detail:'mature'}): MatureTree
+export function growTree(form: string | undefined, options: MatureOptions & {detail:'mature'}): MatureTree
 export function growTree(form: 'willow', options?: TreeOptions & {detail?: WillowDetail}): Willow
 export function growTree(form?: string | Record<string, unknown>, options?: TreeOptions): Tree & {nodes: number}
 export function growPollard(options?: PollardOptions): Willow
@@ -52,6 +52,7 @@ export function plantTrees(prototypes: Tree[], places: TreePlace[], materials: {
 
 export type Broadleaf = 'linden' | 'horseChestnut' | 'plane' | 'oak' | 'birch' | 'beech'
 export interface MatureForm {
+  profile?: Broadleaf
   spread: number
   leader: number
   rise: number

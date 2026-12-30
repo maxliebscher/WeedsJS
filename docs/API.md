@@ -695,7 +695,8 @@ levels. Place several copies of a prototype with different `turn` (radians),
 
 - Choose `linden`, `horseChestnut`, `plane`, `oak`, `birch` or `beech`.
   To add a form, copy a record in `matureForms` under a new key and change
-  its values. Per-tree overrides go in `options.form`. Spread, leader and
+  its values. Keep its `profile` for the same leaf optics and LOD calibration.
+  Per-tree overrides go in `options.form`. Spread, leader and
   girth are fractions of height. Rise biases new shoots upwards, crook
   adds random deviations and drop biases sprays downwards. Leaf gives
   minimum and maximum lengths in metres and the width/length ratio.

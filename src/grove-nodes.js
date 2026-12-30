@@ -1,5 +1,5 @@
 import {MeshSSSNodeMaterial,DoubleSide,CustomBlending,OneFactor,ZeroFactor,OneMinusSrcAlphaFactor} from 'three/webgpu'
-import {Fn,attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionViewDirection,modelViewMatrix,float,vec4} from 'three/tsl'
+import {Fn,attribute,uniform,positionLocal,screenCoordinate,vec2,vec3,sin,fract,faceDirection,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionViewDirection,modelViewMatrix,float,vec4} from 'three/tsl'
 
 /** Pass as the material option with WebGPURenderer, including its WebGL backend. */
 export function matureMaterial(map,wind,eye,band){
@@ -39,7 +39,8 @@ export function matureMaterial(map,wind,eye,band){
   const noise=sampleAt(screenCoordinate.yx.add(73))
   const visible=loose.lessThan(-2.5).select(noise.lessThan(loose.negate().sub(3)),noise.greaterThanEqual(loose.negate().sub(1)))
   m.maskNode=visible.and(d.greaterThan(limits.x.mul(cut)).and(d.lessThanEqual(limits.y.mul(cut))))
-  const tint=frontFacing.select(vec3(1),vec3(1.08,1.1,1.16))
+  const fixed=loose.equal(0)
+  const tint=frontFacing.or(fixed).select(vec3(1),vec3(1.08,1.1,1.16))
   if(far){
     const other=sampleAt(screenCoordinate.xy.add(37)).lessThan(rind.x)
     const coord=other.select(detail.xy,uv())
@@ -51,7 +52,8 @@ export function matureMaterial(map,wind,eye,band){
     const at=inside.all().select(target,coord)
     const normal=texture(baked,at).grad(uv().dFdx(),uv().dFdy()).rg.sub(.502).mul(2)
     m.normalNode=vec3(normal,float(1).sub(normal.dot(normal)).max(.05).sqrt()).normalize()
-    const shadow=Fn(builder=>builder.renderer.shadowMap.enabled?vec3(.69,.75,.75):vec3(1))()
+    const shadow=Fn(builder=>builder.renderer.shadowMap.enabled&&
+      builder.lightsNode.getLights().some(light=>light.castShadow&&light.shadow)?vec3(.69,.75,.75):vec3(1))()
     m.colorNode=texture(map,at).grad(uv().dFdx(),uv().dFdy()).mul(vec4(tint.mul(shadow),1))
   }else{
     const wood=rind.x.greaterThan(.5)
@@ -79,7 +81,8 @@ export function matureMaterial(map,wind,eye,band){
     const field=read(baked,at)
     const slope=field.rg.sub(.502).add(fibre.slope.add(grit.slope.mul(.88)).mul(strength))
     const delta=tangent.mul(slope.x).add(up.mul(slope.y))
-    m.normalNode=wood.select(normalViewGeometry.add(delta.mul(2.1)).normalize(),normalViewGeometry)
+    m.normalNode=wood.select(normalViewGeometry.add(delta.mul(2.1)).normalize(),
+      fixed.select(normalViewGeometry.mul(faceDirection),normalViewGeometry))
     const shade=fibre.sample.a.mul(fibre.sample.b.mul(.99).add(.52)).mul(grit.sample.b.mul(.88).add(.65))
     const ao=field.a.mul(shade.sub(1).mul(strength).add(1))
     const close=d.smoothstep(3,7).oneMinus().mul(field.a.smoothstep(.75,1))
@@ -103,7 +106,10 @@ export function matureMaterial(map,wind,eye,band){
   m.maskNode=m.maskNode.and(alpha.greaterThan(twig.select(.12,edge)))
   const pigment=far?m.colorNode.rgb:twig.select(vec3(1),m.colorNode.rgb)
   const leaf=alpha.sub(edge).div(loose.greaterThan(0).select(.56,.76)).clamp(0,1)
-  m.colorNode=vec4(pigment,twig.select(alpha.mul(1.65).clamp(.25,1),leaf))
+  const coverage=twig.select(alpha.mul(1.65).clamp(.25,1),leaf)
+  const transparentTarget=m.transparentTarget=uniform(false,'bool')
+  m.maskNode=m.maskNode.and(transparentTarget.not().or(coverage.greaterThan(sampleAt(screenCoordinate.xy.add(119)))))
+  m.colorNode=vec4(pigment,transparentTarget.select(1,coverage))
   m.specularIntensityNode=loose.equal(0).or(warm).select(0,1)
   // Only the moving parts of a spray transmit light.
   m.thicknessPowerNode=float(4)

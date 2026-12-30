@@ -16,17 +16,17 @@ const optics={
 // Widths sampled along one side of the midrib. Lengths in metres.
 const oval = [0,.62,.91,1,.95,.75,.45,0]
 export const matureForms = {
-  linden: {cluster:2.23, layers:4.6, middleTint:[0.99, 0.96, 0.96], coverage:0.78, farTint:[1.03, 1.1, 1.29],
+  linden: {profile:'linden',cluster:2.23, layers:4.6, middleTint:[0.99, 0.96, 0.96], coverage:0.78, farTint:[1.03, 1.1, 1.29],
     floor:.19, scaffoldRise:1.26, relief:.016, spread:.34, leader:.42, rise:.09, crook:.23, girth:.023, leaf:[.07,.10,.9], outline:[0,.95,1,.94,.79,.55,.29,0], green:0x82aa40, bark:0x716352, skin:'furrows'},
-  horseChestnut: {candles:true,mass:1.55,cluster:2, layers:4.5, middleTint:[1.23, 1.12, 1.2], coverage:0.735, farTint:[1.27, 1.31, 1.57],
+  horseChestnut: {profile:'horseChestnut',candles:true,mass:1.55,cluster:2, layers:4.5, middleTint:[1.23, 1.12, 1.2], coverage:0.735, farTint:[1.27, 1.31, 1.57],
     floor:.15, scaffoldRise:.74, spread:.37, leader:.34, rise:.06, crook:.19, girth:.026, leaf:[.12,.19,.38], outline:[0,.28,.59,.9,1,.91,.65,0], fingers:5, green:0x548134, bark:0x746357, skin:'scales'},
-  plane: {seedBalls:true,arms:6,cluster:2.08, layers:6, middleTint:[1.19, 1.15, 1.21], coverage:0.82, farTint:[1.18, 1.23, 1.46],
+  plane: {profile:'plane',seedBalls:true,arms:6,cluster:2.08, layers:6, middleTint:[1.19, 1.15, 1.21], coverage:0.82, farTint:[1.18, 1.23, 1.46],
     floor:.26, scaffoldRise:.69, mass:.46, spread:.48, leader:.37, rise:.07, crook:.31, girth:.028, leaf:[.12,.155,.98], outline:[0,.96,.58,1,.38,.49,.21,0], green:0x83954b, bark:0xab9e81, skin:'plates'},
-  oak: {mantle:true,cluster:1.87, layers:4, middleTint:[0.96, 0.93, 0.95], coverage:0.766, farTint:[0.95, 1.02, 1.19],
+  oak: {profile:'oak',mantle:true,cluster:1.87, layers:4, middleTint:[0.96, 0.93, 0.95], coverage:0.766, farTint:[0.95, 1.02, 1.19],
     floor:.16, scaffoldRise:.24, relief:.032, spread:.53, leader:.28, rise:.03, crook:.43, girth:.032, leaf:[.085,.135,.58], outline:[0,.55,.3,.81,.47,1,.61,.92,.54,.73,.32,.4,0], green:0x617c32, bark:0x665848, skin:'furrows'},
-  birch: {strand:1.54,cluster:2.29, layers:2.45, middleTint:[1.12, 1.08, 1.18], coverage:0.68, farTint:[1.26, 1.38, 1.82],
+  birch: {profile:'birch',strand:1.54,cluster:2.29, layers:2.45, middleTint:[1.12, 1.08, 1.18], coverage:0.68, farTint:[1.26, 1.38, 1.82],
     floor:.23, scaffoldRise:.86, mass:1.04, spread:.215, leader:.78, rise:.13, crook:.22, girth:.014, drop:.92, leaf:[.04,.07,.8], outline:[0,.77,1,.87,.61,.42,.25,0], green:0x92b336, bark:0xd9d6c9, skin:'diamonds'},
-  beech: {tiers:.82,cluster:1.84, layers:3, middleTint:[1.11, 1.06, 1.15], coverage:0.713, farTint:[1.16, 1.22, 1.56],
+  beech: {profile:'beech',tiers:.82,cluster:1.84, layers:3, middleTint:[1.11, 1.06, 1.15], coverage:0.713, farTint:[1.16, 1.22, 1.56],
     floor:.058, scaffoldRise:.88, mass:1.18, spread:.43, leader:.55, rise:.11, crook:.15, girth:.025, leaf:[.065,.10,.67], outline:oval, green:0x42692c, bark:0x8b8880, skin:'smooth'}
 }
 
@@ -152,7 +152,8 @@ function framework(f,h,r,shape,wind,neighbours) {
     dir.y=Math.max(.12,dir.y)
     dir.normalize()
   }
-  const nodes=skeleton(form,r), tips=[]
+  const nodes=skeleton(form,r,h*f.girth*.69), tips=[]
+  const raised=nodes[0].p.y>-.1
   if(trained){
     // Training favours a vertical stem. Translate each section of the
     // scaffold with its parent and retain the original wind bias above.
@@ -199,6 +200,7 @@ function framework(f,h,r,shape,wind,neighbours) {
   const foot=nodes[1].p,base=h*f.girth
   nodes[0].p.y=-base*.7
   foot.y=base*.69
+  if(raised)for(const i of [1,2])nodes[i].dir.subVectors(nodes[i].p,nodes[i-1].p).normalize()
   f.buttresses=[]
   for(let i=0;i<roots;i++){
     const a=phase+i*tau/roots+r.range(-.16,.16)
@@ -344,7 +346,9 @@ function spray(f,r,season,variant){
 export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(age/70),season='summer',shape='natural',wind=[0,0],neighbours=[],rootOffsets,moss=1,lift=0,form={}}={}){
   const history=stream(seed)
   history() // independent of the first draw used for lean
-  const f={optics:optics[kind],history:Math.floor(5*history()),...matureForms[kind],...form,height,age,moss:Number(moss),rootOffsets,lift}, r=stream(seed)
+  const profile=form.profile??matureForms[kind]?.profile
+  if(profile!==undefined&&!Object.hasOwn(optics,profile))throw new RangeError('Unknown mature profile')
+  const f={history:Math.floor(5*history()),...matureForms[kind],...form,profile,optics:optics[profile],height,age,moss:Number(moss),rootOffsets,lift}, r=stream(seed)
   if(!(lift>=0&&lift<=height*.44&&f.moss>=0&&f.moss<=1)||rootOffsets&&(
     rootOffsets.length<3||rootOffsets.length>8||!rootOffsets.every(Number.isFinite)))throw new RangeError('Check root offsets, moss and crown lift')
   if(!['natural','pollard','clipped'].includes(shape)||!['spring','summer','autumn','winter'].includes(season))

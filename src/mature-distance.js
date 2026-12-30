@@ -151,8 +151,10 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far,split
         pixels[o]=pixels[o+1]=pixels[o+2]=255
       }
       for(let j=0;j<t.woodIndices/18;j++){
-        a.fromArray(t.position,18*j)
-        b.fromArray(t.position,18*j+3)
+        // Rods are indexed together, but blades separate their vertices.
+        const start=3*t.index[18*j]
+        a.fromArray(t.position,start)
+        b.fromArray(t.position,start+3)
         const vertical=tree.leafCount?123:unit
         const x=X+a.x*unit,y=Y+a.y*vertical,dx=(b.x-a.x)*unit,dy=(b.y-a.y)*vertical
         const norm=dx*dx+dy*dy||1,r=woodForm.strand?(j<32?.92-.013*j:.43):j<6?1-.075*j:.54
@@ -292,7 +294,7 @@ export function matureLevels(tree,pixels,stride,ox,oy,maps){
     const d=.48*Math.sin(pitch)
     return Math.min(1,2.4*visibility(x+d*Math.sin(yaw),y+.48*Math.cos(pitch),z+d*Math.cos(yaw)))
   })
-  const profile=projection[tree.kind]??projection.linden
+  const profile=projection[woodForm.profile]??projection.linden
   const gain=new Color(...profile.near)
   const size=bake(tree,frame,pixels,stride,ox,oy,maps,light,profile)
   return [0,1,2].map(level=>{

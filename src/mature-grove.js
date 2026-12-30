@@ -32,7 +32,7 @@ function moveWood(s){
       uniform vec3 observer;
       varying float rangeAt;`)
     .replace('#include <begin_vertex>',`#include <begin_vertex>
-      vTwig=step(rind.w,0.);vSky=abs(rind.w);layer=loose;
+      vTwig=1.-step(0.,rind.w);vSky=abs(rind.w);layer=loose;
       vDetail=detail;vOffset=rind.yz;
       vStem=vec4((position-base.xyz)/base.w,rind.x);
       rangeAt=distance(base.xyz,observer)/base.w;
@@ -81,7 +81,11 @@ function fadeShadow(material,eye,band,wind){
 }
 
 function classic(map,wind,eye,band){
+  // Three r185 has no SunLight count in its shader preprocessor.
+  const sunShadow=T.ShaderChunk.lights_fragment_begin.includes('NUM_SUN_LIGHT_SHADOWS')?'+ NUM_SUN_LIGHT_SHADOWS':''
+  const transparentTarget={value:false}
   const m=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:1,alphaToCoverage:true})
+  m.transparentTarget=transparentTarget
   // Coverage selects colour samples. Preserve the target's opaque
   // alpha instead of unpremultiplying the resolved colour twice.
   m.blending=T.CustomBlending
@@ -90,13 +94,14 @@ function classic(map,wind,eye,band){
   m.blendSrcAlpha=T.OneFactor
   m.blendDstAlpha=T.OneMinusSrcAlphaFactor
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{stride:{value:map.userData.stride},baked:{value:map.userData.baked},gust:{value:wind},observer:{value:eye},limits:{value:band}})
+    Object.assign(s.uniforms,{transparentTarget,stride:{value:map.userData.stride},baked:{value:map.userData.baked},gust:{value:wind},observer:{value:eye},limits:{value:band}})
     moveWood(s)
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
       varying float vSky;
       varying float vTwig;
       uniform sampler2D baked;
       uniform float stride;
+      uniform bool transparentTarget;
       uniform mat4 modelMatrix;
       varying vec4 vDetail;
       varying vec2 vOffset;
@@ -169,13 +174,17 @@ ${hashGLSL}      `)
       }
       if(layer<0.){
         // A flat elevation cannot shadow its interior like a volume.
-        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        #if defined(USE_SHADOWMAP) && (NUM_DIR_LIGHT_SHADOWS + NUM_SPOT_LIGHT_SHADOWS + NUM_POINT_LIGHT_SHADOWS ${sunShadow} > 0)
           diffuseColor.rgb*=vec3(.69,.75,.75);
         #endif
         float noise=sampleAt(gl_FragCoord.yx+73.);
         if(layer < -2.5 ? noise>=-3.-layer : noise< -1.-layer)discard;
       }
 ${rangeGLSL}
+      if(transparentTarget){
+        if(diffuseColor.a<=sampleAt(gl_FragCoord.xy+119.))discard;
+        diffuseColor.a=1.;
+      }
       if(!gl_FrontFacing&&layer!=0.) diffuseColor.rgb*=vec3(1.08,1.1,1.16);`)
     .replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
       if(layer!=0.)normal*=faceDirection;
@@ -207,7 +216,7 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic,
   for(const {tree=0,at,scale=1,tall=1,tone=1,turn=0} of places){
     if(!Number.isInteger(tree)||!trees[tree]||!Array.isArray(at)||at.length!==3||
       ![...at,scale,tall,scale*tall,tone,turn].every(v=>Number.isFinite(v)&&Number.isFinite(Math.fround(v)))||
-      !(scale>0&&tall>0&&tone>=0))throw new RangeError('Invalid grove placement')
+      !(Math.fround(scale)>0&&Math.fround(tall)>0&&Math.fround(scale*tall)>0&&tone>=0))throw new RangeError('Invalid grove placement')
   }
   const width=Math.ceil(Math.sqrt(trees.length)),stride=width*tile
   let size=tile
@@ -250,10 +259,22 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic,
   const wind=new T.Vector4(),eye=new T.Vector3(),group=new T.Group()
   const rows=places.map(({at,tree=0,turn=0,scale=1,tall=1,tone=1})=>{
     const matrix=new T.Matrix4().makeRotationY(turn).scale(new T.Vector3(scale,scale*tall,scale)).setPosition(...at)
-    return {weights:new Float64Array(6),tall,root:new T.Vector3(...at),tree,matrix,scale,tone,first:-1,end:-1,runs:[],
+    const transmission=frames.get(trees[tree]).woodForm.optics?.[1]??[.04,.08,.01]
+    const red=.14*(1-transmission[0]/transmission[1]),blue=.54*(1-transmission[2]/transmission[1])
+    return {red,blue,weights:new Float64Array(6),tall,root:new T.Vector3(...at),tree,matrix,scale,tone,first:-1,end:-1,runs:[],
       sin:Math.sin(turn),cos:Math.cos(turn),half:trees[tree].height*.62*scale}
   })
   crownVolumes(rows,trees)
+  // Always start from the prototype. Far vertices move through the
+  // neighbours' shade as the camera turns.
+  function illuminate(row,a,j,source,k){
+    const cover=neighbourSky(row.nearby,a.position.getX(j),a.position.getY(j),a.position.getZ(j))
+    const signed=source.rind.getW(k),sky=Math.abs(signed)*cover,shade=1-sky
+    const sun=(.54+.46*sky)*row.tone
+    a.rind.setW(j,(signed<0?-1:1)*(.035+.965*sky**1.55)/(.54+.46*sky))
+    a.color.setXYZ(j,source.color.getX(k)*(sun*(1-row.red*shade)),source.color.getY(k)*sun,
+      source.color.getZ(k)*(sun*(1-row.blue*shade)))
+  }
   const levels=[...reach,Infinity].map((upTo,l)=>{
     const vertexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].attributes.position.count,0)
     const indexCount=rows.reduce((n,r)=>n+shapes[r.tree][l].index.count,0)
@@ -265,19 +286,10 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic,
       const shape=shapes[row.tree][l],a=g.attributes
       const part=shape.clone().applyMatrix4(row.matrix)
       for(const [key,attr] of Object.entries(part.attributes))a[key].array.set(attr.array,start*attr.itemSize)
-      const transmission=frames.get(trees[row.tree]).woodForm.optics?.[1]??[.04,.08,.01]
-      const red=.14*(1-transmission[0]/transmission[1]),blue=.54*(1-transmission[2]/transmission[1])
+      if(l===2)row.far=shape.attributes
       for(let j=start;j<start+part.attributes.position.count;j++){
         a.base.setXYZW(j,row.root.x,row.root.y,row.root.z,row.scale)
-        const cover=neighbourSky(row.nearby,a.position.getX(j),a.position.getY(j),a.position.getZ(j))
-        const signed=a.rind.getW(j),sky=Math.abs(signed)*cover,shade=1-sky
-        // Direct light can still enter a gap. Attenuate the ambient
-        // component more strongly and remove blue from filtered light.
-        const sun=(.54+.46*sky)*row.tone
-        a.rind.setW(j,Math.sign(signed)*(.035+.965*sky**1.55)/(.54+.46*sky))
-        a.color.array[3*j]*=sun*(1-red*shade)
-        a.color.array[3*j+1]*=sun
-        a.color.array[3*j+2]*=sun*(1-blue*shade)
+        illuminate(row,a,j,shape.attributes,j-start)
       }
       row.runs.push(Uint32Array.from(shape.index.array,i=>i+start))
       start+=part.attributes.position.count
@@ -285,6 +297,11 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic,
     g.setIndex(new T.BufferAttribute(indices,1).setUsage(T.DynamicDrawUsage))
     const band=new T.Vector2(l?reach[l-1]:-1,Number.isFinite(upTo)?upTo:1e10)
     const mesh=new T.Mesh(g,material(l===2?far:map,wind,eye,band))
+    // Alpha-to-coverage also writes alpha to covered samples. On clear
+    // backgrounds use binary coverage so resolve does not square alpha.
+    if(mesh.material.transparentTarget)mesh.onBeforeRender=(renderer,scene)=>{
+      mesh.material.transparentTarget.value=!scene.background?.isColor&&renderer.getClearAlpha()<1
+    }
     if(material===classic){
       mesh.customDepthMaterial=fadeShadow(new T.MeshDepthMaterial(),eye,band,wind)
       mesh.customDistanceMaterial=fadeShadow(new T.MeshDistanceMaterial(),eye,band,wind)
@@ -297,11 +314,12 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic,
   // Complementary masks cover the triangle of directions without sorting.
   function face(row,i){
     const dx=eye.x-row.root.x,dz=eye.z-row.root.z,h=row.half*row.tall
-    const dy=Math.max(0,eye.y-row.root.y-h),d=Math.hypot(dx,dz)
-    const x=d?dz/d:1,z=d?-dx/d:0,r=Math.hypot(d,dy)||1
+    const d=Math.hypot(dx,dz),above=eye.y-row.root.y
+    const dy=d?Math.max(0,above-h):(above-h||-h)
+    const x=d?dz/d:1,z=d?-dx/d:0,r=Math.hypot(d,dy)
     const side=x*row.sin+z*row.cos,front=x*row.cos-z*row.sin
     const weights=row.weights,g=levels[2].mesh.geometry.attributes
-    selectViews(-side*d,dy,front*d,weights)
+    selectViews(-side*d,Math.abs(dy),front*d,weights)
     const ox=(row.tree%width)*tile,oy=Math.floor(row.tree/width)*tile
     for(let j=0;j<8;j++){
       const k=i*8+j,right=j%4>=2,upper=j%2,view=j>>2
@@ -317,7 +335,9 @@ export function createMatureGrove(trees,places,{reach=[32,110],material=classic,
       g.rind.setXYZ(k,view?weights[5]/(weights[4]+weights[5]||1):0,(front*other.x+side*other.z)*other.r*scale,
         (d*other.h-dy*(front*other.z-side*other.x)*other.r)/r*scale)
       g.normal.setXYZ(k,w,v,h)
+      if(row.nearby.length)illuminate(row,g,k,row.far,j)
     }
+    if(row.nearby.length)g.color.needsUpdate=true
     g.position.needsUpdate=g.uv.needsUpdate=g.normal.needsUpdate=g.loose.needsUpdate=true
     g.rind.needsUpdate=g.detail.needsUpdate=true
   }

@@ -42,7 +42,8 @@
   },
   "files": [
     "src",
-    "docs/API.md"
+    "docs/API.md",
+    "docs/MATURE.md"
   ],
   "scripts": {
     "dev": "vite lab",

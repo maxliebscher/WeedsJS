@@ -161,8 +161,9 @@ function lump(f, r) {
  * `fruit` from 0 to 1 is the share of twigs that bear, on forms that have a `fruit` entry.
  * `form` is a key of `treeForms` or an object with the same fields, `options.form` changes single fields.
  */
-export function growTree(form = 'apple', options = {}) {
+export function growTree(form, options = {}) {
   if (options.detail === 'mature') return growMatureTree(form, options)
+  if (form === undefined) form = 'apple'
   const { seed = 1, density = 1, blossom = 0, blossomColour, fruit = 0, fruitColour, season, form: changes, detail = 'full' } = options
   if (typeof form === 'string' && !Object.hasOwn(treeForms, form)) throw new RangeError('Unknown tree form: ' + form)
   for (const [k, v] of Object.entries({ density, blossom, fruit })) if (!(v >= 0) || !Number.isFinite(v)) throw new RangeError(k + ' must be zero or more')

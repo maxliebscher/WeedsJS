@@ -14,7 +14,7 @@ export function stream(seed) {
   return next
 }
 
-export function skeleton(f, r) {
+export function skeleton(f, r, footY) {
   const nodes = [], add = (p, parent, dir) => nodes.push({ p, parent, dir, n: 0, pull: new THREE.Vector3() }) - 1
   const stems = f.stems ?? 1
   for (let s = 0; s < stems; s++) {
@@ -23,6 +23,11 @@ export function skeleton(f, r) {
     for (let y = 0; y < (f.leader ?? f.trunk); y += f.step) {
       d.x += r.range(-1, 1) * f.crook * 0.25; d.z += r.range(-1, 1) * f.crook * 0.25; d.y = 1; d.normalize()
       last = add(nodes[last].p.clone().addScaledVector(d, f.step), last, d.clone())
+    }
+    // Raise only inverted leaders, before distributing the scaffolds.
+    if (footY !== undefined && nodes[2].p.y <= footY) {
+      const rise = footY + 0.5 * f.step - nodes[2].p.y
+      for (const n of nodes) n.p.y += rise
     }
     // Scaffold limbs, so that the crown opens instead of following one leader.
     const limbsHere = stems > 1 ? 1 : f.up ? 9 : 5, turn = r() * 6.28
