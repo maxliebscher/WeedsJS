@@ -58,9 +58,13 @@ export function grain(f,x,y,c){
       break
     }
     case 'plates': {
-      const plate=noise(5*u,6*y+.44*b)+.14*fine
+      // Exfoliation follows irregular islands. Resolve the peeled edge
+      // in texture space so interpolation cannot blend adjacent ages.
+      const plate=noise(4*u+.38*b,4*v+.31*a)+.24*(noise(13*u,14*v)-.5)+.1*fine
+      const rim=clamp(1-26*Math.min(Math.abs(plate-.43),Math.abs(plate-.68)))
+      k*=1-.32*rim
       c.set(plate<.43?0x79745b:plate<.68?0xb7aa86:0xe1dabd)
-      d=plate<.43?.009:plate<.68?.005:0
+      d=(plate<.43?.006:plate<.68?.003:0)+.0016*rim
       break
     }
     case 'scales': {
@@ -123,7 +127,7 @@ export function treeSkin(nodes,f,level=-1,detail=2,limit){
   }
   for(const list of children)list.sort((a,b)=>nodes[b].radius-nodes[a].radius)
   const add=(p,r)=>{radii.push(r);return points.push(p)-1}
-  const terminals=new Map()
+  const terminals=new Map(),grown=!offline&&(f.mantle||f.seedBalls)?new Set():null
   function cap(ring,p,r,reverse){
     const k=add(p,r)
     if(!reverse)terminals.set(k,p.clone())
@@ -131,6 +135,7 @@ export function treeSkin(nodes,f,level=-1,detail=2,limit){
     ring.forEach((v,i)=>faces.push(v,ring[(i+1)%ring.length],k))
   }
   function grow(i,prev,axis){
+    grown?.add(i)
     const node=nodes[i],kids=children[i],main=kids[0],others=kids.slice(1)
     const dir=main===undefined?node.dir:node.dir.clone().add(nodes[main].dir).normalize()
     const x=axis.clone().addScaledVector(dir,-axis.dot(dir))
@@ -297,7 +302,10 @@ export function treeSkin(nodes,f,level=-1,detail=2,limit){
     const u=Math.atan2(dz,dx)*R
     const v=y-Math.max(0,radial-R)*clamp(1.3-y)
     const c=new Color(f.bark),d=grain(f,u,v,c),strength=clamp(radii[i]*6)
-    if(!offline)coords.push([u,v])
+    if(!offline){
+      coords.push([u,v])
+      if(f.skin==='plates')c.setScalar(.78)
+    }
     displacement[i]=d*strength
     if(offline)direction.push(n.clone())
     const shade=clamp(-n.x*.75+.55*noise(u*6,y*6)-Math.max(0,y)*.22)
@@ -321,5 +329,5 @@ export function treeSkin(nodes,f,level=-1,detail=2,limit){
     if(offline)points[i].addScaledVector(direction[i],filtered)
     else coords[i].push(filtered)
   }
-  return {points,normals,colors,faces,coords}
+  return {points,normals,colors,faces,coords,grown}
 }

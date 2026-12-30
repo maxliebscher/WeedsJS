@@ -363,3 +363,42 @@ test('chestnut candles stand upright only in spring and fit both geometry budget
   assert.ok(near<=60000&&mid<=6000&&far===4)
   grove.dispose()
 })
+
+test('plane sprays carry small blades and fruit persists after leaf fall',()=>{
+  const tree=growMatureTree('plane',{seed:42})
+  assert.equal(tree.leafCount,tree.instances.length*48)
+  for(const twig of tree.twigs){
+    assert.equal(twig.blades.length,48)
+    for(const k of twig.blades){
+      const a=new Vector3().fromArray(twig.position,3*(k-12))
+      const b=new Vector3().fromArray(twig.position,3*(k+9))
+      assert.ok(a.distanceTo(b)>=.12&&a.distanceTo(b)<=.16)
+    }
+  }
+  const {fruit,tips}=frames.get(tree)
+  assert.ok(fruit.length>0&&fruit.every(head=>tips.some(n=>n.p===head.p)))
+  assert.deepEqual(frames.get(growMatureTree('plane',{seed:42,season:'winter'})).fruit,fruit)
+  assert.throws(()=>growMatureTree('plane',{form:{arms:7}}),RangeError)
+})
+
+test('living oak axes end in sprays and carry foliage between forks',()=>{
+  const tree=growMatureTree('oak',{seed:42})
+  const {nodes,tips}=frames.get(tree)
+  const ends=nodes.filter(n=>n.reach!==undefined&&!n.spent&&!n.kids.length)
+  assert.deepEqual(tips,ends)
+  for(const [i,n] of ends.entries())assert.deepEqual(tree.instances[i].slice(1,4),n.p.toArray())
+  const inner=nodes.filter(n=>n.kids.length&&n.p.y>6)
+  const along=tree.instances.slice(ends.length).filter((row,i)=>i%20===0&&inner.some(n=>{
+    const a=nodes[n.parent].p,p=new Vector3(...row.slice(1,4))
+    return Math.abs(a.distanceTo(p)+p.distanceTo(n.p)-a.distanceTo(n.p))<1e-8
+  }))
+  assert.ok(along.length>60)
+})
+
+test('birch leaders carry short rising shoots above varied hanging whips',()=>{
+  const {instances}=growMatureTree('birch',{seed:42})
+  const leaders=instances.filter(a=>a[2]>16.3)
+  assert.ok(leaders.length>20&&leaders.every(a=>a[0]<3&&a[5]<Math.PI/2))
+  const lower=instances.filter(a=>a[2]<12)
+  assert.ok(lower.some(a=>a[5]>2.95)&&lower.some(a=>a[5]<1.7))
+})

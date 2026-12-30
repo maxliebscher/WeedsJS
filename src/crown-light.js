@@ -7,7 +7,7 @@ export function crownLight(tree,form){
   const side=36,plane=side*side,count=plane*side
   const step=1.38*tree.height/(side-2)
   const density=new Float32Array(count),sky=new Float32Array(count),path=new Float32Array(count)
-  const area=32*(form.fingers??1)*form.leaf[2]*((form.leaf[0]+form.leaf[1])*.5)**2
+  const area=(form.arms??4)*8*(form.fingers??1)*form.leaf[2]*((form.leaf[0]+form.leaf[1])*.5)**2
   // The average oblique blade presents about half its face to a ray.
   const extinction=.34*area/(step*step)
   function sample(x,y,z,deposit=false){

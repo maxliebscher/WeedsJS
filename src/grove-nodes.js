@@ -13,7 +13,8 @@ export function matureMaterial(map,wind,eye,band){
   m.positionNode=positionLocal.add(air.xyz.mul(sway.add(branch).add(flutter)))
   const d=base.xyz.sub(observer).length().div(base.w)
   const detail=attribute('detail','vec4'),rind=attribute('rind','vec4')
-  m.aoNode=rind.w.abs()
+  const warm=rind.x.lessThan(-.5)
+  m.aoNode=rind.w.abs().mul(warm.select(.73,1))
   const far=band.y>1e9,baked=map.userData.baked
   if(far){
     // Far normals come from the depth atlas, leaving the vertex
@@ -103,10 +104,10 @@ export function matureMaterial(map,wind,eye,band){
   const pigment=far?m.colorNode.rgb:twig.select(vec3(1),m.colorNode.rgb)
   const leaf=alpha.sub(edge).div(loose.greaterThan(0).select(.56,.76)).clamp(0,1)
   m.colorNode=vec4(pigment,twig.select(alpha.mul(1.65).clamp(.25,1),leaf))
-  m.specularIntensityNode=loose.equal(0).select(0,1)
+  m.specularIntensityNode=loose.equal(0).or(warm).select(0,1)
   // Only the moving parts of a spray transmit light.
   m.thicknessPowerNode=float(4)
   m.thicknessDistortionNode=float(0)
-  m.thicknessColorNode=diffuseColor.rgb.mul(loose.abs().mul(4).min(1)).mul(.15)
+  m.thicknessColorNode=diffuseColor.rgb.mul(loose.abs().mul(4).min(1)).mul(warm.select(vec3(.27,.21,.067),vec3(.15)))
   return m
 }

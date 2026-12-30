@@ -710,6 +710,10 @@ levels. Place several copies of a prototype with different `turn` (radians),
   `tiers` from 0 to 1 biases foliage toward horizontal layers on ascending
   branches. `candles:true` adds upright spring flowers on a branching
   scaffold with frequent laterals. The horse chestnut uses this habit.
+  For alternate simple leaves, `arms` sets the number of side shoots
+  per spray (1–6, eight leaves each). Plane uses six and `seedBalls:true`
+  for persistent hanging fruit. Oak uses `mantle:true` to spread foliage
+  along living limbs as well as at the tips.
 - Age defaults to 70 years. Nominal height defaults to
   `18 * Math.sqrt(age / 70)` metres. Actual tips vary around the target.
   Age also scales girth. The model estimates size without simulating individual years.

@@ -188,11 +188,11 @@ ${rangeGLSL}
         normal=normalize(normal+2.1*((field.r-.502)*tangent+(field.g-.502)*up));
       }`)
     .replace('#include <aomap_fragment>',`#include <aomap_fragment>
-      reflectedLight.indirectDiffuse*=vSky;`)
+      reflectedLight.indirectDiffuse*=vSky*(vStem.w<-.5?.73:1.);`)
     .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
-      if(layer==0.){material.specularColor=material.specularColorBlended=vec3(0.);material.specularF90=0.;}`)
+      if(layer==0.||vStem.w<-.5){material.specularColor=material.specularColorBlended=vec3(0.);material.specularF90=0.;}`)
     .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,',`
-      reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*min(1.,abs(layer)*4.)*.15*pow(saturate(-dot(geometryViewDir,directLight.direction)),4.);
+      reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*min(1.,abs(layer)*4.)*(vStem.w<-.5?vec3(.27,.21,.067):vec3(.15))*pow(saturate(-dot(geometryViewDir,directLight.direction)),4.);
       RE_Direct( directLight,`))
   }
   return m

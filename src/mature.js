@@ -20,9 +20,9 @@ export const matureForms = {
     floor:.19, scaffoldRise:1.26, relief:.016, spread:.34, leader:.42, rise:.09, crook:.23, girth:.023, leaf:[.07,.10,.9], outline:[0,.95,1,.94,.79,.55,.29,0], green:0x82aa40, bark:0x716352, skin:'furrows'},
   horseChestnut: {candles:true,mass:1.55,cluster:2, layers:4.5, middleTint:[1.23, 1.12, 1.2], coverage:0.735, farTint:[1.27, 1.31, 1.57],
     floor:.15, scaffoldRise:.74, spread:.37, leader:.34, rise:.06, crook:.19, girth:.026, leaf:[.12,.19,.38], outline:[0,.28,.59,.9,1,.91,.65,0], fingers:5, green:0x548134, bark:0x746357, skin:'scales'},
-  plane: {cluster:2.34, layers:6, middleTint:[1.19, 1.15, 1.21], coverage:0.82, farTint:[1.18, 1.23, 1.46],
-    floor:.26, scaffoldRise:.69, mass:.68, spread:.48, leader:.37, rise:.07, crook:.31, girth:.028, leaf:[.13,.19,1.08], outline:[0,.96,.58,1,.38,.49,.21,0], green:0x83954b, bark:0xab9e81, skin:'plates'},
-  oak: {cluster:1.87, layers:4, middleTint:[0.96, 0.93, 0.95], coverage:0.766, farTint:[0.95, 1.02, 1.19],
+  plane: {seedBalls:true,arms:6,cluster:2.08, layers:6, middleTint:[1.19, 1.15, 1.21], coverage:0.82, farTint:[1.18, 1.23, 1.46],
+    floor:.26, scaffoldRise:.69, mass:.46, spread:.48, leader:.37, rise:.07, crook:.31, girth:.028, leaf:[.12,.155,.98], outline:[0,.96,.58,1,.38,.49,.21,0], green:0x83954b, bark:0xab9e81, skin:'plates'},
+  oak: {mantle:true,cluster:1.87, layers:4, middleTint:[0.96, 0.93, 0.95], coverage:0.766, farTint:[0.95, 1.02, 1.19],
     floor:.16, scaffoldRise:.24, relief:.032, spread:.53, leader:.28, rise:.03, crook:.43, girth:.032, leaf:[.085,.135,.58], outline:[0,.55,.3,.81,.47,1,.61,.92,.54,.73,.32,.4,0], green:0x617c32, bark:0x665848, skin:'furrows'},
   birch: {strand:1.54,cluster:2.29, layers:2.45, middleTint:[1.12, 1.08, 1.18], coverage:0.68, farTint:[1.26, 1.38, 1.82],
     floor:.23, scaffoldRise:.86, mass:1.04, spread:.215, leader:.78, rise:.13, crook:.22, girth:.014, drop:.92, leaf:[.04,.07,.8], outline:[0,.77,1,.87,.61,.42,.25,0], green:0x92b336, bark:0xd9d6c9, skin:'diamonds'},
@@ -61,7 +61,7 @@ function support(nodes,form,h){
     const n=nodes[i],parent=nodes[n.parent]
     n.span=parent.kids.length===1?(parent.span??0)+1:1
     const low=(n.p.y<h*.32||form.candles)&&!form.drop
-    if(n.span<(low?2:3)||n.kids.length!==1)continue
+    if(n.span<(low||form.mantle?2:3)||n.kids.length!==1)continue
     const next=nodes[n.kids[0]]
     if(!next.kids.length)continue
     const side=i%2?1:-1
@@ -184,7 +184,7 @@ function framework(f,h,r,shape,wind,neighbours) {
     for(let i=16;i<=19;i++)nodes[i].radius*=i===17||i===18?1.52:1.16
   }
   for(const n of nodes){
-    if(!n.spent && !n.kids.length && n.p.y>h*(floor-.045) && (!poll||n.p.y>h*.54)) tips.push(n)
+    if(!n.spent && !n.kids.length && (f.mantle||n.p.y>h*(floor-.045) && (!poll||n.p.y>h*.54))) tips.push(n)
   }
   // Retain attachment sites along living limbs before adding roots
   // and dead wood. Young pendulous shoots grow behind the tip too.
@@ -266,7 +266,7 @@ function spray(f,r,season,variant){
     for(let i=0;i<32;i++){
       const t=i/32,a=phase+i*2.52
       const step=length*(1.3-.6*t)/32
-      const bend=1.28*Math.exp(-5*t)+.15*Math.sin(t*8+phase)
+      const bend=(.46+.18*variant)*Math.exp(-(3+variant%4)*t)+.19*Math.sin(t*8+phase)
       const dir=new V(bend+.12*Math.cos(a),1,.16*Math.sin(a)).normalize()
       const next=axis[i].clone().addScaledVector(dir,step)
       rod(axis[i],next,.0036-.0026*t)
@@ -290,8 +290,8 @@ function spray(f,r,season,variant){
       rod(axis[i],next,.0065-i*.00081)
       axis.push(next)
     }
-    for(let arm=0;arm<4;arm++){
-      const a=phase+(paired?(arm%2)*Math.PI+Math.floor(arm/2)*Math.PI/2:arm*2.52)
+    for(let arm=0;arm<(f.arms??4);arm++){
+      const a=phase+(paired?(arm%2)*Math.PI+Math.floor(arm/2)*Math.PI/2:arm*2.52+(f.arms?r.range(-.39,.39):0))
       let p=axis[paired?2+2*Math.floor(arm/2):arm+1]
       const count=paired?4:8
       for(let i=0;i<count;i++){
@@ -365,14 +365,15 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     f.floor<0||f.floor>=1||f.leader>1)throw new RangeError('Invalid growth parameters')
   if(form.green!==undefined)f.optics=undefined
   f.girth*=Math.pow(age/70,.18)
+  if(f.arms!==undefined&&(!Number.isInteger(f.arms)||f.arms<1||f.arms>6||f.fingers>1||f.strand))throw new RangeError("Invalid spray arms")
   const frame=framework(f,height,r,shape,wind,neighbours)
   const {nodes,tips,centre,width,depth}=frame
   if(!tips.length)throw new RangeError("No accessible buds in the crown")
   const twigs=Array.from({length:8},(_,i)=>spray(f,stream(seed+100+Math.floor(r()*1e6)),season,i))
   const instances=[], litter=[], count=Math.max(tips.length,Math.round(6950*(f.mass??1)*(height/18)**2*(width/(height*.34))**1.3*(.085/f.leaf[1])**1.35/(f.fingers??1)))
-  const sites=frame.bearers
+  const sites=frame.bearers,habit=stream(seed+842)
   for(let i=0;i<count;i++){
-    const along=sites.length&&(f.strand||f.candles&&i%3===1||f.tiers&&i%4===1)
+    const along=sites.length&&(f.strand||f.mantle&&i>=tips.length&&i%3!==0||f.candles&&i%3===1||f.tiers&&i%4===1)
     const n=along?sites[Math.floor((i*.61803398875%1)*sites.length)]:tips[i%tips.length]
     // Successive cohorts break bud along the terminal internode.
     const rank=Math.floor(i/tips.length),cohorts=Math.ceil(count/tips.length)
@@ -380,10 +381,15 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     const d=new V(r()-.5,r()-.48,r()-.5).addScaledVector(n.dir,.48)
     if(f.drop)d.multiplyScalar(.75)
     d.y+=.14*Math.min(1,55/age)-(f.drop??0)-.12*rank/cohorts
+    let variant=i%8
     if(f.strand){
-      d.y=-.32-.55*Math.abs(Math.sin(i*2.39))
-      // Short shoots at the top retain their ascending habit.
-      if(i%8===0&&p.y>centre+depth*.5)d.y=.45
+      // A light terminal shoot rises. Older, longer whips hang more
+      // steeply, with independent variation even on the same limb.
+      const top=(p.y-centre)/depth
+      variant=Math.floor(habit()*(top>.73?3:top>.54?6:8))
+      const pitch=top>.73?habit.range(.12,1.19):
+        Math.PI*.5+habit.range(.025,.96)+variant*.073
+      d.y=Math.hypot(d.x,d.z)/Math.tan(pitch)
     }else if(f.tiers){
       d.y=d.y*(1-f.tiers)+.06
     }else if(f.candles){
@@ -400,7 +406,7 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     const t=outside*.77+p.y/height*.35+r.range(-.19,.19)
     if(season==='autumn')tint.lerp(new Color(0xe4ae29),Math.min(1,Math.max(f.drop?.78:0,3*t-1.42))).lerp(new Color(0xb44516),Math.min(1,Math.max(0,3*t-2.7)))
     tint.multiplyScalar((.58+.67*p.y/height)*r.range(.78,1.3))
-    instances.push([i%8,p.x,p.y,p.z,Math.atan2(d.x,d.z),Math.acos(d.y),...tint.toArray()])
+    instances.push([variant,p.x,p.y,p.z,Math.atan2(d.x,d.z),Math.acos(d.y),...tint.toArray()])
     if(i%12===0)litter.push({at:[p.x+d.x,0,p.z+d.z],kind,amount:season==='autumn'?90:season==='winter'?30:2})
   }
   // Sheltered pockets between adjacent buttresses, in local metres.
@@ -427,6 +433,14 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
       flowers.push({p,length:flower.range(.22,.34),turn:tau*flower()})
     }
   }
+  const fruit=[]
+  if(f.seedBalls&&season!=='spring'){
+    const set=stream(seed+591)
+    for(const n of tips){
+      if(set()>.43)continue
+      fruit.push({p:n.p,length:set.range(.12,.24),radius:set.range(.015,.021)})
+    }
+  }
   const woodForm=f
   // Real-time groves never need to expand the high resolution skin.
   let wood
@@ -439,20 +453,42 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
       colors[v].toArray(wood.color,3*i)
       normals[v].toArray(wood.normal,3*i)
     })
-    for(const flower of flowers)panicle(flower,4,(p,n,c)=>{
+    function ornament(p,n,c){
       wood.position.push(p.x,p.y,p.z)
       wood.normal.push(n.x,n.y,n.z)
       wood.color.push(c.r,c.g,c.b)
-    })
+    }
+    for(const flower of flowers)panicle(flower,4,ornament)
+    for(const head of fruit)seedBall(head,8,ornament)
     return wood
   }
-  const tree={kind,height,season,get wood(){return offlineWood()},twigs,instances,leafCount:season==='winter'?0:32*count,
+  const tree={kind,height,season,get wood(){return offlineWood()},twigs,instances,leafCount:season==='winter'?0:twigs[0].blades.length*count/(f.fingers??1),
     surface:{thickness:.00022,roughness:.49,translucency:f.optics?f.optics[1][1]/(f.optics[0][1]+f.optics[1][1]):.32,
       back:[1.18,1.12,1.4]},
     ground:{pockets,earth:{at:[0,0,0],radius:height*f.girth*3,amount:.74},litter}}
   // Keep the JSON export independent of Three and the distance renderer.
-  frames.set(tree,{nodes,woodForm,tips,flowers})
+  frames.set(tree,{nodes,woodForm,tips,flowers,fruit})
   return tree
+}
+
+// Persistent spherical fruit heads on a thin stalk. One equatorial
+// ring with radial normals keeps the silhouette small at tree scale.
+export function seedBall({p,length,radius},sides,emit){
+  const centre=p.clone().add(new V(0,-length,0)),brown=new Color(0x916437)
+  const up=new V(0,1,0),down=new V(0,-1,0)
+  const top=centre.clone().addScaledVector(up,radius),base=centre.clone().addScaledVector(down,radius)
+  for(const axis of [new V(1,0,0),new V(0,0,1)]){
+    const normal=axis.clone().cross(up)
+    for(const [a,s] of [[p,1],[p,-1],[centre,1],[centre,1],[p,-1],[centre,-1]])
+      emit(a.clone().addScaledVector(axis,s*.0016),normal,brown)
+  }
+  for(let i=0;i<sides;i++){
+    const a=tau*i/sides,b=tau*(i+1)/sides
+    const u=new V(Math.cos(a),0,Math.sin(a)),v=new V(Math.cos(b),0,Math.sin(b))
+    const x=centre.clone().addScaledVector(u,radius),y=centre.clone().addScaledVector(v,radius)
+    emit(x,u,brown);emit(top,up,brown);emit(y,v,brown)
+    emit(x,u,brown);emit(y,v,brown);emit(base,down,brown)
+  }
 }
 
 // Overlapping whorls narrow from the basal flowers to the terminal bud.
