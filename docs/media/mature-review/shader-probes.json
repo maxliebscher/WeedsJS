@@ -1,0 +1,134 @@
+{
+  "b070587": {
+    "gl": {
+      "partial": {
+        "red": 128,
+        "alpha": 64,
+        "invalid": 4096
+      },
+      "front": {
+        "red": 180,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "back": {
+        "red": 180,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "off": {
+        "red": 158.495361328125,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "hemi": {
+        "red": 158.495361328125,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "shadow": {
+        "red": 158.495361328125,
+        "alpha": 255,
+        "invalid": 0
+      }
+    },
+    "gpu": {
+      "partial": {
+        "red": 128,
+        "alpha": 64,
+        "invalid": 4096
+      },
+      "front": {
+        "red": 117,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "back": {
+        "red": 99,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "off": {
+        "red": 90,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "hemi": {
+        "red": 62,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "shadow": {
+        "red": 62,
+        "alpha": 255,
+        "invalid": 0
+      }
+    }
+  },
+  "fixed": {
+    "gl": {
+      "partial": {
+        "red": 127.811279296875,
+        "alpha": 127.811279296875,
+        "invalid": 0
+      },
+      "front": {
+        "red": 180,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "back": {
+        "red": 180,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "off": {
+        "red": 158.495361328125,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "hemi": {
+        "red": 158.495361328125,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "shadow": {
+        "red": 133.498291015625,
+        "alpha": 255,
+        "invalid": 0
+      }
+    },
+    "gpu": {
+      "partial": {
+        "red": 127.811279296875,
+        "alpha": 127.811279296875,
+        "invalid": 0
+      },
+      "front": {
+        "red": 117,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "back": {
+        "red": 117,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "off": {
+        "red": 90,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "hemi": {
+        "red": 90,
+        "alpha": 255,
+        "invalid": 0
+      },
+      "shadow": {
+        "red": 62,
+        "alpha": 255,
+        "invalid": 0
+      }
+    }
+  }
+}
