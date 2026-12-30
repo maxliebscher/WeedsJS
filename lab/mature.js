@@ -13,8 +13,9 @@ for(const field of document.querySelectorAll('select')){
   const value=query.get(field.name)
   if(Array.from(field.options).some(option=>option.value===value))field.value=value
 }
-document.querySelector('[name=wind]').checked=query.has('wind')
-const {tree,season,view,backend,wind}=Object.fromEntries(new FormData(document.querySelector('form')))
+const wind=document.querySelector('[name=wind]')
+wind.checked=query.has('wind')
+const {tree,season,view,backend}=Object.fromEntries(new FormData(document.querySelector('form')))
 const status=document.querySelector('output')
 async function start(){
   const gpu=backend==='WebGPU',T=gpu?GPU:GL
@@ -41,7 +42,7 @@ async function start(){
   scene.add(grove.group)
   if(gpu)inlineDisplay(renderer,scene,ground,grove)
   const name=gpu&&renderer.backend.isWebGPUBackend?'WebGPU':'WebGL2'
-  const air=wind?{x:.35,z:.14}:{x:0,z:0}
+  const air={x:0,z:0}
   function draw(time=0){
     grove.update(camera,time*.001,air)
     renderer.render(scene,camera)
@@ -50,17 +51,30 @@ async function start(){
     grove.update(camera,0,air)
     await renderer.compileAsync(scene,camera)
   }
-  if(wind)renderer.setAnimationLoop(draw)
-  else{
-    controls.addEventListener('change',()=>draw())
-    window.addEventListener('resize',()=>draw())
-    draw()
-    if(gpu){
-      // Present again on a fresh frame after the first shadow pass.
-      await renderer.backend.device?.queue.onSubmittedWorkDone()
-      await new Promise(resolve=>requestAnimationFrame(resolve))
-      draw()
-    }
+  let frame
+  function animate(time){
+    draw(time)
+    frame=requestAnimationFrame(animate)
+  }
+  function redraw(){
+    if(!wind.checked)draw()
+  }
+  function toggleWind(){
+    cancelAnimationFrame(frame)
+    air.x=wind.checked?.35:0
+    air.z=wind.checked?.14:0
+    if(wind.checked)animate(performance.now())
+    else draw()
+  }
+  controls.addEventListener('change',redraw)
+  window.addEventListener('resize',redraw)
+  wind.addEventListener('change',toggleWind)
+  toggleWind()
+  if(gpu&&!wind.checked){
+    // Present again on a fresh frame after the first shadow pass.
+    await renderer.backend.device?.queue.onSubmittedWorkDone()
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+    redraw()
   }
   status.textContent=name+' · '+grove.triangles[0].join(' / ')+' triangles · Drag to orbit, scroll to zoom'
 }
