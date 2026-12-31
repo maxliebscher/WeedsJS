@@ -1,3 +1,4 @@
+import {growMatureTree} from './mature.js'
 import { willow } from './willow.js'
 // Trees with real branches and leaf blades. CPU only: no renderer, shader or DOM. Metres, y up, stem base at the origin.
 import * as THREE from 'three'
@@ -154,6 +155,7 @@ function lump(f, r) {
 
 /**
  * Grows one tree towards points spread through its crown. Returns `{ wood, leaves, nodes }`, two geometries with vertex colours.
+ * `detail: 'mature'` returns a live broadleaf prototype for `createMatureGrove` or offline export.
  * `detail` is `full`, `close` for the last metres before the viewer (true leaf outlines on stalks, bent limbs; see `weedsjs/close` for
  * its materials), `low` beyond about 60 m or `far` for whole landscapes: under 700 triangles with the same outline, without blossom or fruit.
  * `horizon` is a closed lump of 86 triangles for woods beyond about 800 m.
@@ -161,7 +163,10 @@ function lump(f, r) {
  * `form` is a key of `treeForms` or an object with the same fields, `options.form` changes single fields. Changed values hold as given at the
  * level of detail asked for. A willow bears no fruit.
  */
-export function growTree(form = 'apple', { seed = 1, density = 1, blossom = 0, blossomColour, fruit = 0, fruitColour, season, form: changes, detail = 'full' } = {}) {
+export function growTree(form, options = {}) {
+  if (options.detail === 'mature') return growMatureTree(form, options)
+  if (form === undefined) form = 'apple'
+  const { seed = 1, density = 1, blossom = 0, blossomColour, fruit = 0, fruitColour, season, form: changes, detail = 'full' } = options
   if (typeof form === 'string' && !Object.hasOwn(treeForms, form)) throw new RangeError('Unknown tree form: ' + form)
   for (const [k, v] of Object.entries({ density, blossom, fruit })) if (!(v >= 0) || !Number.isFinite(v)) throw new RangeError(k + ' must be zero or more')
   const base = typeof form === 'string' ? treeForms[form] : form, f = { ...base }
@@ -302,3 +307,5 @@ export function growCypress({ seed = 1, height = 14, spread = 1.15, foot = 0.5, 
   wood.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: wood.attributes.position.count }, () => bark.toArray()).flat(), 3))
   return { wood, leaves }
 }
+export {matureForms} from './mature.js'
+export {growMatureTree}

@@ -1,7 +1,11 @@
 // Woods and orchards for the classic WebGLRenderer: every tree picks its detail by distance, crowns move in the wind and
 // leaves let the light through. Metres, y up. Needs only Three.js and trees from `weedsjs/trees`.
 import * as THREE from 'three'
+import {overlap} from './grove-range.js'
+import {createMatureGrove} from './mature-grove.js'
 import {growTree} from './trees.js'
+
+export {createMatureGrove}
 
 /** Reach of the details in metres for a tree of ordinary size. */
 export const groveReach=Object.freeze({full:20,mid:50,low:130,far:Infinity})
@@ -120,13 +124,16 @@ function moving(source,shared,glow,band){
 }
 
 /**
+ * Pass a flat list of live mature trees for a mature grove, or use the level arrays below.
  * Plants `species`, each a list of levels `{tree, upTo}` sorted from near to far, at `places` as for `plantTrees`.
  * A level can hold `{card, upTo}` with a card from `weedsjs/cards`. A place is
  * `{at:[x,y,z], tree, turn, scale, tall, tone}`. Call `update(camera, seconds, wind)` once per picture.
  * A level may bring its own `wood` and `leaves` materials. `cull` draws only the trees that the camera of `update` can see,
  * while shadow maps still get all of them.
  */
-export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=false}={}){
+export function createGrove(species,places,options={}){
+  if(species.some(tree=>!Array.isArray(tree)))return createMatureGrove(species,places,options)
+  const {wood,leaves,glow=.8,slack=.12,cull=false}=options
   if(!species.length||species.some(l=>!l.length||l.some((v,i)=>!(v.upTo>(i?l[i-1].upTo:0)))||l.at(-1).upTo!==Infinity))throw new RangeError('Levels need a rising reach that ends with Infinity')
   if(places.some(p=>!species[p.tree??0]))throw new RangeError('A place names a tree that does not exist')
   if(species.some(l=>l.some(v=>!v.card&&(!(v.wood??wood)||!(v.leaves??leaves)))))throw new RangeError('A grove needs a material for wood and one for leaves')
@@ -195,12 +202,10 @@ export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=f
           let l=0
           while(d>s.levels[l].upTo)l++
           if(!s.fade&&r.level>=0&&l!==r.level&&d<s.levels[r.level].upTo*(1+slack)&&(r.level===0||d>s.levels[r.level-1].upTo*(1-slack)))l=r.level
-          let first=l,end=l
-          if(s.fade){
-            while(first>0&&d<=s.levels[first-1].upTo*1.12)first--
-            while(end+1<s.levels.length&&d>=s.levels[end].upTo*.88)end++
-          }
-          if(first!==r.first||end!==r.end||l!==r.level){r.first=first;r.end=end;r.level=l;dirty=true;count++}
+          const prevFirst=r.first,prevEnd=r.end
+          if(s.fade)overlap(r,s.levels,l,d)
+          else r.first=r.end=l
+          if(prevFirst!==r.first||prevEnd!==r.end||l!==r.level){r.level=l;dirty=true;count++}
         }
         if(cull){const seen=inside(r);if(seen!==r.seen){r.seen=seen;dirty=true}}
       }
