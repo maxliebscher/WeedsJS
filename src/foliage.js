@@ -11,6 +11,14 @@ export {random,cellSeed,finite,positive,unit} from './seed.js'
 
 // Integer IDs for the bounded square [-limit, limit). Fall back to
 // coordinate pairs when a product could round two tiles to the same ID.
+// Uploads the filled front of a reused buffer. `range` belongs to the caller and is handed in again each time,
+// so that walking allocates nothing. The renderer clears the list after the upload.
+export function uploadPrefix(buffer,range,count){
+  range.start=0;range.count=count
+  buffer.updateRanges.length=0;buffer.updateRanges.push(range)
+  buffer.needsUpdate=true
+}
+
 export function tileKeyFor(limit){
   const width=limit*2
   if(!Number.isSafeInteger(limit)||!Number.isSafeInteger(width*width))return (x,z)=>x+':'+z

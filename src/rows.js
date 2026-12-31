@@ -25,9 +25,10 @@ const hash=(a,b,c)=>{let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^Mat
  * and `loose` the scatter along and across the drill. `sample(x, z, out)` fills `out.crop` (index, or -1 for none), `out.y` (ground)
  * and `out.thin` (share of plants that are missing). `cull` leaves out what lies behind the camera passed to `update`. `turn` is the angle of the drills around y; one array entry per crop is allowed.
  */
-export function createRowCrops({crops,sample,material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide}),turn=0,tile=6,stir=1.5,cull=true,ceiling=60,seed=1}={}){
+export function createRowCrops({crops,sample,material:own,turn=0,tile=6,stir=1.5,cull=true,ceiling=60,seed=1}={}){
   if(!crops?.length||crops.some(c=>!c.levels?.length||!(c.row>0)||!(c.step>0)||c.levels.some((l,i)=>!(l.upTo>(i?c.levels[i-1].upTo:0)))))throw new RangeError('A row crop needs levels with a rising reach, a row and a step')
   if(typeof sample!=='function')throw new RangeError('Row crops need a sample function')
+  const material=own===undefined?new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide}):own
   const group=new THREE.Group(),o=new THREE.Object3D(),tone=new THREE.Color(),eye=new THREE.Vector3(),last=new THREE.Vector3(1e9,0,0),look=new THREE.Vector3(),facing=new THREE.Vector3(),out={}
   let half=Math.PI
   group.name='row-crops'
@@ -87,12 +88,13 @@ export function createRowCrops({crops,sample,material=new THREE.MeshStandardMate
       if(!group.visible)return false
       // Looking steeply down shows ground on every side. A turn of 12 degrees fits into the margin.
       look.set(0,0,-1).transformDirection(camera.matrixWorld);const level=Math.hypot(look.x,look.z);look.y=0;look.normalize()
-      const wide=!cull||level<.75?Math.PI:Math.min(Math.PI,Math.atan(Math.tan((camera.fov??90)*Math.PI/360)*(camera.aspect??1)/level)+.3)
+      // An orthographic picture has no cone from the eye, so nothing is left out for it.
+      const wide=!cull||level<.75||camera.isOrthographicCamera?Math.PI:Math.min(Math.PI,Math.atan(Math.tan((camera.fov??90)*Math.PI/360)*(camera.aspect??1)/(camera.zoom??1)/level)+.3)
       if(eye.distanceTo(last)<stir&&wide<=half+.02&&(half===Math.PI||look.dot(facing)>.978))return false
       half=wide;facing.copy(look);last.copy(eye);sort();return true
     },
     /** Call after the ground or the plan of the fields has changed. */
     refresh(){for(const s of sets)s.tiles.clear();last.set(1e9,0,0)},
-    dispose(){group.removeFromParent();for(const s of sets)for(const l of s.meshes)for(const m of l)m.dispose()}
+    dispose(){group.removeFromParent();for(const s of sets)for(const l of s.meshes)for(const m of l)m.dispose();if(own===undefined)material.dispose()}
   }
 }

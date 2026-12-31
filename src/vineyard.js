@@ -5,7 +5,7 @@ import {
   attribute,vec2,vec3,float,mix,sin,cos,smoothstep,dot,normalize,abs,length,max,texture,
   positionGeometry,normalGeometry,transformNormalToView,positionViewDirection
 } from 'three/tsl'
-import {random,cellSeed,finite,positive,unit,fieldState,gustNode,centroid,pigment,maps,LeafMaterial} from './foliage.js'
+import {random,cellSeed,finite,positive,unit,fieldState,gustNode,centroid,pigment,maps,LeafMaterial,uploadPrefix} from './foliage.js'
 import {
   vineyardProfile,vineyardLayout,vineTemplate,supportTemplate,vinePixels,
   cordon,post,Y,run,fork,shoulder,tilt,fixingX,tau,headHeight,inset
@@ -193,7 +193,7 @@ export function createVineyard(options={}){
     mesh.castShadow=castShadow
     mesh.visible=false
     group.add(mesh)
-    const b={mesh,data,count:0,include(values){
+    const b={mesh,data,count:0,range:{start:0,count:0},include(values){
       data.array.set(values,12*this.count++)
       geometry.boundingBox.union(box)
     }}
@@ -309,15 +309,13 @@ export function createVineyard(options={}){
         vines[variant][d<near*near?2:d<mid*mid?1:0].include(values)
       }
     }
-    for(const {mesh,data,count} of batches){
+    for(const {mesh,data,range,count} of batches){
       const g=mesh.geometry
       g.instanceCount=count
       mesh.visible=count>0
       if(!count)continue
       g.boundingBox.getBoundingSphere(g.boundingSphere)
-      data.clearUpdateRanges()
-      data.addUpdateRange(0,12*count)
-      data.needsUpdate=true
+      uploadPrefix(data,range,12*count)
     }
     previous.copy(clip)
     valid=true

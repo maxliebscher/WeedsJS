@@ -158,19 +158,24 @@ function lump(f, r) {
  * its materials), `low` beyond about 60 m or `far` for whole landscapes: under 700 triangles with the same outline, without blossom or fruit.
  * `horizon` is a closed lump of 86 triangles for woods beyond about 800 m.
  * `fruit` from 0 to 1 is the share of twigs that bear, on forms that have a `fruit` entry.
- * `form` is a key of `treeForms` or an object with the same fields, `options.form` changes single fields.
+ * `form` is a key of `treeForms` or an object with the same fields, `options.form` changes single fields. Changed values hold as given at the
+ * level of detail asked for. A willow bears no fruit.
  */
 export function growTree(form = 'apple', { seed = 1, density = 1, blossom = 0, blossomColour, fruit = 0, fruitColour, season, form: changes, detail = 'full' } = {}) {
   if (typeof form === 'string' && !Object.hasOwn(treeForms, form)) throw new RangeError('Unknown tree form: ' + form)
   for (const [k, v] of Object.entries({ density, blossom, fruit })) if (!(v >= 0) || !Number.isFinite(v)) throw new RangeError(k + ' must be zero or more')
-  const f = { ...(typeof form === 'string' ? treeForms[form] : form) }
+  const base = typeof form === 'string' ? treeForms[form] : form, f = { ...base }
   // Fewer twigs with sprays of simple leaves keep the same outline and shade. `spray` is the number of leaves in place of one.
   if (!['close', 'full', 'mid', 'low', 'far', 'horizon'].includes(detail)) throw new RangeError('Unknown tree detail: ' + detail)
-  if (form === 'willow' && detail !== 'horizon') return willow({ ...f, ...changes, seed, density, detail, season })
+  if (form === 'willow' && detail !== 'horizon') {
+    if (fruit) throw new RangeError('This tree form bears no fruit')
+    return willow({ ...f, ...changes, seed, density, detail, season })
+  }
   const close = detail === 'close'
   if (detail === 'mid') Object.assign(f, { points: Math.round(f.points * 0.6), step: f.step * 1.3, reach: f.reach * 1.25, kill: f.kill * 1.25, tip: f.tip * 1.5, clusters: Math.round(f.clusters * 0.62), leaf: f.leaf.map(v => v * 1.8), ...(f.lobes ? { lobes: 3 } : { spray: 4 }) })
   else if (detail !== 'full' && !close) Object.assign(f, { points: Math.round(f.points * 0.3), step: f.step * 1.8, reach: f.reach * 1.6, kill: f.kill * 1.7, tip: f.tip * 2.2, clusters: Math.round(f.clusters * 0.45), leaf: f.leaf.map(v => v * 3), lobes: 0, spray: f.lobes ? 6 : 4 })
   Object.assign(f, changes)
+  if (base?.fruit && changes?.fruit) f.fruit = { ...base.fruit, ...changes.fruit }
   if (f.spray && !(Number.isInteger(f.spray) && f.spray > 0)) throw new RangeError('spray must be a whole number above zero')
   if (f.lobes && !(Number.isInteger(f.lobes) && f.lobes > 1)) throw new RangeError('lobes must be a whole number above one')
   if (fruit && !f.fruit) throw new RangeError('This tree form bears no fruit')
@@ -221,9 +226,10 @@ export function growPollard({ season, seed = 1, height = 4.6, trunk = 1.8, girth
 
 /** Pine or spruce for whole woods: straight stem and whorls of drooping boughs, a few hundred triangles. Returns `{ wood, leaves }`. */
 export function growConifer({ seed = 1, height = 18, spread = 2.5, whorls = 15, arms = 8, green = [0x2f4327, 0x3a5030, 0x283a24] } = {}) {
+  if (!(Number.isInteger(whorls) && whorls >= 0)) throw new RangeError('whorls must be a whole number, zero or more')
   const r = stream(seed), pos = [], col = [], c = new THREE.Color(), tones = green.map(g => new THREE.Color(g))
   for (let w = 0; w < whorls; w++) {
-    const t = w / (whorls - 1), y = height * (0.2 + 0.78 * t), reach = spread * (1 - t) ** 0.8 * r.range(0.8, 1.15) + 0.25, turn = r() * 6.28
+    const t = whorls > 1 ? w / (whorls - 1) : 0, y = height * (0.2 + 0.78 * t), reach = spread * (1 - t) ** 0.8 * r.range(0.8, 1.15) + 0.25, turn = r() * 6.28
     for (let i = 0; i < arms; i++) {
       const a = turn + i / arms * 6.28 + r.range(-0.25, 0.25), l = reach * r.range(0.75, 1.15), half = l * 0.34, drop = l * r.range(0.25, 0.5), cos = Math.cos(a), sin = Math.sin(a), P = (d, s, h) => [cos * d - sin * s, y + h, sin * d + cos * s]
       c.copy(r.pick(tones)).multiplyScalar(r.range(0.75, 1.2))

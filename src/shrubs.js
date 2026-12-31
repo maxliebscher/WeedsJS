@@ -203,7 +203,7 @@ function thin(geometry, count, grow, largest = false) {
 
 /**
  * Grows one flowering shrub. Returns `{ wood, leaves, nodes }` like `growTree`, so that `plantTrees` places both.
- * `form` is a key of `shrubForms` or an object with the same fields, `options.form` changes single fields. `bloom` from 0 to 1 opens the
+ * `form` is a key of `shrubForms` or an object with the same fields, `options.form` changes single fields, also within `frame` and `whips`. `bloom` from 0 to 1 opens the
  * flowers and `bloomColour` tints them. `detail` is `full`, `close` for the last metres before the viewer (see `weedsjs/close`), `mid` from about 8 m , `low` from about 30 m or `far` for whole
  * landscapes: about 600 triangles with the same outline and colour.
  */
@@ -211,7 +211,9 @@ export function growShrub(form = 'rhododendron', { seed = 1, bloom: amount = 1, 
   if (typeof form === 'string' && !Object.hasOwn(shrubForms, form)) throw new RangeError('Unknown shrub form: ' + form)
   if (!(amount >= 0 && amount <= 1)) throw new RangeError('bloom must lie between zero and one')
   const far = detail === 'far', close = detail === 'close', level = far ? 2 : close ? 0 : ['full', 'mid', 'low'].indexOf(detail); if (level < 0) throw new RangeError('Unknown shrub detail: ' + detail)
-  const f = { ...(typeof form === 'string' ? shrubForms[form] : form), ...changes }; if (bloomColour != null) f.colour = bloomColour
+  const base = typeof form === 'string' ? shrubForms[form] : form, f = { ...base, ...changes }
+  for (const k of ['frame', 'whips']) if (base?.[k] && changes?.[k]) f[k] = { ...base[k], ...changes[k] }
+  if (bloomColour != null) f.colour = bloomColour
   const shrub = (f.frame ? crowned : cushion)(f, stream(seed * 7411 + 29), amount, level, close)
   if (!far) return shrub
   const light = { wood: thin(shrub.wood, 60, 1.5, true), leaves: thin(shrub.leaves, 560, 0.8), nodes: shrub.nodes }; shrub.wood.dispose(); shrub.leaves.dispose(); return light

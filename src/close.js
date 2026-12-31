@@ -1,7 +1,7 @@
 // What leaves and bark show from one to five metres away, added to standard materials of the classic renderer: veins, a quilted
 // blade, spots and dry tips, furrows, cork and lichen. Meant for trees and shrubs grown with `detail: 'close'`, whose texture
 // coordinates name the place on each blade. Everything fades with the size of a pixel, so nothing shimmers in the distance.
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter,NoColorSpace,RGBAFormat} from 'three'
+import {DataTexture,Material,LinearFilter,LinearMipmapLinearFilter,NoColorSpace,RGBAFormat} from 'three'
 import {createPlantGeometry,getPlantMap} from './geometry.js'
 
 const COMMON=`
@@ -37,6 +37,9 @@ const BARK=`
     weedH=near*(-crack*.0042+fine*.0008+moss*.0006);
   }`
 
+// The key of a host, or the text of its hook where it has none of its own: that is what Three.js would have compared.
+const hostKey=(material,hook,key)=>key===Material.prototype.customProgramCacheKey?String(hook??''):key.call(material)
+
 const details=new WeakMap()
 function claim(material,tag,label){
   if(!material?.isMaterial)throw new TypeError('material must be a material')
@@ -55,8 +58,9 @@ function patch(material,body,key,label){
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>'+COMMON).replace('#include <color_fragment>','#include <color_fragment>'+body)
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=weedBump(normal,dFdx(weedH),dFdy(weedH));')
   }
-  const own=name===Object.getPrototypeOf(material).customProgramCacheKey?'':name.call(material)
+  const own=hostKey(material,before,name)
   material.customProgramCacheKey=()=>'weedsjs-close-'+key+own
+  material.needsUpdate=true
   return material
 }
 
@@ -69,12 +73,25 @@ export const closeLeaves=material=>patch(material,LEAF,'leaf','leaf')
 export const closeBark=material=>patch(material,BARK,'bark','bark')
 
 const maps=new Map()
-function detailMap(name){
-  if(!maps.has(name)){
+// One map per kind of leaf, freed with the last material that holds it. `hold` takes it again should a material return.
+function detailMap(name,material){
+  let entry=maps.get(name)
+  if(!entry){
     const {data,width,height}=getPlantMap(name),t=new DataTexture(new Uint8Array(data),width,height,RGBAFormat)
-    t.colorSpace=NoColorSpace;t.minFilter=LinearMipmapLinearFilter;t.magFilter=LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;maps.set(name,t)
+    t.colorSpace=NoColorSpace;t.minFilter=LinearMipmapLinearFilter;t.magFilter=LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true
+    maps.set(name,entry={texture:t,users:0})
   }
-  return maps.get(name)
+  let held=false
+  function release(){
+    held=false;material.removeEventListener('dispose',release)
+    if(--entry.users===0){entry.texture.dispose();if(maps.get(name)===entry)maps.delete(name)}
+  }
+  function hold(){
+    if(held)return
+    held=true;entry.users++;material.addEventListener('dispose',release)
+  }
+  hold()
+  return{texture:entry.texture,hold}
 }
 const GARDEN={
   gardenLeaf:`float rib=q.r,vein=q.b,puff=q.g-.443;diffuseColor.rgb*=1.+puff*1.1;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.35+vec3(.07,.085,.05),clamp(rib*.8+vein*.34,0.,1.));diffuseColor.rgb*=1.-.16*q.a;weedH=puff*.0045+rib*.0022-vein*.0016;`,
@@ -89,10 +106,10 @@ export function closePlant(material,species){
   const {map}=createPlantGeometry(species,{lod:'far'}).userData.material
   if(!Object.hasOwn(GARDEN,map))return material
   if(!claim(material,map,map==='gardenLeaf'?'garden leaf':'tissue'))return material
-  const texture=detailMap(map),before=material.onBeforeCompile
-  const name=material.customProgramCacheKey,own=name===Object.getPrototypeOf(material).customProgramCacheKey?'':name.call(material)
+  const {texture,hold}=detailMap(map,material),before=material.onBeforeCompile
+  const own=hostKey(material,before,material.customProgramCacheKey)
   material.onBeforeCompile=(s,r)=>{
-    before?.call(material,s,r);s.uniforms.weedMap={value:texture}
+    before?.call(material,s,r);hold();s.uniforms.weedMap={value:texture}
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float organ;varying vec2 vWeed;varying float vOrgan;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWeed=uv;vOrgan=organ;')
     // Head leaves of cabbages count as leaves, stems, bulbs and flowers do not.
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float vOrgan;uniform sampler2D weedMap;'+COMMON).replace('#include <color_fragment>',`#include <color_fragment>
@@ -100,5 +117,6 @@ export function closePlant(material,species){
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=weedBump(normal,dFdx(weedH),dFdy(weedH));')
   }
   material.customProgramCacheKey=()=>'weedsjs-garden-'+map+own
+  material.needsUpdate=true
   return material
 }

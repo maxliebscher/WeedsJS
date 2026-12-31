@@ -42,6 +42,7 @@ export interface TreePlace {
   turn?: number
 }
 export const treeForms: Record<string, Record<string, unknown>>
+/** A willow bears no fruit: a `fruit` above zero throws. `blossom` has no effect on it. */
 export function growTree(form: 'willow', options?: TreeOptions & {detail?: WillowDetail}): Willow
 export function growTree(form?: string | Record<string, unknown>, options?: TreeOptions): Tree & {nodes: number}
 export function growPollard(options?: PollardOptions): Willow

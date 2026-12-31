@@ -186,7 +186,7 @@ function herbPose(s){
   const basal=!!info.profile.basal,scale=height/info.height,cut=sat(cutHeight/height)
   const sunflower=name==='sunflower',maize=name==='maize',bramble=name==='bramble',lion=name==='dandelion'
   const flowering=info.profile.blooms||bramble||name==='hollyhock'||name==='sage'||
-    ['rapeseed','flax','potato','buckwheat'].includes(name)
+    ['sunflower','rapeseed','flax','potato','buckwheat'].includes(name)
   const winter=s.season==='winter',autumn=seasonalDrying(s.season)
   const leaves=winterLeaves(name,info.profile),keepSeeds=winterFruit(name)
   const currant=name==='redCurrant',pick=info.profile.harvest==='pick',head=info.profile.harvest==='head'
