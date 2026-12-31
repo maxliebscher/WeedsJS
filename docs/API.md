@@ -669,6 +669,240 @@ The [garden view](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal
 
 ## Orchard and woodland trees
 
+### Mature broadleaves
+
+Use `detail: 'mature'` to grow a full-size tree once. The result holds the
+offline geometry and supplies all three distance levels of a grove.
+
+```js
+import {growTree} from 'weedsjs/trees'
+import {createGrove} from 'weedsjs/grove'
+const lime = growTree('linden', {detail:'mature', height:18, seed:42})
+const grove = createGrove([lime], [{tree:0, at:[4,0,-8]}])
+scene.add(grove.group)
+```
+
+Growth and grove creation are synchronous and **block the calling thread**.
+Show a loading screen first. Grow a few prototypes and reuse them across
+placements. On an MSI GE76 Raider 11UH (Core i7-11800H, Windows 11 Pro,
+Node 24.14.0), one 18 m linden and one placement took **1.40 s** in total
+before rendering. See [the measurement and limits](MATURE.md#cost-and-limits).
+
+Call `grove.update(camera, seconds, {x:1, z:0.4})` before the first render
+and each subsequent frame. Call `grove.dispose()` at teardown. For
+WebGPURenderer, import `matureMaterial` from `weedsjs/grove-nodes` and pass
+`{material:matureMaterial}` as the third argument. The default material uses
+WebGLRenderer. Existing tree details and grove level arrays remain available.
+
+The equivalent named functions are `growMatureTree(kind, options)` and
+`createMatureGrove(trees, places, options)`. Use a separate grove for legacy
+levels. Place several copies of a prototype with different `turn` (radians),
+`scale`, `tall` and `tone`, or supply several seeds for different skeletons.
+
+- Choose `linden`, `horseChestnut`, `plane`, `oak`, `birch` or `beech`.
+  To add a form, copy a record in `matureForms` under a new key and change
+  its values. Keep its `profile` for seasonal colours and LOD calibration.
+  Values in `options.form` take priority over edits to the registered form.
+  Both override profile and growth history defaults. An unchanged copy
+  retains the original seasonal and seeded variation.
+- `green` sets the upper leaf colour in sRGB hex, including in spring and
+  autumn. Shoot brightness still varies. Winter remains bare. `bark` also
+  tints the three colours of the `plates` skin across all levels.
+- `spread`, `leader` and `girth` are fractions of height. An explicit
+  `leader` replaces the length chosen by the seed. A short leader can lower
+  the default fork. With an explicit `floor` or `lift`, the leader extends
+  at least another 12% of tree height above the requested fork.
+  `rise` biases new shoots upwards, `crook` adds random deviations and
+  `drop` biases sprays downwards. `leaf` gives minimum and maximum lengths
+  in metres and the width/length ratio. `outline` samples half-width from
+  stalk to tip. `fingers` counts leaflets.
+  `floor` is the minimum fork height fraction, `scaffoldRise` is the
+  vertical component per horizontal metre, and `mass` scales leaf count.
+  `relief` scales furrow depth in metres. `cluster` sets the middle
+  projection span in metres. `layers` gives the target number of middle
+  projections per bud, subject to the triangle budget. `middleTint` and
+  `farTint` are linear RGB multipliers. A positive `coverage` scales
+  distant foliage opacity. The presets each supply a value. Forms without
+  one use 1. The final opacity saturates at 1 after profile scaling.
+  `strand` sets the longest hanging shoot in metres (0.35 to 3).
+  `tiers` from 0 to 1 biases foliage toward horizontal layers on ascending
+  branches. `candles:true` adds upright spring flowers on a branching
+  scaffold with frequent laterals. The horse chestnut uses this habit.
+  For alternate simple leaves, `arms` sets the number of side shoots
+  per spray (1–6, eight leaves each). Plane uses six and `seedBalls:true`
+  for persistent hanging fruit. Oak uses `mantle:true` to spread foliage
+  along living limbs as well as at the tips.
+- Age defaults to 70 years. Nominal height defaults to
+  `18 * Math.sqrt(age / 70)` metres. Actual tips vary around the target.
+  Age also scales girth. The model estimates size without simulating individual years.
+- Only `shape:'natural'` uses `spread`. The `clipped` and `pollard` shapes
+  fix the target radius at 26% and 29% of height respectively. A pollard
+  also fixes the head at 52% of height. Individual shoots can extend
+  past the target volume.
+  `wind:[x,z]` biases growth by a fraction of height, independently of
+  animated wind. Neighbour crowns are local `[x,z,radius]` exclusion circles
+  in `neighbours`. The colonisation targets move away from these circles.
+- `lift` raises the first scaffold in metres above the ground, up to 44%
+  of height. Seeded low limbs can lower the species default. An explicit
+  lift still supplies a lower bound for scaffold origins, with one growth
+  step of rounding. A lift of at least 22% of height also trains
+  the clear stem toward vertical and suppresses major leader loss.
+  Set `moss:false` or use an amount from 0 to 1. The damp side faces local −X.
+- Supply `rootOffsets:[0,.08,-.06,.02,.1]` to grade five buttresses on a slope.
+  The array sets the count (three through eight) and the height difference
+  in metres at the end of each root guide, relative to the stem base.
+  Guides run in increasing polar angle from a seeded starting direction.
+  The trunk widens into one surface that follows the local slopes and
+  continues below grade. The host supplies the terrain that cuts this surface.
+- Choose `season` from `spring`, `summer`, `autumn` or `winter`. Rebuild
+  with the same seed to preserve the resting scaffold. An open-grown
+  summer oak bends under its foliage in a live grove. Its rendered buds
+  and ground contact can therefore shift when the season changes.
+
+#### Offline arrays
+
+Serialize the tree directly with `JSON.stringify`. Positions use metres,
+Y up, root at the origin. Colours are linear RGB. The live generator also
+retains a private branch graph for distance reduction. Pass the original
+object to the grove. The high-resolution wood arrays are built on first
+access or serialization, so a grove can skip that cost entirely.
+The wood refiner rolls back a subdivision pass above 875,000 triangles to
+limit the size of one JSON string. Large exports can still occupy hundreds
+of megabytes. Write one tree at a time.
+
+| Field | Layout |
+| --- | --- |
+| `wood` | Flat `position`, `normal` and `color` triples, three vertices per triangle. Equal positions share a corner. Preserve the supplied normals for fine relief. |
+| `twigs` | Eight local meshes with `position`, `color` and a flat triangle `index`. The first `woodIndices` indices use bark. Petiole indices are in the bark range. The remainder contains blades. `blades` lists centre vertex indices per leaflet. |
+| `instances` | Each row is `[variant,x,y,z,yaw,pitch,r,g,b]`. Rotate around X by pitch, then Y by yaw (radians), then translate. Multiply the leaf material by the final three values. Keep variants shared. |
+| `leafCount` | Number of compound or simple leaves. Winter keeps bare shoots. |
+| `surface` | Thin-sheet parameters. `thickness` is in metres. `roughness` and `backRoughness` describe the two sides. Multiply the upper RGB by `back` for the underside or by `through` for transmitted light. `translucency` is the overall transmission share for importers with a single blend weight. |
+| `ground.earth` | Local centre `at`, radius and compaction amount for the ground renderer. |
+| `ground.litter` | Local `at`, leaf `kind` and estimated `amount` per scatter site. The host samples ground height. |
+| `ground.pockets` | Sheltered soil between roots. Each local `at` is a litter site. `radius` and `amount` give the spread and suggested soil rise in metres. |
+| `ground.mound` | A closed loop of contact samples, starting at +X and turning toward −Z. At each local `at`, lift the host surface by `rise`, then ease back to grade over `run` metres radially outward. Where a pocket overlaps, use the larger lift. For oak over short bumps, take the larger of this lift and the terrain variation above the local slope. See [terrain contact](MATURE.md#root-depth-and-terrain-contact). The host supplies the ground mesh. |
+
+#### Cycles export
+
+From a repository checkout, run this as a Node module with Blender 4.3
+on the executable path. Choose new output paths. The importer refuses to
+overwrite an existing blend file.
+
+```js
+import {growTree} from 'weedsjs/trees'
+import {writeFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+writeFileSync('lime.json', JSON.stringify(growTree('linden', {detail:'mature', height:18, seed:42})))
+execFileSync('blender', ['-b','--python-exit-code','1','-P','scripts/import_tree.py','--','lime.json','lime.blend'])
+```
+
+Append the root empty from the saved file. It rotates the Y-up collection
+into Z-up coordinates. Eight shared meshes feed geometry nodes, and the
+instancer supplies tint. To insert into an existing Blender scene, import
+`load_tree` from [the helper](../scripts/import_tree.py) and call it with
+the JSON path. The file can be large. Export once per prototype and place
+linked copies in the scene.
+
+#### Real-time materials
+
+The [interactive example](../lab/mature.js) uses one live prototype.
+Run `npm run dev` and open `/mature.html`. The third argument to
+`createMatureGrove` has type `MatureGroveOptions`. Its return type is
+`MatureGrove`. Import both types from `weedsjs/grove`. Keep the camera and
+grove matrices current, call `update(camera, seconds, wind)` before rendering,
+then call `dispose()` when removing the grove. The update returns the number
+of placements whose active levels or detailed shoots changed. This includes
+changes that require a fresh shadow map within the near level. Omitting
+`wind` keeps the last world-space vector, initially `{x:1,z:0.4}`.
+Supplying a new vector sets missing axes to zero. Pass `{x:0,z:0}` for calm.
+
+Both materials use the same generated height field. Its channels store
+two signed normal components, height and ambient visibility. A second
+sample supplies fine fibre relief. Surface parallax fades out by 7 m and
+mesh displacement by 8 m. Bark has unit roughness and no specular lobe.
+Close blades have a folded midrib, paired veins, a glossier upper side
+and a matte reverse. Projected foliage and tapered winter strokes use
+alpha-to-coverage. Enable antialiasing on
+the renderer, or use a multisampled render target. A single-sample
+target loses the fractional edge coverage. Colour, texture, cube and
+node backgrounds use the opaque path. With no scene background and a
+clear alpha below one, the grove uses stochastic coverage to preserve
+resolved alpha. For an opaque sky drawn as a separate mesh, set the
+renderer clear alpha to one. The winter material still uses depth
+testing and shares the wood draw.
+
+In the spring export, the fixed `wood` arrays also contain the upright
+flower clusters. Their vertex colours are independent of leaf tint.
+
+The grove bakes visibility when the live tree enters the distance
+renderer. Each bud and branch vertex samples a three-dimensional field of
+projected leaf area. Neighbouring crown ellipsoids reduce the light at
+each placed vertex. Both materials attenuate ambient light more strongly
+than direct light. Backlighting uses the leaf's transmitted tint.
+Wind animation leaves this static approximation in place.
+Rebuild the grove after changing placement, pruning or season.
+
+For a single directional shadow, budget up to three colour draws and
+three caster draws for the grove. The example uses one more for the
+ground. On WebGPU it applies the display transform in the opaque materials
+to avoid an extra output pass. Applications with a separate display pass
+must count that pass too.
+
+#### Distance and cost
+
+The first default switch is 32 m. The second starts at 110 m and moves
+out with camera zoom, tree height, vertical stretch and reduced texture
+resolution. The grove targets a maximum of 1.5 pixels per far texel at
+1080p as the fade begins. See the [distances and pixel sizes](MATURE.md).
+Set `reach: [near, far]` to override both distances exactly. Placement
+scale multiplies the distances. Adjacent levels overlap by 12% on either side
+and use complementary screen-space tests. During a fade both levels cost
+triangles. `grove.triangles` lists the three counts for each input prototype.
+Within 8 m of the placement origin in both world and tree space, the near
+draw can replace projected sprays with complete twig meshes. A shared
+pool selects up to 96 shoots by distance in tree space, with a bias for
+basal shoots and those already visible to avoid flicker. The active count also depends on
+the size of the twig templates. The pool holds up to 140,000 vertices and
+150,000 triangles for the entire batch. Read `grove.closeTriangles` after
+`update` for the extra triangles in the current draw, net of the replaced
+projections. Changing the camera does not rebuild the atlas or allocate new
+geometry. The base `grove.triangles` counts exclude this pool. A standard
+summer English oak can occupy up to seven detailed shoot slots. The live
+grove distributes foliage according to light availability. Its natural
+summer oak has five to seven buttresses by default. Use that season's
+`ground.mound` and `ground.pockets` when placing it. Exported wood and
+buds retain the resting scaffold. See [English oak in summer](MATURE.md#english-oak-in-summer).
+
+In leaf, the middle level keeps the main boughs and groups projected
+sprays along the original shoots. Birch uses hanging sprays and beech
+keeps its flatter layers. Distant trees use four camera-facing triangles
+and choose three of thirteen views on the upper half of an octahedron.
+Each sample supplies coverage, colour, a normal and depth for parallax.
+The far bark uses the middle mesh's surface. Directional shadows use the
+depth of the light-facing caster to avoid self-shadowing across the crown.
+
+Above 18 m of tree height, a limited set of foliage cards samples all
+shoot cohorts and retains basal shoots. Card area compensates for skipped
+sprays. The cap on card size stops increasing at **40 m of generated
+height**, independent of camera distance and placement scale. Taller
+crowns can thin out or change density at a switch. Growth and baking
+still process the full tree.
+
+The grove batches static placements by level. It holds a transformed copy
+of each placement's vertices at each level, trading memory for at most three
+visible meshes per pass. The host can cull whole batches. Inside a batch,
+placement selection uses distance and includes offscreen trees. A batch accepts up to 25 prototypes and 64 placements.
+Four RGBA8 atlases use a square grid. Each prototype starts with a
+1024-square tile, halved until the atlas fits `maxTextureSize` (minimum
+and default 2048). Pass the device limit for higher resolution. Each full tile slot
+costs about 21.3 MiB with mipmaps on the GPU, plus CPU storage and placement
+geometry. A batch with leafy beech, leafy birch or summer English oak uses a fifth atlas for
+middle sprays, adding 5.3 MiB per full slot. Use separate batches for larger scenes. Reuse prototypes to limit memory. The update loop reuses
+its buffers. Renderer uploads, shader compilation, additional light and
+shadow passes are separate costs. [Render comparisons and limitations](MATURE.md).
+
+### Orchard trees and woodland levels
+
 The subpath `weedsjs/trees` grows fruit trees, broad trees, poplars and shrubs with real branches and leaf blades, pollards, columnar cypresses, and light conifers for a whole wood. It runs on the CPU and needs only Three.js. See the [example page](../lab/trees.js).
 
 ```js
@@ -687,6 +921,7 @@ scene.add(plantTrees(trees, [
 - **Detail** · Grow a few trees and place them often. `detail: 'mid'` suits trees from about 15 m. `detail: 'low'` uses fewer twigs for trees beyond about 60 m. Both draw sprays of single-triangle leaves in place of large blades, at the same number of triangles. `detail: 'far'` keeps the outline with fewer than 700 triangles for hedgerows, orchards and woods beyond about 120 m. `detail: 'horizon'` is a closed lump of 86 triangles for whole woods beyond about 800 m. `density` thins the foliage, `density: 0` leaves a bare tree and `blossom` from 0 to 1 sets flowering twigs.
 - **Close level** · `detail: 'close'` is meant for the last six to ten metres before the viewer. It keeps every branch and leaf of `full` in its place, but gives each blade its true outline, fold and stalk, bends the limbs and rounds the fruit, at five to six times the triangles. `growShrub` takes it too and rounds the petals. `closeLeaves(material)` and `closeBark(material)` from `weedsjs/close` add veins, spots, furrows and lichen to standard materials of the classic renderer; they fade with the size of a pixel. Each material takes one kind of detail: calling the same one again leaves it unchanged, another one throws. `closePlant(material, species)` does the same for leafy vegetables from `weedsjs/geometry`, see `?view=garden`. In a grove, put the level first: `{ tree, upTo: 8, wood: closeBark(...), leaves: closeLeaves(...) }`. See `?view=close` on the example page.
 - **Fruit** · `fruit` from 0 to 1 is the share of twigs that bear, on `apple`, `pear`, `cherry` and `citrus`. `fruitColour` changes the colour, for example `0xd8c23a` for lemons. Fruit joins the leaf geometry, so a tree stays two draws. `detail: 'far'` leaves it out.
+- **Conifers** · `growConifer({whorls:1})` creates one ring of boughs at 20% of stem height. Use a positive integer (default 15).
 - **Cypress** · `growCypress({ seed, height, spread, foot, ragged, detail })` grows a columnar evergreen for `plantTrees`. `spread` is the largest radius, `foot` the height of the lowest sprays. `detail: 'low'` keeps the outline with about a tenth of the triangles, `'far'` with about a fiftieth.
 - **Pollard** · `growPollard({ seed, height, trunk, girth, rods, spread, density, detail, season })` grows an old white willow. The default 64 rods represent one to three years of growth. Older rods carry short laterals. `spread` from 0 to 1 opens the sheaf.
 - **Light** · Leaf normals point out of the crown, so a tree shades as one body.

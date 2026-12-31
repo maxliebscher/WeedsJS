@@ -6,10 +6,11 @@ import { build } from 'vite'
 const read = file => readFile(file, 'utf8')
 const license = await read('LICENSE')
 const threeLicense = await read('node_modules/three/LICENSE')
-const notices = '\n<!-- WeedsJS\n' + license.trim() + '\n\nThree.js\n' + threeLicense.trim() + '\n-->\n'
+const notice = await read('NOTICE')
+const notices = '\n<!-- WeedsJS\n' + license.trim() + '\n\nThree.js\n' + threeLicense.trim() + '\n\n' + notice.trim() + '\n-->\n'
 
 await mkdir('dist', { recursive: true })
-for (const [page, entry] of [['willows', 'willows'], ['arches', 'arches'], ['index', 'main'], ['example', 'example'], ['plants', 'plants'], ['contact', 'contact'], ['climbers', 'climbers'], ['moss', 'moss'], ['trees', 'trees'], ['turf', 'turf'], ['rows', 'rows'], ['grove', 'grove'], ['cards', 'cards'], ['coat', 'coat'], ['shrubs', 'shrubs']]) {
+for (const [page, entry] of [['mature', 'mature'], ['willows', 'willows'], ['arches', 'arches'], ['index', 'main'], ['example', 'example'], ['plants', 'plants'], ['contact', 'contact'], ['climbers', 'climbers'], ['moss', 'moss'], ['trees', 'trees'], ['turf', 'turf'], ['rows', 'rows'], ['grove', 'grove'], ['cards', 'cards'], ['coat', 'coat'], ['shrubs', 'shrubs']]) {
   const html = await read('lab/' + page + '.html')
   const bundle = await build({
     configFile: false,

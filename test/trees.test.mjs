@@ -31,6 +31,16 @@ test('low detail, density and blossom change the leaves',()=>{
 test('conifers stay light',()=>{
   const t=growConifer({height:20});assert.ok(triangles(t)<600);assert.ok(Math.abs(box(t.leaves).max.y-20)<1.5)
 })
+test('one conifer whorl has finite bounds and three triangles per arm',()=>{
+  const {leaves}=growConifer({whorls:1,arms:5})
+  assert.equal(leaves.attributes.position.count,45)
+  for(const a of Object.values(leaves.attributes))assert.ok(a.array.every(Number.isFinite))
+  const bounds=box(leaves)
+  assert.ok(bounds.max.y>bounds.min.y&&bounds.max.x>bounds.min.x)
+})
+test('conifer whorl counts must be positive integers',()=>{
+  for(const whorls of [-1,1.5,NaN,Infinity])assert.throws(()=>growConifer({whorls}),RangeError)
+})
 test('planting makes two draws for each tree in use',()=>{
   const m=new MeshBasicMaterial(),set=[growConifer(),growConifer({seed:2}),growConifer({seed:3})]
   const group=plantTrees(set,[{at:[0,0,0]},{at:[4,0,0],tree:2,scale:.5},{at:[8,0,1],tree:2}],{wood:m,leaves:m})

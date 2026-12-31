@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scatterFieldPoisson2D } from '../src/felden-scatter.js'
+import { scatterFieldPoisson2D } from 'weedsjs'
 
 test('scatterFieldPoisson2D validates options and bounds returned point count', () => {
   const kernel = {

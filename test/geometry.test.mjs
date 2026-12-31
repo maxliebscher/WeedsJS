@@ -88,7 +88,9 @@ test('standalone geometry imports and runs in Node without renderer modules or a
     if(!field.index.count||field.userData.roots!==2)throw Error('invalid stand')
     field.dispose()
   `
-  execFileSync(process.execPath,['--input-type=module','-e',script])
+  // Only the exit code matters. Inherit the console so restricted Windows
+  // sessions need no new named pipes for the isolated import.
+  execFileSync(process.execPath,['--input-type=module','-e',script],{stdio:'inherit'})
 })
 
 test('a worker can receive a hedge plan and transfer the posed garden buffers without a renderer',async()=>{

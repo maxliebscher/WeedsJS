@@ -1,0 +1,10 @@
+{
+  "name": "weedsjs-oak-study",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "allweatherjs": "git+https://github.com/maxliebscher/AllWeatherJS.git#fcc75ac9be2605d47d7d13066182d4a1203cd855",
+    "groundsjs": "git+https://github.com/maxliebscher/GroundsJS.git#06fc64bf236359adbac9dc306fdf606dc6394da4",
+    "three": "0.187.0"
+  }
+}
