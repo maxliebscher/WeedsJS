@@ -9,7 +9,7 @@ import {
   dot, normalize, abs, length, max, min, fract, fwidth, positionGeometry, transformNormalToView
 } from 'three/tsl'
 import {
-  random,cellSeed,tileKeyFor,finite,positive,fieldState,gustNode,centroid,pigment,maps,LeafMaterial
+  random,cellSeed,tileKeyFor,finite,positive,fieldState,gustNode,centroid,pigment,maps,LeafMaterial,uploadPrefix
 } from './foliage.js'
 export {random,createGrassWind} from './foliage.js'
 import {ribbons,grassProfiles} from './blades.js'
@@ -472,24 +472,26 @@ export function createGrass(options={}){
       page.g.setDrawRange(template.full+template.reduced,template.distant)
       page.mesh.name='Grass · distant'
       page.used=0
+      page.range={start:0,count:0}
       pages.push(page)
     }
     const page=pages[cursor]
     if(!page.used)page.g.boundingBox.makeEmpty()
     page.g.boundingBox.union(slot.g.boundingBox)
     const a=slot.buffer.array,b=page.buffer.array,off=page.used*stride
-    b.set(count===slot.buffer.count?a:a.subarray(0,count*stride),off)
+    // A view of the filled part would be a new object on every picture.
+    if(count===slot.buffer.count)b.set(a,off)
+    else for(let i=0,n=count*stride;i<n;i++)b[off+i]=a[i]
     page.used+=count
   }
   function finishPages(){
-    for(const {g,mesh,buffer,used} of pages){
+    for(const page of pages){
+      const {g,mesh,buffer,used}=page
       g.instanceCount=used
       mesh.visible=used>0
       if(!used)continue
       g.boundingBox.getBoundingSphere(g.boundingSphere)
-      buffer.clearUpdateRanges()
-      buffer.addUpdateRange(0,used*stride)
-      buffer.needsUpdate=true
+      uploadPrefix(buffer,page.range,used*stride)
     }
   }
 

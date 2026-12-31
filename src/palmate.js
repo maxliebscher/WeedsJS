@@ -138,7 +138,9 @@ export function createPalmateWind(material, options = {}) {
         palmPhase = dot(palmAt, vec3(2.3, 1.9, 2.7)), palmTurn = sin(uPalmTime * 5.3 + palmPhase) + .5 * sin(uPalmTime * 8.9 + palmPhase * 1.7);
       transformed += (normal * palmTurn + vec3(uPalmWind.x, .25, uPalmWind.y) * .6) * palmTip * palmGust * uPalmWind.z * uPalmWind.w; }`)
   }
-  material.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '/palmate-wind' }
+  // Without a key of its own the material is told apart by the hook it had. The default key would read this wrapper.
+  const plain = key === THREE.Material.prototype.customProgramCacheKey ? String(before ?? '') : null
+  material.customProgramCacheKey = function () { return (plain ?? (key ? key.call(this) : '')) + '/palmate-wind' }
   material.needsUpdate = true
   const handle = { uniforms, update(seconds, force) { uniforms.uPalmTime.value = seconds; if (force !== undefined) uniforms.uPalmWind.value.z = force } }
   winds.set(material, handle)

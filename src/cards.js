@@ -4,7 +4,7 @@ import * as THREE from 'three'
 
 const COMMON=`
   varying vec3 vCard;varying vec2 vSides;varying mat3 vTree;varying vec3 vLook;
-  uniform sampler2D uSkin;uniform vec4 uCrown;uniform vec3 uShape;uniform vec4 uCells;uniform float uGlow;
+  uniform sampler2D uSkin;uniform vec4 uCrown;uniform vec3 uShape;uniform vec4 uCells;uniform float uGlow;uniform vec2 uStand;
   vec3 cardPoint;float cardShade;
   // Way of a ray through the crown in crown widths; a rounded body stands in for the leaves.
   float cardWay(vec3 d){vec3 q=(cardPoint-uCrown.xyz)/uShape,e=d/uShape;float a=dot(e,e),b=dot(q,e),c=dot(q,q)-1.,k=b*b-a*c;if(k<=0.)return 0.;k=sqrt(k);return max(0.,k-b-max(0.,-b-k))/a/uCrown.w;}`
@@ -36,7 +36,9 @@ export function createTreeCard(renderer,tree,{views=8,size=512,map=null,glow=.6,
       skin=vec4(sqrt(clamp(c,0.,1.)),1.);form=vec4(normalize(face)*.5+.5,deep*.5+.5);}`})
   const flat=[plain(null),plain(map)],scene=new THREE.Scene(),mean=new THREE.Color(),one=new THREE.Color(),c=tree.leaves.attributes.color
   for(let v=0;v<views;v++){const o=new THREE.Group();o.position.x=(2*v+1)*R;o.rotation.y=-v/views*Math.PI*2;for(const [i,g] of [tree.wood,tree.leaves].entries()){const m=new THREE.Mesh(g,flat[i]);m.frustumCulled=false;o.add(m)}scene.add(o)}
-  for(let i=0;i<c.count;i+=31)mean.add(one.fromBufferAttribute(c,i));mean.multiplyScalar(1/Math.ceil(c.count/31))
+  // A bare tree takes the colour of its wood.
+  const shade=c.count?c:tree.wood.attributes.color
+  for(let i=0;i<shade.count;i+=31)mean.add(one.fromBufferAttribute(shade,i));mean.multiplyScalar(1/Math.max(1,Math.ceil(shade.count/31)))
   const eye=new THREE.OrthographicCamera(0,2*R*views,low+H,low,0,4*R);eye.position.z=2*R
   const old={target:renderer.getRenderTarget(),alpha:renderer.getClearAlpha(),colour:renderer.getClearColor(new THREE.Color()),auto:renderer.autoClear,shadows:renderer.shadowMap.needsUpdate}
   // The empty ground holds the mean colour of the leaves and no direction, so that small picture levels get no dark rims.
@@ -44,11 +46,13 @@ export function createTreeCard(renderer,tree,{views=8,size=512,map=null,glow=.6,
   renderer.clear();gl.clearBufferfv(gl.COLOR,0,[...mean.toArray().map(Math.sqrt),0]);gl.clearBufferfv(gl.COLOR,1,[.5,.5,.5,.5])
   renderer.render(scene,eye);renderer.setRenderTarget(old.target);renderer.setClearColor(old.colour,old.alpha);renderer.autoClear=old.auto;renderer.shadowMap.needsUpdate=old.shadows
   flat.forEach(m=>m.dispose())
-  const middle=crown.getCenter(new THREE.Vector3()),half=crown.getSize(new THREE.Vector3()).multiplyScalar(.5),wide=Math.max(half.x,half.z)
+  // Without leaves the body that dims the light shrinks to a point in the middle of the wood.
+  if(crown.isEmpty())crown.setFromCenterAndSize(box.getCenter(new THREE.Vector3()),new THREE.Vector3(2e-3,2e-3,2e-3))
+  const middle=crown.getCenter(new THREE.Vector3()),half=crown.getSize(new THREE.Vector3()).multiplyScalar(.5).max(new THREE.Vector3(1e-3,1e-3,1e-3)),wide=c.count?Math.max(half.x,half.z):1
   const geometry=new THREE.PlaneGeometry(2*R,H).translate(0,low+H/2,0)
   // Bounds for every turn of the card.
   geometry.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,low+H/2,0),Math.hypot(R,H/2));geometry.boundingBox=new THREE.Box3(new THREE.Vector3(-R,low,-R),new THREE.Vector3(R,low+H,R))
-  const material=new THREE.MeshStandardMaterial({map:target.textures[0],alphaTest:.42,roughness:.95,side:THREE.DoubleSide}),uniforms={uSkin:{value:target.textures[1]},uCrown:{value:new THREE.Vector4(...middle.toArray(),wide)},uShape:{value:new THREE.Vector3(half.x,half.y,half.z).multiplyScalar(1.02)},uCells:{value:new THREE.Vector4(views,R,w*views,size)},uGlow:{value:glow}}
+  const material=new THREE.MeshStandardMaterial({map:target.textures[0],alphaTest:.42,roughness:.95,side:THREE.DoubleSide}),uniforms={uSkin:{value:target.textures[1]},uCrown:{value:new THREE.Vector4(...middle.toArray(),wide)},uShape:{value:new THREE.Vector3(half.x,half.y,half.z).multiplyScalar(1.02)},uCells:{value:new THREE.Vector4(views,R,w*views,size)},uGlow:{value:glow},uStand:{value:new THREE.Vector2(low,H)}}
   material.name='tree-card';material.customProgramCacheKey=()=>'weedsjs-card'+fill
   material.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms)
@@ -77,7 +81,7 @@ export function createTreeCard(renderer,tree,{views=8,size=512,map=null,glow=.6,
         texel.a*=1.+cardMip*${fill.toFixed(3)};diffuseColor.rgb*=texel.rgb*texel.rgb;diffuseColor.a=texel.a;
         // Leaves that lie deeper than those round them sit in their shade.
         float cardPit=0.;for(int i=1;i<=2;i++)cardPit+=.5*smoothstep(-.02,.13,textureLod(uSkin,cardAt+vec2(0.,float(i)*5./uCells.w),cardMip+float(i)+1.).a-form.a);cardShade=1.-.72*cardPit;
-        cardPoint=vec3(vLook.z,0.,-vLook.x)*vCard.z+vec3(0.,${low.toFixed(3)}+vCard.y*${H.toFixed(3)},0.)+vLook*(form.a*2.-1.)*uCells.y;`)
+        cardPoint=vec3(vLook.z,0.,-vLook.x)*vCard.z+vec3(0.,uStand.x+vCard.y*uStand.y,0.)+vLook*(form.a*2.-1.)*uCells.y;`)
       // The usual softening takes the slope of the picture, which is all noise in leaves this small.
       .replace('#include <alphatest_fragment>',`
         #ifdef ALPHA_TO_COVERAGE

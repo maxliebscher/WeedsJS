@@ -147,7 +147,8 @@ export function createGrove(species,places,{wood,leaves,glow=.8,slack=.12,cull=f
       m.setColorAt(0,tone.setScalar(1))
       m.count=0;m.castShadow=true;m.receiveShadow=!l.card
       if(l.card)m.customDepthMaterial=l.card.shadow
-      else if(band)m.customDepthMaterial=skin(depth,0,band)
+      // Shadows bend like the trees that throw them. Willows share one depth patch, leaves flutter apart from wood.
+      else m.customDepthMaterial=skin(depth,band?0:i,band)
       m.frustumCulled=false
       group.add(m)
       // Trees behind the viewer still throw shadows, after visible ones in the buffer.

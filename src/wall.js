@@ -172,7 +172,8 @@ export function createWallPlant(options={}){
     frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth)
     box.copy(bounds).expandByPoint(local.set(0,0,0)).expandByScalar(.095)
     box.min.multiplyScalar(scale);box.max.multiplyScalar(scale)
-    const visible=!bounds.isEmpty()&&d<distance&&u.growth.value>0&&frustum.intersectsBox(box)
+    // A plant out of the picture may still throw its shadow into it.
+    const visible=!bounds.isEmpty()&&d<distance&&u.growth.value>0&&(castShadow||frustum.intersectsBox(box))
     if(active)active.visible=false
     if(visible){
       active=load(level);active.visible=true
@@ -186,7 +187,7 @@ export function createWallPlant(options={}){
   return {group,outline,update,setConditions:state.setConditions,
     setGrowth(value){u.growth.value=unit(value,'growth')},
     setHeight(value){
-      if(info.group==='climber'&&(options.clearanceAt||options.support||options.supportAt)&&value!==height){
+      if(info.group==='climber'&&(options.depthAt||options.clearanceAt||options.support||options.supportAt)&&value!==height){
         throw new RangeError('Rebuild fitted climbers at the new height to preserve clearance')
       }
       u.height.value=positive(value,'height')

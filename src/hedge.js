@@ -112,7 +112,8 @@ export function createHedge(options={}){
     const d=view.distanceToPoint(eye)
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.matrixWorld)
     frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth)
-    const visible=d<distance&&u.growth.value>0&&frustum.intersectsBox(view)
+    // A hedge out of the picture may still throw its shadow into it.
+    const visible=d<distance&&u.growth.value>0&&(castShadow||frustum.intersectsBox(view))
     if(active)active.visible=false
     if(!visible)return
     const range=quality===2?d*.53:d

@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import {attribute,uniform,texture,vec3,float,dot,mix,smoothstep,normalLocal,normalView,transformNormalToView,positionGeometry,positionLocal} from 'three/tsl'
 import {positive} from './seed.js'
+import {uploadPrefix} from './foliage.js'
 import {point3} from './surface-net.js'
 import {requireStaticMesh} from './surface-proxy.js'
 import {createSurfaceField} from './surface-field.js'
@@ -165,9 +166,8 @@ function selectMounts(batch,part,eye,frustum,limit,ortho,refresh){
   if(refresh)slots.fill(0,n)
   part.count=n;part.visible=n>0
   if(changed){
-    for(const a of [m,c]){
-      a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true
-    }
+    const ranges=part.userData.ranges??=[{start:0,count:0},{start:0,count:0}]
+    uploadPrefix(m,ranges[0],n*m.itemSize);uploadPrefix(c,ranges[1],n*c.itemSize)
   }
   return n
 }

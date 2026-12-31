@@ -72,14 +72,15 @@ const colourDefault=`vec3 turfColour(vec2 p,float dry){
  * corn: `{from, width, hue, nod}` with the start of the ear as a share of the height, its half width in metres and a factor on the colour.
  */
 export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings,windows=[{size:64,cell:.25},{size:208,cell:1}],colour=colourDefault,uniforms={},ceiling=60,seed=1,ear=null}={}){
-  if(!(height>0)||!(width>0)||!rings.length||windows.length!==2)throw new RangeError('Turf needs a height, a width, rings and two windows')
+  if(!(height>0)||!(width>0)||!rings.length||rings.some(r=>!(r.tile>0&&r.tile<Infinity&&r.reach>0))||windows.length!==2)throw new RangeError('Turf needs a height, a width, rings and two windows')
   if(ear&&!(ear.from>0&&ear.from<1&&ear.width>0))throw new RangeError('An ear needs a start between 0 and 1 and a width')
   const E=ear&&{hue:[1.25,1.12,.85],nod:.5,...ear},f=v=>Number(v).toFixed(5)
   const group=new THREE.Group(),fields=windows.map(w=>createTurfWindow(sample,w)),shared={uNear:{value:fields[0].texture},uWide:{value:fields[1].texture},uNearBox:{value:fields[0].box},uWideBox:{value:fields[1].box},uTurf:{value:new THREE.Vector4(height,width,0,0)},uBreeze:{value:new THREE.Vector2(.5,.2)},uEye:{value:new THREE.Vector3()},...uniforms}
   group.name='turf'
   const sets=rings.map((ring,i)=>{
     const material=new THREE.MeshStandardMaterial({roughness:.82,side:THREE.DoubleSide}),geometry=tileGeometry(ring,seed*31+i,E),inner=i?rings[i-1].reach:0
-    material.customProgramCacheKey=()=>'weedsjs-turf'+i+(E?JSON.stringify(E):'')+colour
+    // Tile and reach are written into the shader, so they belong to its key.
+    material.customProgramCacheKey=()=>'weedsjs-turf'+i+':'+ring.tile+':'+ring.reach+(E?JSON.stringify(E):'')+colour
     material.onBeforeCompile=s=>{
       Object.assign(s.uniforms,shared)
       s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
@@ -93,7 +94,7 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
         float turfHash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
         .replace('#include <beginnormal_vertex>',`
         vec2 tileAt=instanceMatrix[3].xz;float salt=turfHash(tileAt*.137);
-        vec2 local=mod(position.xz+vec2(salt,fract(salt*7.31))*${ring.tile.toFixed(1)},${ring.tile.toFixed(1)}),rootAt=tileAt+local,grade=vec2(0.);
+        vec2 local=mod(position.xz+vec2(salt,fract(salt*7.31))*${f(ring.tile)},${f(ring.tile)}),rootAt=tileAt+local,grade=vec2(0.);
         vec4 field=turfInside(uNearBox,rootAt)?turfCell(uNear,uNearBox,rootAt,grade):turfInside(uWideBox,rootAt)?turfCell(uWide,uWideBox,rootAt,grade):vec4(0.);
         vec3 rnd=fract(blade.yzw+salt*vec3(3.7,5.3,9.1));float away=distance(uEye,vec3(rootAt.x,field.x,rootAt.y)),t=position.y;
         float fade=1.-smoothstep(${(ring.reach*.62).toFixed(1)},${ring.reach.toFixed(1)},away+(rnd.z-.5)*${(ring.reach*.2).toFixed(1)});
@@ -117,31 +118,42 @@ export function createTurf({sample=()=>{},height=.42,width=.0052,rings=turfRings
     }
     const span=Math.ceil(ring.reach/ring.tile)+1,mesh=new THREE.InstancedMesh(geometry,material,(span*2+1)**2)
     mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.count=0;mesh.name='turf-'+i;group.add(mesh)
-    return{ring,mesh,span}
+    // Which tiles are bare, one place per tile of the square that follows the camera.
+    const side=span*2+1
+    return{ring,mesh,span,side,atX:new Float64Array(side*side),atZ:new Float64Array(side*side),known:new Int8Array(side*side)}
   })
   const frustum=new THREE.Frustum(),view=new THREE.Matrix4(),ball=new THREE.Sphere(),M=new THREE.Matrix4(),eye=shared.uEye.value,probe={}
   const groundAt=(x,z)=>fields[0].heightAt(x,z)??fields[1].heightAt(x,z)??0
   // Tiles without a blade would cost their vertices all the same. The answer holds until a window moves.
-  const bare=new Map(),isBare=(x,z,T)=>{
-    const key=x+','+z+','+T;let b=bare.get(key)
-    if(b===undefined)bare.set(key,b=(fields[0].bareAt(x,z,T)??fields[1].bareAt(x,z,T))===true)
-    return b
+  const isBare=({side,atX,atZ,known},i,j,x,z,T)=>{
+    const k=mod(j,side)*side+mod(i,side)
+    if(!known[k]||atX[k]!==x||atZ[k]!==z){atX[k]=x;atZ[k]=z;known[k]=(fields[0].bareAt(x,z,T)??fields[1].bareAt(x,z,T))===true?2:1}
+    return known[k]===2
   }
+  // How far the ground of a tile rises or falls from its middle, for slopes that leave the plain ball.
+  const relief=(x,z,T,y)=>{
+    let most=0
+    for(let a=0;a<3;a++)for(let b=0;b<3;b++){const u=x+a*T/2,v=z+b*T/2;most=Math.max(most,Math.abs((fields[0].heightAt(u,v)??fields[1].heightAt(u,v)??y)-y))}
+    return most
+  }
+  const seen=reach=>ball.center.distanceTo(eye)-ball.radius<=reach&&frustum.intersectsSphere(ball)
   let stale=true
   const api={group,rings:sets.map(s=>s.mesh),
     /** Call once per picture. `wind` is a world vector, its length sets the strength. `refresh()` first when the ground has changed. */
     update(camera,seconds=0,wind){
       camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld)
       sample(eye.x,eye.z,probe);group.visible=eye.y-(probe.y??0)<ceiling;if(!group.visible)return 0
-      let count=0;for(const f of fields)count+=f.follow(eye.x,eye.z,stale);stale=false;if(count)bare.clear()
+      let count=0;for(const f of fields)count+=f.follow(eye.x,eye.z,stale);stale=false;if(count)for(const s of sets)s.known.fill(0)
       shared.uTurf.value.w=seconds;if(wind)shared.uBreeze.value.set(wind.x,wind.z)
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem)
-      for(const{ring,mesh,span}of sets){
+      for(const set of sets){
+        const{ring,mesh,span}=set
         const T=ring.tile,ci=Math.floor(eye.x/T),cj=Math.floor(eye.z/T);let n=0
         for(let j=-span;j<=span;j++)for(let i=-span;i<=span;i++){
           const x=(ci+i)*T,z=(cj+j)*T,cx=x+T/2,cz=z+T/2,y=groundAt(cx,cz)
           ball.center.set(cx,y,cz);ball.radius=T*.78+height
-          if(ball.center.distanceTo(eye)-ball.radius>ring.reach||!frustum.intersectsSphere(ball)||isBare(x,z,T))continue
+          if(!seen(ring.reach)){ball.radius=Math.hypot(T*.78,relief(x,z,T,y))+height;if(!seen(ring.reach))continue}
+          if(isBare(set,ci+i,cj+j,x,z,T))continue
           mesh.setMatrixAt(n++,M.makeTranslation(x,0,z))
         }
         mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true
