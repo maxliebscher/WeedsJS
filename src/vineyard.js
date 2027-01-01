@@ -131,8 +131,8 @@ function vineMaterial(u,map,training){
   const wax=rim.mul(rim).mul(marks.z).mul(centroid(ripen)).mul(vec3(.029,.034,.060))
   m.colorNode=centroid(color.mul(float(1).sub(u.wet.mul(.22)))).mul(pattern).add(wax)
   const wet=fruit.select(u.wet.mul(.28).add(.64),u.wet)
-  m.surface(leaf.select(.72,fruit.select(.055,0)),leaf.select(sky.mul(.82).add(.27),.86),
-    leaf.select(far.mul(.30),fruit.select(.03,.25)),wet)
+  m.surface(leaf.select(sky.mul(.72),0),leaf.select(sky.mul(.82).add(.27),.86),
+    leaf.select(far.mul(.30),fruit.select(.03,.25)),wet,{u,species:'vineyard',vein:detail.r})
   m.fieldNode=maps(u,gust.mul(wind),vigor,push,u.wet,stress,age)
   return m
 }

@@ -66,7 +66,9 @@ function wallMaterial(u,info){
   if(trained)attachClimberDetail(mat,organ,grape||info.species==='ivy'||info.species==='bostonIvy')
   const exposure=leaf.select(.92,.73)
   const film=grape?kind.equal(4).select(wet.mul(.4).add(.46),wet):wet
-  mat.surface(tint.a,exposure,smoothstep(3,10,length(hinge.xyz.sub(u.eye))).mul(.22),trained?film.max(.085):film)
+  const petal=kind.equal(3)
+  mat.surface(leaf.or(petal).select(tint.a,0),exposure,smoothstep(3,10,length(hinge.xyz.sub(u.eye))).mul(.22),
+    trained?film.max(.085):film,{u,species:info.species,petal,evergreen:info.profile.evergreen||info.species==='ivy'})
   mat.fieldNode=maps(u,pressure,shade,float(0),wet,u.stress,age)
   return mat
 }

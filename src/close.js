@@ -18,6 +18,9 @@ const LEAF=`
     // Side veins leave the middle rib in turn on both sides and bow towards the tip.
     float s=t*8.-v*(1.5-.45*v)+(x>0.?.5:0.)+.12*(weedNoise(vec2(t*6.+id,v*3.))-.5),d=abs(fract(s)-.5)*2.,line=(1.-smoothstep(.05,.13+px,d))*(1.-.6*v),rib=1.-smoothstep(.025,.055+px*.2,v*(.5+t));
     float vein=max(line*.75,rib)*near,fine=weedNoise(vec2(x*17.+id*7.,t*34.))-.5,age=weedHash(vec2(id,3.));
+    #ifdef WEEDS_LEAF_LIGHT
+      weedsVein=vein;
+    #endif
     diffuseColor.rgb*=1.+near*(fine*.16-.05*(1.-d));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.42,1.3,1.18)+vec3(.012,.014,.004),vein*.42);
     float spot=smoothstep(.8,.86,weedNoise(vec2(x*4.+id*3.1,t*8.+id)))*step(.84,age),dry=smoothstep(.72,1.05,t+.25*v+.2*(weedNoise(vec2(x*5.,t*9.+id))-.5))*step(.93,age);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.115,.035),max(spot*.75,dry*.8));
@@ -110,10 +113,16 @@ export function closePlant(material,species){
   const own=hostKey(material,before,material.customProgramCacheKey)
   material.onBeforeCompile=(s,r)=>{
     before?.call(material,s,r);hold();s.uniforms.weedMap={value:texture}
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float organ;varying vec2 vWeed;varying float vOrgan;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWeed=uv;vOrgan=organ;')
+    const organ=s.vertexShader.includes('attribute float organ;')?'':'attribute float organ;'
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+organ+'varying vec2 vWeed;varying float vOrgan;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWeed=uv;vOrgan=organ;')
     // Head leaves of cabbages count as leaves, stems, bulbs and flowers do not.
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float vOrgan;uniform sampler2D weedMap;'+COMMON).replace('#include <color_fragment>',`#include <color_fragment>
-      float weedH=0.;vec4 q=texture2D(weedMap,vWeed);if(abs(vOrgan-1.)<.3${map==='gardenLeaf'?'||abs(vOrgan-2.)<.3':''}){${GARDEN[map]}}`)
+      float weedH=0.;vec4 q=texture2D(weedMap,vWeed);if(abs(vOrgan-1.)<.3${map==='gardenLeaf'?'||abs(vOrgan-2.)<.3':''}){
+        ${GARDEN[map]}
+        #ifdef WEEDS_LEAF_LIGHT
+          weedsVein=${map==='gardenLeaf'?'rib+.785*vein':'(vein-.52)*4.'};
+        #endif
+      }`)
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=weedBump(normal,dFdx(weedH),dFdy(weedH));')
   }
   material.customProgramCacheKey=()=>'weedsjs-garden-'+map+own

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { applyLeafTransmission } from 'weedsjs/transmission'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {coniferForms,createNeedleTexture,growNeedleTree,growNeedleTufts} from '../src/conifers.js'
@@ -75,7 +76,9 @@ if(view==='tufts'){
     if(order<3)for(let i=0;i<5;i++)twig(at(.3+i*.17),turn(),length*.55,girth*.55,order+1)
     if(order>1)for(let i=0;i<7;i++)shoots.push({position:at(.3+i*.11).toArray(),quaternion:new THREE.Quaternion().setFromUnitVectors(up,turn()).toArray(),size:[.26,.22]})}
   twig(new THREE.Vector3(0,0,0),new THREE.Vector3(.25,1,.1).normalize(),1.5,.035,0)
-  const brushes=new THREE.Mesh(growNeedleTufts(shoots,{rise:.4}),new THREE.MeshStandardMaterial({vertexColors:true,color:new THREE.Color(2,2,2),map:createNeedleTexture('tuft',{size:256}),alphaTest:.4,roughness:.7,side:THREE.DoubleSide}));brushes.castShadow=brushes.receiveShadow=true
+  const brushes=new THREE.Mesh(growNeedleTufts(shoots,{rise:.4}),new THREE.MeshStandardMaterial({vertexColors:true,color:new THREE.Color(2,2,2),map:createNeedleTexture('tuft',{size:256}),alphaTest:.4,roughness:.7,side:THREE.DoubleSide}))
+  applyLeafTransmission(brushes.material,{species:'tuft'})
+  brushes.castShadow=brushes.receiveShadow=true
   scene.children.filter(o=>o.isMesh&&o!==ground||o.isGroup||o.isInstancedMesh).forEach(o=>o.visible=false);scene.add(twigs,brushes);camera.position.set(.6,2.2,3.9);controls.target.set(.3,1.75,0)
 }
 if(view==='palmate'){
@@ -102,14 +105,14 @@ if(view==='close'){
 if(view==='garden'){
   scene.clear();scene.add(sun,new THREE.HemisphereLight(0xdfeaf5,0x8f9a62,2.3),ground)
   for(const [i,k] of ['cabbage','lettuce','chard','beetroot','carrot','parsley','onion'].entries())for(const row of [0,1]){
-    const g=createPlantGeometry(k,{lod:'near',variant:row}),plain=matte({side:THREE.DoubleSide,roughness:.8}),m=new THREE.Mesh(g,row?closePlant(plain,k):plain);m.position.set(-1.35+i*.45,0,-row*.55);m.castShadow=m.receiveShadow=true;scene.add(m)
+    const g=createPlantGeometry(k,{lod:'near',variant:row}),plain=matte({side:THREE.DoubleSide,roughness:.8}),m=new THREE.Mesh(g,applyLeafTransmission(row?closePlant(plain,k):plain,{species:k,plant:true}));m.position.set(-1.35+i*.45,0,-row*.55);m.castShadow=m.receiveShadow=true;scene.add(m)
   }
   camera.position.set(0,1.5,2.2);controls.target.set(0,.1,-.25)
 }
 if(view==='pond'){
   scene.clear();scene.add(sun,new THREE.HemisphereLight(0xdfeaf5,0x8f9a62,2.3),ground);ground.material.color.set(0x2c3a35);ground.material.roughness=.25
   let seed=7;const r=()=>(seed=(seed*16807)%2147483647)/2147483647
-  const kinds=[['yellowPondLily',34,.35],['duckweed',160,.6]].map(([k,count,roughness])=>({k,count,shapes:[0,1,2].map(variant=>createPlantGeometry(k,{lod:'near',variant})),skin:closePlant(matte({side:THREE.DoubleSide,roughness}),k)}))
+  const kinds=[['yellowPondLily',34,.35],['duckweed',160,.6]].map(([k,count,roughness])=>({k,count,shapes:[0,1,2].map(variant=>createPlantGeometry(k,{lod:'near',variant})),skin:applyLeafTransmission(closePlant(matte({side:THREE.DoubleSide,roughness}),k),{species:k,plant:true})}))
   for(const side of [-1,1]){
     const water=createFloating()
     for(const {k,count,shapes,skin} of kinds)for(let i=0;i<count*(side<0?1:8);i++){

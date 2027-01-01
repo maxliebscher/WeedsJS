@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { stream } from '../src/branching.js'
 import { createPlantGeometry } from '../src/geometry.js'
+import { applyLeafTransmission } from '../src/transmission.js'
 import { growTree, plantTrees } from '../src/trees.js'
 import { labBackdrop } from './horizon.js'
 
@@ -126,11 +127,13 @@ export function riverbank(scene,renderer,sun) {
   const exposed=new T.Mesh(rootGeo,new T.MeshLambertMaterial({color:0x705038}))
   exposed.receiveShadow=true
   scene.add(exposed)
-  const stem=new T.Object3D(), material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
+  const stem=new T.Object3D(), patchMaterials=new Map()
   // Use the same moisture bands to vary grass height and pigment. The
   // meadow continues up the slope, thinning to seed heads on the ridge.
   function patch(name,count,min,max,size,span,lod='far',drifts=0) {
-    const geo=createPlantGeometry(name,{lod,seed:7}), mesh=new T.InstancedMesh(geo,material,count)
+    if(!patchMaterials.has(name))patchMaterials.set(name,applyLeafTransmission(
+      new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),{species:name,plant:true}))
+    const geo=createPlantGeometry(name,{lod,seed:7}), mesh=new T.InstancedMesh(geo,patchMaterials.get(name),count)
     const belt=name==='cattail'||name==='reeds'
     const centres=Array.from({length:drifts},()=>[rng.range(-19,12),rng.range(min,max)])
     let n=0
@@ -220,7 +223,7 @@ export function riverbank(scene,renderer,sun) {
   renderer.info.autoReset=false
   return (camera,time,date)=>{
     const dormancy=Math.max(0,1-Math.abs(date-3))
-    material.color.setRGB(1+.22*dormancy,1-.34*dormancy,1-.35*dormancy)
+    for(const material of patchMaterials.values())material.color.setRGB(1+.22*dormancy,1-.34*dormancy,1-.35*dormancy)
     soil.material.color.setRGB(1+.17*dormancy,1-.4*dormancy,1-.31*dormancy)
     foliage.color.setRGB(1,1-.63*dormancy,1-.39*dormancy)
     renderer.info.reset()

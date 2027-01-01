@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WeedsJS · Backlight</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;font:15px/1.45 system-ui,sans-serif;color:#24342d;background:#f2f1e9}
+body,h1,ol{margin:0}
+main{width:min(100%,1700px);margin:auto;padding:clamp(20px,5vh,68px) clamp(14px,4vw,70px)}
+header,form,label{display:flex;align-items:center;gap:14px}
+header{justify-content:space-between;margin-bottom:clamp(20px,4vh,42px);flex-wrap:wrap}
+h1{font:normal clamp(34px,4vw,54px)/1.1 Georgia,serif;letter-spacing:-.03em}
+a{color:#516158;text-decoration:none;font-size:13px}
+a:hover{text-decoration:underline}
+form{gap:clamp(20px,4vw,62px)}
+input{accent-color:#395d3d;cursor:pointer;margin:0}
+label{cursor:pointer}
+output{font-variant-numeric:tabular-nums;min-width:4ch;text-align:right}
+.angle{width:clamp(240px,27vw,400px)}
+.angle label,.ticks{justify-content:space-between}
+input[type=range]{display:block;width:100%;margin:7px 0 3px}
+.ticks{display:flex;color:#58665c;font-size:12px}
+.ticks span:nth-child(2){position:absolute;left:50%;transform:translateX(-50%)}
+.ticks{position:relative}
+input[type=checkbox]{width:19px;height:19px}
+.view{overflow-x:auto;border-radius:6px;outline-offset:4px}
+.row{min-width:980px;background:#283129}
+.sky{background:radial-gradient(circle at var(--x,60%) var(--y,32%),#fffee4 0 2%,#fff3b57a 2.3%,transparent 23%),
+  linear-gradient(#98b4bf,#eedbb3 47%,#ffe4a8 72%,#ccaa70)}
+canvas{display:block;width:100%;aspect-ratio:3.5}
+ol{display:grid;grid-template-columns:repeat(10,1fr);list-style:none;padding:17px 1.8% 19px;font-size:13px;color:#f3f1df;text-align:center}
+@media(max-width:650px){header{align-items:flex-start}form{width:100%;gap:16px;flex-wrap:wrap}.angle{flex:1;min-width:180px}label{gap:7px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><a href="./index.html">WeedsJS</a><h1>Backlight</h1></div>
+  <form>
+    <div class="angle">
+      <label for="angle">Sun angle <output id="degrees" for="angle">174°</output></label>
+      <input id="angle" type="range" min="0" max="180" value="174" step="1" aria-describedby="ticks">
+      <div id="ticks" class="ticks"><span>Front</span><span>Side</span><span>Behind</span></div>
+    </div>
+    <label><input id="through" type="checkbox" checked>Transmission</label>
+  </form>
+</header>
+<section class="view" aria-label="Plant comparison" tabindex="0">
+  <div class="row"><div class="sky"><canvas aria-label="Ten plants in a row under low sunlight"></canvas></div><ol></ol></div>
+</section>
+</main>
+<script type="module" src="./backlight.js"></script>
+</body>
+</html>

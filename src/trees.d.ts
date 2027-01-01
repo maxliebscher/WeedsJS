@@ -49,7 +49,7 @@ export function growTree(form?: string | Record<string, unknown>, options?: Tree
 export function growPollard(options?: PollardOptions): Willow
 export function growConifer(options?: Record<string, unknown>): Tree
 export function growCypress(options?: Record<string, unknown>): Tree
-export function plantTrees(prototypes: Tree[], places: TreePlace[], materials: {wood: Material, leaves: Material}): Group
+export function plantTrees(prototypes: Tree[], places: TreePlace[], materials: {wood: Material, leaves: Material, translucency?: number}): Group
 
 export type Broadleaf = 'linden' | 'horseChestnut' | 'plane' | 'oak' | 'birch' | 'beech'
 export interface MatureForm {
@@ -84,6 +84,8 @@ export interface MatureForm {
 }
 export const matureForms: Record<Broadleaf, MatureForm> & Record<string, MatureForm>
 export interface MatureOptions {
+  /** Scale the exported seasonal transmission ratios, 0 to 1. */
+  translucency?: number
   seed?: number
   age?: number
   height?: number

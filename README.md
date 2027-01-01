@@ -21,6 +21,7 @@
 </p>
 
 <p align="center">
+  <a href="lab/backlight.html">Backlight lab</a> · <a href="docs/API.md#leaf-transmission">Leaf transmission</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/plants.html">Plant library</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/contact.html">Contact lab</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/climbers.html">Climber lab</a> ·

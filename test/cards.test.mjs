@@ -32,6 +32,25 @@ test('a grove takes a card as its last level',()=>{
   const card=createTreeCard(stage(),tree),wood=new MeshStandardMaterial(),leaves=new MeshStandardMaterial(),g=createGrove([[{tree,upTo:20},{card,upTo:Infinity}]],[{at:[0,0,0]},{at:[90,0,0]}],{wood,leaves}),eye=new PerspectiveCamera();g.update(eye)
   const cards=g.group.children.filter(m=>m.geometry===card.geometry);assert.equal(cards.length,1);assert.equal(cards[0].count,1);assert.equal(cards[0].customDepthMaterial,card.shadow);assert.equal(cards[0].material,card.material);assert.equal(g.levelOf(1),1)
 })
+test('one grove can turn down its card without dimming a second grove',()=>{
+  const card=createTreeCard(stage(),tree),levels=[[{card,upTo:Infinity}]]
+  const a=createGrove(levels,[{at:[0,0,0]}]),b=createGrove(levels,[{at:[0,0,0]}])
+  const shade=g=>{
+    const mesh=g.group.children[0],s={...ShaderLib.standard,uniforms:{}}
+    mesh.material.onBeforeCompile(s)
+    assert.ok(mesh.receiveShadow&&s.vertexShader.includes('cardAxis'))
+    assert.ok(s.fragmentShader.includes('weedsLeafTransmission('))
+    return s.uniforms.uGlow
+  }
+  try{
+    a.set({translucency:0})
+    const gain=shade(a)
+    assert.ok(gain.value===0&&shade(b).value===1)
+    a.set({glow:.4})
+    assert.ok(gain.value===.4)
+    assert.throws(()=>a.set({translucency:2}),RangeError)
+  }finally{a.dispose();b.dispose();card.dispose()}
+})
 test('bad input is refused',()=>{for(const o of [{views:0},{views:2.5},{size:8}])assert.throws(()=>createTreeCard(stage(),tree,o),RangeError)})
 test('culling hides cards behind the viewer and keeps their shadows',()=>{
   const card=createTreeCard(stage(),tree),g=createGrove([[{card,upTo:Infinity}]],[{at:[0,0,-60]},{at:[0,0,60]}],{cull:true}),m=g.group.children[0];g.update(new PerspectiveCamera(50,1.5,.1,500))

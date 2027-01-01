@@ -295,6 +295,8 @@ between 8 and 14 m.
 
 ## Leaf colour
 
+Both grove renderers use the same [shadowed direct transmission](API.md#leaf-transmission). Set `translucency` between 0 and 1 on the tree for export or on the grove for display. If both are set, the factors multiply. The default is 1.
+
 We chose sRGB swatches for the upper face, underside and transmitted
 light of each species in spring, summer and autumn. These are artistic
 choices for this renderer. We convert them to linear RGB, favour green

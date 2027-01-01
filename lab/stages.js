@@ -3,6 +3,7 @@ import {attribute,frontFacing,normalGeometry,positionLocal,mix,texture,positionW
   dot,vec2,vec3,vec4,float,fwidth,smoothstep as fadeBetween,cos,sin,normalize,reflect} from 'three/tsl'
 import {plantCatalog,hedgeProfiles,createBiome,createVineyard,windowBoxLayout,createWallPlant,createPlantGeometry,getPlantMap,random} from 'weedsjs'
 
+import {applyLeafTransmissionNode} from 'weedsjs/transmission-node'
 import {gardenLeafTint,produceFinish,attachStorageDetail,climberTint} from '../src/tissue.js'
 import {buildGarden,gardenViews} from './garden.js'
 import {buildHarvest,harvestSites} from './harvest.js'
@@ -386,8 +387,8 @@ export function buildSpecimen(species,opts){
   const animal=plantCatalog[species].kingdom==='Animalia'
   const inspect=animal&&opts.lod==='macro'
   const textured=hedge||primeval||produce||tissueCrop||climber||inspect
-  const mat=textured?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
-  let detail
+  const mat=!animal||textured?new T.MeshStandardNodeMaterial(settings):new T.MeshStandardMaterial(settings)
+  let detail,vein=0
   if(textured){
     const {data,width,height}=getPlantMap(geometry.userData.material.map)
     detail=new T.DataTexture(data,width,height)
@@ -397,6 +398,14 @@ export function buildSpecimen(species,opts){
     const sample=texture(detail,attribute('uv','vec2').mul(hedge?1.63:1))
     geometry.getAttribute('organ').gpuType=T.IntType
     const part=float(attribute('organ','uint'))
+    if(!animal){
+      const map=geometry.userData.material.map
+      if(map==='gardenLeaf')vein=sample.r.add(sample.b.mul(.785))
+      else if(map==='tissue')vein=sample.g.sub(.52).mul(4)
+      else if(map==='climber')vein=['ivy','bostonIvy','houseVine','stakeVine'].includes(species)?sample.r:sample.g
+      else if(!hedge)vein=sample.r
+      if(vein!==0)vein=part.equal(3).select(0,vein)
+    }
     if(inspect){
       // Object-space projections keep the pores together across seams.
       const pos=positionLocal.div(geometry.userData.material.mapScale)
@@ -440,6 +449,7 @@ export function buildSpecimen(species,opts){
       mat.colorNode=tissue.mul(leaf).add(1)
     }
   }
+  if(!animal)applyLeafTransmissionNode(mat,{species,plant:true,vein,season:opts.season,translucency:opts.translucency})
   const mesh=new T.Mesh(geometry,mat)
   const group=new T.Group()
   mesh.visible=geometry.index.count>0
