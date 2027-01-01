@@ -1,3 +1,4 @@
+import {bar,drawn,pictureHeight} from './bar.js'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {boxFaces,createCoat} from '../src/coat.js'
@@ -22,5 +23,6 @@ const sun=new THREE.DirectionalLight(0xfff0d8,4.2);sun.position.set(-9,14,13);su
 scene.add(ground,sun,new THREE.HemisphereLight(0xdfeaf5,0x8f9a62,1.5))
 const camera=new THREE.PerspectiveCamera(45,1,.05,300),controls=new OrbitControls(camera,renderer.domElement),[x=1.5,y=1.9,z=10.5,a=5,b=3,c=0]=(q.get('view')??'').split(',').filter(Boolean).map(Number)
 camera.position.set(x,y,z);controls.target.set(a,b,c);controls.update()
-const draw=()=>renderer.render(scene,camera),fit=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();draw()};addEventListener('resize',fit);controls.addEventListener('change',draw);fit()
+const draw=()=>{renderer.render(scene,camera);drawn()},fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix();draw()};addEventListener('resize',fit);controls.addEventListener('change',draw);fit()
 document.documentElement.dataset.ready='yes'
+bar('coat')

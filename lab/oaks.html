@@ -1,3 +1,10 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Oaks</title>
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#c9d1d7}canvas{display:block}output{position:fixed;left:12px;bottom:12px;font:13px system-ui;background:#fffc;padding:6px 10px;border-radius:6px}</style>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,">
+<title>Oaks</title>
+<style>
+body{background:#c9d1d7}
+</style><link rel="stylesheet" href="./bar.css">
+<form>
+<label>Species <select name="kind"><option value="oak">Oak</option><option value="beech">Beech</option><option value="lime">Lime</option><option value="hornbeam">Hornbeam</option></select></label>
+<label>Season <input type="range" min="0" max="3" step=".1" name="season" value="1"></label>
+<button>Grow</button></form>
 <output>Growing</output><script type="module" src="./oaks.js"></script></html>

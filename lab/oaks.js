@@ -1,3 +1,4 @@
+import {bar,drawn,piece,pictureHeight} from './bar.js'
 import * as T from 'three/webgpu'
 import {mix,mx_noise_float,positionWorld,vec3} from 'three/tsl'
 import * as trees from '@oaks'
@@ -22,7 +23,7 @@ export function places(count){
 async function start(){
   const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:query.has('gl'),powerPreference:'high-performance'})
   await renderer.init();document.body.append(renderer.domElement)
-  const [W,H]=get('size',`${innerWidth}x${innerHeight}`).split('x').map(Number)
+  const [W,H]=get('size',`${innerWidth}x${pictureHeight()}`).split('x').map(Number)
   renderer.setSize(W,H,!query.has('size'));if(query.has('size'))Object.assign(renderer.domElement.style,{width:'100%',height:'auto'})
   const low=get('light','day')==='low',light=treeLight(low?'evening':get('light','day'),{reach:num('reach',70),shadow:4096}),scene=new T.Scene()
   renderer.toneMapping=T[get('tone','ACESFilmic')+'ToneMapping'];renderer.toneMappingExposure=light.exposure
@@ -53,9 +54,9 @@ async function start(){
   const ready=new Promise(r=>requestAnimationFrame(r)),grove=await (query.has('raw')?plantTrees:trees[{oak:'plantOaks',beech:'plantBeeches',lime:'plantLimes',hornbeam:'plantHornbeams'}[get('kind','oak')]])(query.has('raw')?list.map(p=>({...p,kind:get('kind','oak')})):list,{season:num('season',1),near:num('near',0),farAt:num('far',1),...query.has('pixels')?{shootPixels:num('pixels',26)}:{}})
   await ready;waiting=false
   const made=performance.now()-began
-  const power=num('wind',0),wind={x:.7*power,z:.25*power}
+  const power=num('wind',location.search?0:.55),wind={x:.7*power,z:.25*power}
   const stand=(x,y,z,look,lx=0,lz=0)=>{camera.position.set(x,y,z);camera.lookAt(lx,look,lz);light.follow(lx+(x-lx)*.6,0,lz+(z-lz)*.6)}
-  const draw=t=>{const i=grove.update(camera,t,wind,H);renderer.render(scene,camera);return i}
+  const draw=t=>{const i=grove.update(camera,t,wind,renderer.domElement.height);renderer.render(scene,camera);drawn();return i}
   stand(num('x',0),num('eye',1.7),num('z',60),num('look',6),num('lx',0),num('lz',0))
   scene.add(grove.group)
   if(!query.has('cold'))await grove.warm(renderer,scene,camera)
@@ -84,6 +85,33 @@ async function start(){
     const q=(l,p)=>l[Math.min(l.length-1,Math.floor(p*l.length))].toFixed(1)
     status.textContent=line()+` · ${W}x${H} · ${gaps.length} frames · interval median ${q(gaps,.5)} p95 ${q(gaps,.95)} p99 ${q(gaps,.99)} longest ${q(gaps,1)} ms after ${when.toFixed(1)} s (script ${own.toFixed(0)} ms) · script median ${q(work,.5)} p95 ${q(work,.95)} ms · most triangles ${(most/1e6).toFixed(2)} M`
   }else status.textContent=line()
+  const form=document.querySelector('form')
+  for(const field of form.elements)if(query.has(field.name))field.value=query.get(field.name)
+  form.onsubmit=e=>{
+    e.preventDefault()
+    for(const [k,v] of new FormData(form))query.set(k,v)
+    location.search=query
+  }
+  form.elements.season.oninput=e=>{
+    const season=+e.target.value
+    grove.season=season;draw(0)
+    tour.update(piece(['Spring shoots','Summer leaves','Autumn light','Winter branches'][Math.round(season)],
+      'Look for changes across the crowns.',season>=1.6?'copper':'spring'))
+  }
+  const single=query.has('single')
+  const shots=[[0,1.7,single?30:60,7],[0,1.7,single?9:12,5],[15,7,single?28:65,6]]
+  if(!location.search)stand(...shots[0])
+  const tour=bar('oaks',{settings:'form',counts:'output',views:[
+    piece('Summer leaves','See the wind travel through the crowns.'),
+    piece('Looking up','Follow the branches towards the light.'),
+    piece('Autumn light','Look for copper leaves in the sun.','copper')
+  ],show(i){
+    form.elements.season.value=grove.season=i===2?2:1
+    stand(...shots[i]);draw(0)
+  }})
+  if(!query.has('size'))addEventListener('resize',()=>{
+    renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix();draw(0)
+  })
   document.body.dataset.ready='1'
   if(!query.has('still')&&!query.has('run'))renderer.setAnimationLoop(t=>{info=draw(t/1000)})
 }

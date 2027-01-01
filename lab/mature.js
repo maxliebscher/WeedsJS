@@ -1,3 +1,5 @@
+import {studyPark} from './park-day.js'
+import {bar,drawn,piece,pictureHeight} from './bar.js'
 import * as GL from 'three'
 import * as GPU from 'three/webgpu'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -23,8 +25,12 @@ function labelAngles(view){
   for(let i=0;i<names.length;i++)angle.options[i].textContent='ABC'[i]+' · '+names[i]
 }
 const wind=document.querySelector('[name=wind]')
-wind.checked=query.has('wind')
-const {tree,season,view,backend}=Object.fromEntries(new FormData(document.querySelector('form')))
+wind.checked=query.has('wind')||!location.search
+const backend=query.get('backend')
+if(backend)seedField.form.addEventListener('formdata',e=>e.formData.set('backend',backend))
+const age=seedField.form.elements.age
+if(query.has('age'))age.value=query.get('age')
+const {tree,season,view}=Object.fromEntries(new FormData(document.querySelector('form')))
 const status=document.querySelector('output')
 async function start(){
   const gpu=backend==='WebGPU',T=gpu?GPU:GL
@@ -33,7 +39,7 @@ async function start(){
   const renderer=gpu?new GPU.WebGPURenderer(options):new GL.WebGLRenderer(options)
   if(gpu)await renderer.init()
   document.body.append(renderer.domElement)
-  const specimen=growMatureTree(tree,{height:18,seed:seedField.valueAsNumber,age:70,season})
+  const specimen=growMatureTree(tree,{height:18,seed:seedField.valueAsNumber,age:age.valueAsNumber,season})
   const {ground,sun}=lightGrove(T,renderer,scene,view,specimen.ground)
   labelAngles(view)
   const shot=matureView(view,specimen,Number(angle.value))
@@ -43,21 +49,23 @@ async function start(){
   controls.target.copy(shot.target)
   controls.update()
   function resize(){
-    camera.aspect=innerWidth/innerHeight
+    camera.aspect=innerWidth/pictureHeight()
     camera.updateProjectionMatrix()
-    renderer.setSize(innerWidth,innerHeight)
+    renderer.setSize(innerWidth,pictureHeight())
   }
   resize()
   window.addEventListener('resize',resize)
   const grove=createMatureGrove([specimen],[{at:[0,0,0]}],gpu?{material:matureMaterial}:{})
   scene.add(grove.group)
-  if(gpu)inlineDisplay(renderer,scene,ground,grove)
+  const dome=studyPark(T,scene,ground,sun,camera)
+  if(gpu)inlineDisplay(renderer,scene,ground,grove,dome)
   const name=gpu&&renderer.backend.isWebGPUBackend?'WebGPU':'WebGL2'
   const air={x:0,z:0}
   let pendingView='',reported=-1
   function draw(time=0){
     grove.update(camera,time*.001,air)
     renderer.render(scene,camera)
+    drawn()
     if(reported!==grove.closeTriangles){
       reported=grove.closeTriangles
       status.textContent=name+' · '+grove.triangles[0].join(' / ')+' triangles · Close +'+reported+' · Drag to orbit, scroll to zoom'
@@ -118,6 +126,19 @@ async function start(){
   angle.addEventListener('change',changeView)
   status.dataset.side=angle.value
   status.dataset.view=view
+  const shots=['sun','leaf','bark1','root','back']
+  const treeName=seedField.form.elements.tree.selectedOptions[0].text
+  const tour=bar('mature',{settings:'form',counts:'output',initial:shots.indexOf(view),views:[
+    piece(treeName,'Follow the low sun across the crown.',season==='autumn'?'copper':'gold'),
+    piece('Single leaf','Look for the veins in a leaf.'),
+    piece('Bark','See how the ridges catch the light.','summer'),
+    piece('Roots','Trace the trunk into the ground.'),
+    piece('Backlit crown','Look through the leaves towards the sun.','gold')
+  ],show(i){selector.value=shots[i];angle.value='0';changeView()}})
+  selector.addEventListener('change',()=>{
+    if(shots.includes(selector.value))tour.select(shots.indexOf(selector.value))
+    else tour.update(piece(treeName,'Follow the grain into the branches.'))
+  })
   status.dataset.ready=name
 }
 start().catch(error=>{status.textContent=error.message;status.dataset.ready='error'})

@@ -1,3 +1,4 @@
+import {bar,drawn,piece} from './bar.js'
 import * as T from 'three'
 import {createPlantGeometry} from '../src/geometry.js'
 import {applyLeafTransmission} from '../src/transmission.js'
@@ -59,7 +60,14 @@ export function backlightRow(){
     sun.shadow.dispose()
     ground.material.dispose();ground.geometry.dispose()
   }
-  return {scene,camera,sun,row,set,dispose}
+  function fit(width,height){
+    camera.aspect=width/height
+    // Keep the whole row in frame without stretching the specimens.
+    const vertical=span/Math.min(camera.aspect,aspect)
+    camera.fov=T.MathUtils.radToDeg(2*Math.atan(vertical/(2*distance)))
+    camera.updateProjectionMatrix()
+  }
+  return {scene,camera,sun,row,set,fit,dispose}
 }
 
 function start(){
@@ -74,29 +82,32 @@ function start(){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.shadowMap.autoUpdate=false
-  const {scene,camera,row,set,dispose}=backlightRow()
+  const {scene,camera,row,set,fit,dispose}=backlightRow()
   for(const {mesh} of row){
     const item=document.createElement('li')
     item.textContent=mesh.name
     labels.append(item)
   }
-  let frame=0,last=-Infinity,previous,width=0
+  let frame=0,last=-Infinity,previous,width=0,height=0
   function draw(now){
     if(now-last<1000/60-.5){frame=requestAnimationFrame(draw);return}
     frame=0;last=now
     const value=Number(angle.value)
     degrees.value=value+'°'
     const dir=set(value,through.checked)
+    if(width!==canvas.clientWidth||height!==canvas.clientHeight){
+      width=canvas.clientWidth;height=canvas.clientHeight
+      if(!width||!height)return
+      fit(width,height)
+      renderer.setSize(width,height,false)
+    }
     const disc=camera.position.clone().addScaledVector(dir,30).project(camera)
     sky.style.setProperty('--x',dir.z<0?50*(1+disc.x)+'%':'-100%')
     sky.style.setProperty('--y',50*(1-disc.y)+'%')
-    if(width!==canvas.clientWidth){
-      width=canvas.clientWidth
-      renderer.setSize(width,Math.round(width/aspect),false)
-    }
     renderer.shadowMap.needsUpdate=previous!==value
     previous=value
     renderer.render(scene,camera)
+    drawn()
   }
   function invalidate(){if(!frame)frame=requestAnimationFrame(draw)}
   const observer=new ResizeObserver(invalidate)
@@ -104,6 +115,11 @@ function start(){
   angle.addEventListener('input',invalidate)
   through.addEventListener('change',invalidate)
   invalidate()
+  bar('backlight',{settings:'header',views:[
+    piece('Backlight','Look for sunlight passing through leaves.','copper'),
+    piece('Side light','Compare the shadows along the row.','summer'),
+    piece('Front light','See the colours facing the sun.','gold')
+  ],show(i){angle.value=[174,90,10][i];invalidate()}})
   window.addEventListener('pagehide',e=>{
     if(e.persisted)return
     observer.disconnect();cancelAnimationFrame(frame);dispose();renderer.dispose()

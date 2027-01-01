@@ -1,3 +1,4 @@
+import {openSettings,clippedControls} from './lab-controls.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {BufferAttribute,BufferGeometry,Group,Matrix4,Mesh,PerspectiveCamera} from 'three'
@@ -56,6 +57,7 @@ try{
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:s=>window.exported=s}}))
   const file=new URL('../dist/moss.html'+(gl?'?gl':''),import.meta.url)
   await page.goto(file.href)
+  await openSettings(page)
   const canvas=page.locator('canvas')
   const data=()=>canvas.evaluate(c=>({...c.dataset}))
   async function idle(after=0,site){
@@ -198,15 +200,7 @@ try{
   await click('[data-site="stone"]','stone')
   for(const [width,height] of [[928,650],[768,980],[390,844],[320,650],[844,390]]){
     await change(()=>page.setViewportSize({width,height}))
-    const clipped=await page.evaluate(()=>{
-      const keys=['header button','main nav','footer button','footer label']
-      const bad=[...document.querySelectorAll(keys.join(','))].filter(el=>{
-        const r=el.getBoundingClientRect()
-        return r.left<-.5||r.top<0||r.right>innerWidth+.5||r.bottom>innerHeight+.5
-      })
-      if(document.querySelector('#tools').getBoundingClientRect().right>document.querySelector('#views').getBoundingClientRect().left)bad.push(document.querySelector('#tools'))
-      return bad.map(e=>e.id||e.textContent.trim())
-    })
+    const clipped=await page.evaluate(clippedControls)
     assert.deepEqual(clipped,[],width+'px layout')
   }
   await page.setViewportSize({width:390,height:844})

@@ -1,3 +1,4 @@
+import {openSettings} from './lab-controls.mjs'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 const capture=process.env.WEEDSJS_CAPTURE==='1'
@@ -8,6 +9,7 @@ let errors=0
 page.on('pageerror',e=>{errors++;console.log(e.stack)})
 page.on('console',m=>{if(['warning','error'].includes(m.type())&&errors++<5)console.log(m.text().slice(0,600))})
 await page.goto(new URL('../dist/index.html?grass&pause&'+(process.argv[2]||''),import.meta.url).href)
+await openSettings(page)
 await page.waitForSelector('canvas[data-backend]',{timeout:15000})
 for(const view of ['design','near','far','debug']){
  if(view!=='design')await page.click(view==='debug'?'#debug':'[data-view='+view+']')
@@ -56,7 +58,6 @@ const slider=async(id,value)=>{
 }
 const rebuildCount=async()=>Number(await page.getAttribute('canvas','data-rebuilds'))
 const unchanged=await fieldCrop(), baselineBuilds=await rebuildCount()
-await page.click('#tune')
 await page.click('#mow')
 assert.equal(await page.inputValue('#growth'),'0')
 const cut=await fieldCrop()
@@ -100,6 +101,7 @@ await page.click('#resetTune')
 assert.ok(unchanged.equals(await fieldCrop()),'Reset did not reproduce the original plot')
 await page.keyboard.press('Escape')
 assert.equal(await page.getAttribute('#tune','aria-expanded'),'false')
+await page.click('#tune')
 await page.click('#pause')
 await page.keyboard.down('w')
 await page.waitForTimeout(500)
@@ -116,7 +118,6 @@ const frozen=await page.getAttribute('canvas','data-time')
 await page.waitForTimeout(300)
 assert.equal(await page.getAttribute('canvas','data-loop-running'),'false')
 assert.equal(await page.getAttribute('canvas','data-time'),frozen)
-await page.click('#tune')
 await page.click('[data-tab=growth]')
 await page.click('#mow')
 const fixed=await rebuildCount()

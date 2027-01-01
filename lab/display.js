@@ -1,3 +1,4 @@
+import {pictureHeight} from './bar.js'
 import * as T from 'three/webgpu'
 import {labRatio} from './quality.js'
 import {plantCatalog} from 'weedsjs'
@@ -145,8 +146,7 @@ export async function createDisplay(container,gl){
     const mobile=camera.aspect<.87
     if(guiding){
       const slope=Math.tan(camera.fov*Math.PI/360)
-      const usable=Math.max(.48,1-(mobile?218:178)/innerHeight)
-      const distance=Math.max(1.76/(slope*usable),2.02/(slope*camera.aspect))
+      const distance=Math.max(1.76/slope,2.02/(slope*camera.aspect))
       camera.position.set(.35,1.58,distance)
       camera.lookAt(.35,1.58,0)
       camera.updateMatrixWorld()
@@ -157,7 +157,7 @@ export async function createDisplay(container,gl){
     }
     const gardenScale=garden==='above'?Math.max(1,.933/camera.aspect):garden==='garden'?1.08:1.28
     const topView=!specimen&&garden==='overhead'
-    const amount=topView?(mobile?Math.max(innerHeight<720?1.52:1.393,.598/camera.aspect):Math.max(1.061,1.458/camera.aspect)):key==='primeval'?1:mobile&&key==='formal'?gardenScale:mobile&&!specimen?(key==='gateway'?1.42:key==='windowBox'?Math.max(1,1.31/(camera.aspect*home.radius)):1.12):1
+    const amount=topView?(mobile?Math.max(pictureHeight()<720?1.52:1.393,.598/camera.aspect):Math.max(1.061,1.458/camera.aspect)):key==='primeval'?1:mobile&&key==='formal'?gardenScale:mobile&&!specimen?(key==='gateway'?1.42:key==='windowBox'?Math.max(1,1.31/(camera.aspect*home.radius)):1.12):1
     camera.position.setFromSpherical(orbit).multiplyScalar(amount)
     if(topView&&mobile)camera.position.applyAxisAngle(camera.up,Math.PI*.475)
     // On a phone, look along the lily bed so both blooms fit vertically.
@@ -198,7 +198,7 @@ export async function createDisplay(container,gl){
     const slope=Math.tan(camera.fov*Math.PI/360)
     const narrow=camera.aspect<.87
     const xLimit=slope*camera.aspect*(narrow?.858:key==='seaCucumber'?.65:.747)
-    const yLimit=slope*(narrow?.419:innerHeight<480?.485:.583)
+    const yLimit=slope*(narrow?.419:pictureHeight()<480?.485:.583)
     let reach=1.4
     mesh.updateWorldMatrix(true,false)
     for(let i=0;i<attr.count;i++){
@@ -210,7 +210,7 @@ export async function createDisplay(container,gl){
     place()
   }
   function resize(){
-    camera.aspect=innerWidth/innerHeight
+    camera.aspect=innerWidth/pictureHeight()
     const view=habitats[key]?.views?.[garden]
     const mobile=camera.aspect<.87
     const topView=!specimen&&garden==='overhead'
@@ -220,29 +220,13 @@ export async function createDisplay(container,gl){
     camera.fov=specimen?33:topView&&mobile?64:
       closeBed?T.MathUtils.lerp(lens,view.portraitLens,portrait):
       camera.aspect<.86?(key==='primeval'?69:habitats[key]?.submerged?60:43):lens
-    // Reserve room for the bottom controls without tilting the plant.
+    // Controls have their own space below the canvas.
     camera.clearViewOffset()
-    const climbing=closeBed&&garden==='climbing'&&!mobile
-    const offset=guiding?-.018:climbing&&innerHeight<625?.022:closeBed?
-      (mobile?(innerHeight<700?.193:.162):innerHeight<615?.131:.066):topView?(mobile?.154:.087):
-      key==='primeval'?(mobile?.13:.028):key==='formal'?(mobile?.134:garden==='above'?.093:.049):
-      specimen?(mobile?.142:.087):mobile?.065:.024
-    // Only measure the panel on a preset change or resize. The same
-    // projection is used for picking and drawing the crop.
-    let x=portrait?Math.round(innerWidth*view.shift*portrait):0
     camera.zoom=1
-    if(closeBed&&!mobile&&view.rightExtent){
-      const panel=document.querySelector('.controls')?.getBoundingClientRect()
-      if(panel?.left>innerWidth*.5){
-        camera.zoom=T.MathUtils.clamp((panel.left-72)/innerHeight,.68,1)
-        const edge=innerWidth*.5+view.rightExtent*innerHeight*camera.zoom
-        x=Math.round(T.MathUtils.clamp(edge-panel.left+22,0,innerHeight*.34))
-      }
-    }
-    camera.setViewOffset(innerWidth,innerHeight,x,Math.round(innerHeight*offset),innerWidth,innerHeight)
+    if(portrait)camera.setViewOffset(innerWidth,pictureHeight(),Math.round(innerWidth*view.shift*portrait),0,innerWidth,pictureHeight())
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(labRatio(quality,innerWidth,innerHeight,Math.min(1.5,devicePixelRatio)))
-    renderer.setSize(innerWidth,innerHeight,false)
+    renderer.setPixelRatio(labRatio(quality,innerWidth,pictureHeight(),Math.min(1.5,devicePixelRatio)))
+    renderer.setSize(innerWidth,pictureHeight(),false)
     if(subject)frameSpecimen(subject)
     else place()
   }

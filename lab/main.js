@@ -1,3 +1,4 @@
+import {bar,drawn,demo,piece,pictureHeight} from './bar.js'
 import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
 import {bindQuality,labRatio} from './quality.js'
@@ -37,6 +38,7 @@ const cropLabels=Object.fromEntries(Object.entries(cropProfiles).map(([k,p])=>
 Object.assign(cropLabels,{vineyard:'Vineyard',potato:'Potatoes',beet:'Sugar beet',sunflower:'Sunflowers',
   jerusalemArtichoke:'Sunchoke',foxtailMillet:'Foxtail millet',stubble:'Stubble'})
 for(const [i,title] of families.entries())$('#cropPage').add(new Option(title,String(i+1)))
+let tour
 let page=cropSets.findIndex(keys=>keys.includes(query.get('crop')))
 if(page<0)page=cropSets[+query.get('crops')-1]?+query.get('crops')-1:0
 if(query.get('view')==='cob')page=0
@@ -134,7 +136,7 @@ function frameView(instant=false){
         // Look out across the last row. Adjust the lens to frame a whole
         // bay on a wide screen without backing into the next canopy.
         const outer=(Math.floor(18/row+.5)-.5)*row
-        const aspect=innerWidth/innerHeight
+        const aspect=innerWidth/pictureHeight()
         const run=aspect>=1.43?end+.85:aspect>.86?pitch*1.83:pitch*1.14
         const reach=Math.min(row-.50,1.76)
         vineZoom=reach/Math.max(2.72,run/Math.max(.35,aspect))
@@ -160,7 +162,7 @@ function frameView(instant=false){
       world.flower??=locateSunflower(world.field)
       if(world.flower){
         const {x,y,z,scale}=world.flower
-        const reach=Math.max(.536,.515/Math.max(.35,innerWidth/innerHeight))*scale
+        const reach=Math.max(.536,.515/Math.max(.35,innerWidth/pictureHeight()))*scale
         const dz=reach*.97,dx=reach*.04
         world.reach=reach
         return nav.view({limit:22,camera:[x+dx,y+.231*reach-heightAt(x+dx,z+dz),z+dz],
@@ -349,11 +351,11 @@ function rebuild(){
   if(closeVine()||view==='near'&&(borderView()||['vineyard','sunflower'].includes(species[solo])))frameView(true)
 }
 function resize(){
-  const ratio=labRatio(quality,innerWidth,innerHeight,Math.min(devicePixelRatio,1.5))
-  const width=Math.floor(innerWidth*ratio),height=Math.floor(innerHeight*ratio)
+  const ratio=labRatio(quality,innerWidth,pictureHeight(),Math.min(devicePixelRatio,1.5))
+  const width=Math.floor(innerWidth*ratio),height=Math.floor(pictureHeight()*ratio)
   if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false)
   const plots=names[collection],grid=collection==='crops'&&solo<0&&innerWidth<1080
-  const wide=grid&&innerWidth>=innerHeight*1.18
+  const wide=grid&&innerWidth>=pictureHeight()*1.18
   const cols=solo>=0?1:grid?(wide?3:2):plots.length,rows=grid?(wide?2:3):1
   if(view==='training'&&training.value==='y')frameView(true)
   document.body.classList.toggle('single',solo>=0)
@@ -382,6 +384,7 @@ function resize(){
   })
   data.crop=collection==='crops'&&solo>=0?species[solo]:''
   data.solo=solo
+  if(tour)describeField()
   requestRender()
 }
 $('#cropPage').onchange=e=>{
@@ -534,6 +537,7 @@ function draw(now){
     }
     renderer.render(w.scene,cam)
   }
+  drawn()
   const {drawCalls:calls,triangles:tris}=renderer.info.render
   if(bench){
     data.submitMs=performance.now()-started
@@ -601,3 +605,38 @@ if(['wind','surface','normals'].includes(query.get('map')))diagnostics(query.get
 rebuild()
 frameView(true)
 if(query.get('view')==='cob')selectView('cob')
+
+// The first comparison already owns the six plots. Cut to a plot without
+// tearing it down or rebuilding its neighbours.
+const cuts=[-1,4,2,5]
+const pieces=[demo('index'),piece('Sunflowers','Look into the dark centres of the flowers.','gold'),
+  piece('Barley','Watch the fine whiskers sway together.','gold'),
+  piece('Vineyard','Look under the leaves for bunches of grapes.'),
+  piece('Wildflowers','Look for colour among the grasses.','summer')]
+function describeField(){
+  const i=collection==='margin'&&habitat==='margin'?4:collection==='crops'&&page===0?cuts.indexOf(solo):-1
+  if(i>=0){tour.select(i);return}
+  const title=collection==='margin'?($('#biomeSelect').selectedOptions[0]?.text??'Meadow'):
+    names[collection][solo]??(collection==='grass'?'Meadow grasses':families[page])
+  tour.update(piece(title,'Follow the wind across the field.',collection==='crops'?'gold':'spring'))
+}
+tour=bar('index',{views:pieces,settings:'footer,header,#biomes,#panel,#labels,#legend,output',counts:'#stats',
+  show(i){
+    if(i===4){
+      collection='margin';habitat='margin';solo=-1;view='design'
+      tuning.switchTo(collection);tuning.selectPlot(habitat)
+      rebuild();selectView(view,true);setPaused(false);return
+    }
+    const reset=collection!=='crops'||page!==0
+    if(reset){
+      collection='crops';page=0;species=cropSets[0];names.crops=species.map(k=>cropLabels[k])
+      tuning.switchTo(collection)
+    }
+    solo=cuts[i];tuning.selectPlot(habitat,solo===5)
+    view='design'
+    if(reset)rebuild();else resize()
+    selectView(i>0?'near':'design',true);setPaused(false)
+  }})
+describeField()
+$('#close').onclick=tour.close
+if(query.has('tune'))$('#tune').click()
