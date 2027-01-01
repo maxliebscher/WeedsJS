@@ -66,7 +66,7 @@ export function createMixedField(options={}){
   const pitch=spacing/density
   const valley=!custom&&biome==='palatinate',cut=!custom&&biome==='aftermath'
   const common={contacts:options.contacts,seed,quality,density,extent,heightAt,surfaceAt,windExposureAt,windDirection,
-    receiveShadow,castShadow,growth,season,wetness,drought,prefilter,maturity,distance,
+    receiveShadow,castShadow,translucency:options.translucency,growth,season,wetness,drought,prefilter,maturity,distance,
     heightVariation:.16*variation}
   const jitter=options.jitter??(cultivation?.sowing==='broadcast'||cultivation==='broadcast'?1:.63)
   const gap=Math.min(.052,Math.min(rowSpacing,pitch)*.52)

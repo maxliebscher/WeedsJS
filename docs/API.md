@@ -2,9 +2,44 @@
 
 [Field lab](https://maxliebscher.github.io/WeedsJS/) · [Plant library](https://maxliebscher.github.io/WeedsJS/plants.html) · [Broadleaf demo](https://maxliebscher.github.io/WeedsJS/broadleaves.html) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
 
-[Plants](#individual-plant-geometry) · [Harvest](#harvest) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Staked vines](#staked-vines) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Contact](#plant-contact) · [Performance](#costs-and-limits)
+[Plants](#individual-plant-geometry) · [Harvest](#harvest) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Staked vines](#staked-vines) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Backlight](#leaf-transmission) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Contact](#plant-contact) · [Performance](#costs-and-limits)
 
 [Individual geometry](#individual-plant-geometry) · [Scientific names](#scientific-names) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Leaf coats](#leaf-coats) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Trees](#orchard-and-woodland-trees) · [Broadleaves](#broadleaf-trees) · [Flowering shrubs](#flowering-shrubs) · [Sword-shaped leaves](#plants-with-sword-shaped-leaves) · [Turf for WebGL](#turf-for-the-classic-renderer) · [Row crops for WebGL](#row-crops-for-the-classic-renderer) · [Groves for WebGL](#groves-for-the-classic-renderer) · [Floating plants](#seats-for-floating-plants) · [Tree cards](#tree-cards) · [Arches and pergolas](#arches-and-pergolas) · [Wall plants](#wall-plants) · [Moss and lichens](#moss-and-lichens)
+
+## Leaf transmission
+
+`translucency` scales direct light through leaves and petals. Use a number from 0 (off) to 1 (the natural strength for this species, the default). Set it at construction. For example, `createGrass({translucency: .65, castShadow: true})` keeps 65% of the grass preset. Thin leaves pass yellow-green light, petals pass pale light, and autumn leaves shift toward copper. Needles and succulent leaves pass very little.
+
+| Where | Which option |
+|---|---|
+| Grass, crops, flowers, understory, wild and water plants, hedges, walls, hops, vines, biomes, mixed fields and surface cover | Pass `translucency` in the factory options. Mixed plots forward it to their layers. |
+| Static trees, shrubs, willows, conifers and sword leaves | Pass it alongside `wood` and `leaves` in `plantTrees`. Use lit, double-sided leaves. |
+| Groves, tree cards, palmate wind, leaf coats, turf, arches and row crops | Use the factory options. Classic groves also accept `grove.set({translucency: .4})`. The old `glow` option still works on groves and cards. |
+| Mature trees | `growMatureTree` scales the exported through-colour. `createMatureGrove` scales it again for the whole planting. Leave one at 1 for a single control. |
+| `weedsjs/canopy` | Keeps its own seasonal transmission and crown shadow model. |
+
+Enable shadow maps and a shadow-casting sun. For self-shadow, let the plant both cast and receive. Groves already do this. On streamed fields, turf, arches, rows and moss, opt into casting with `castShadow: true`. The transmission term uses the same shadowed beam as direct reflection. It adds no pass, map or geometry attribute. Turning on casting itself can increase the cost of the scene's existing shadow pass.
+
+### Host materials
+
+For static planting and coats, the material selects the renderer path. Use a lit classic material with `WebGLRenderer` or a lit node material such as `MeshStandardNodeMaterial` with `WebGPURenderer`, including its WebGL 2 backend. Classic shader hooks run only on `WebGLRenderer`. Dispose each instanced mesh in a static planting to release its leaf material variant.
+
+Resolve `three/webgpu` and `three/tsl` from one Three installation. The renderer and material hooks share a shader construction stack. If a custom bundler resolves the same file under two paths, a leaf can turn black or disappear. In Vite, use `resolve: { dedupe: ['three'] }` and normalise file paths returned by custom resolvers with `normalizePath`.
+
+Use a dedicated material per preset. For a static plant or stand, `plant: true` reads the existing `organ` and `transmission` attributes. Omit it on a plain leaf. For a generated tree with mixed blossoms and leaves, pass `tissue: geometry.userData.tissue` with its `species`. A replacement row material keeps its own lighting.
+
+```js
+import { applyLeafTransmission } from 'weedsjs/transmission'
+import { applyLeafTransmissionNode } from 'weedsjs/transmission-node'
+
+const options = { species: 'woodFern', plant: true, translucency: 0.8 }
+applyLeafTransmission(classicMaterial, options)     // WebGLRenderer
+applyLeafTransmissionNode(nodeMaterial, options)    // WebGPURenderer, both backends
+```
+
+Each helper returns the same material. Attach it once to a lit standard material before first use. When baking an autumn plant, also pass `season: geometry.userData.season`. The node helper accepts a linear RGB `transmittance` node and a scalar `vein` mask from 0 to 1. For a custom lighting model, both subpaths export `leafOptics` and `leafTransmittance(species, strength, season)`. The latter returns three linear fractions. Unknown species use the broadleaf preset.
+
+For each direct light add the result to direct diffuse once. `leafTransmissionGLSL` defines `weedsLeafTransmission(N, V, L, lightColor, albedo, transmittance, vein)`. The node equivalent is `leafTransmissionNode({normal, view, lightDirection, lightColor, albedo, transmittance, vein})`. Supply unit view-space directions toward the viewer and the light, a unit normal in the same space and the light colour **after shadowing**. Both functions include projected incidence and division by π. Transmission fades over veins, peaks toward the sun and is capped per channel by the energy left after reflection.
 
 ## Individual plant geometry
 
@@ -13,6 +48,7 @@ The subpath `weedsjs/geometry` needs the Three.js peer but has no dependency on 
 ```js
 import * as THREE from 'three'
 import { plantCatalog, createPlantGeometry } from 'weedsjs/geometry'
+import { applyLeafTransmission } from 'weedsjs/transmission'
 
 const species = 'dandelion'
 const geometry = createPlantGeometry(species, {
@@ -22,7 +58,9 @@ const { roughness, metalness } = geometry.userData.material
 const material = new THREE.MeshStandardMaterial({
   vertexColors: true, side: THREE.DoubleSide, roughness, metalness
 })
+applyLeafTransmission(material, { species, plant: true })
 const plant = new THREE.Mesh(geometry, material)
+plant.castShadow = plant.receiveShadow = true
 scene.add(plant)
 
 console.log(plantCatalog[species].lods, geometry.boundingBox)
@@ -988,7 +1026,7 @@ pollard.setSeason('summer')
 
 Both forms support `close`, `full`, `mid`, `low` and `far`. The separate generic `horizon` silhouette has no seasonal controls. Use the same seed across levels. Call `setSeason` on each prototype when the date changes. Values 0, 1, 2, 3 and 4 mean spring, summer, autumn, winter and spring again. Fractional dates interpolate leaf size and colour. At `close` and `full`, spring catkins occupy the end of the leaf buffer. They shrink away before summer. Winter sets the leaf draw range to zero. Respect `leaves.drawRange.count` when exporting or counting triangles. The wood stays fixed and leaf buffers remain available for the next spring. Use `density: 0` for permanently bare branches.
 
-For WebGL use `createGrove` with vertex colours and double-sided Lambert leaves. The grove adds procedural bark grain, pale undersides and wind. The four floats of `willowSway` store distance fraction, phase and the two neighbouring stem fractions. Grove levels made entirely of willow meshes overlap within 12% of each boundary. Complementary screen-space masks trade pixels between them. Budget two draws per visible prototype and level, including both levels during a transition, before shadow passes. The grove supplies a matching depth material for directional shadows. The far level uses sparse tapered sprays with procedural gaps in the colour pass. Static planting does not include shader detail or wind. The example counts the half-resolution planar reflection and the sun shadow pass alongside the main view.
+For WebGL use `createGrove` with vertex colours and double-sided Lambert leaves. The grove adds procedural bark grain, pale undersides and wind. The four floats of `willowSway` store distance fraction, phase and the two neighbouring stem fractions. Grove levels made entirely of willow meshes overlap within 12% of each boundary. Complementary screen-space masks trade pixels between them. Budget two draws per visible prototype and level, including both levels during a transition, before shadow passes. The grove supplies a matching depth material for directional shadows. The far level uses sparse tapered sprays with procedural gaps in the colour pass. Static planting keeps the leaf transmission and omits the grove wind and procedural bark. The example counts the half-resolution planar reflection and the sun shadow pass alongside the main view.
 
 ## Conifers
 
@@ -1120,7 +1158,7 @@ crops.update(camera)
 - **Places** · Every crop has one endless lattice, so walking away and back finds the same plants. `turn` is the angle of the drills, one for all or an array with one per crop. `loose` scatters the plants, `scale` is their range of size.
 - **Levels** · `rowLevels(species, { reach, variants, ...options })` takes every key of `plantCatalog` and the options of `createPlantGeometry`. `variants: [0, 1]` picks forms, for example to keep one colour in a bed. The default reach is 3, 7, 14 and 60 m, the last quarter thins out. Your own levels are `{ geometries, upTo }`.
 - **Cost** · Plants are sorted again after `stir` metres or a turn of 12 degrees. A view over nothing but cabbages draws about 5 million triangles, potatoes less than half of that. `cull: false` keeps the plants behind the camera, for mirrors or a second viewport.
-- **Limits** · The plants do not sway and cast no shadow unless you set `castShadow` on `meshes`.
+- **Limits** · Plants stay still. Set `castShadow: true` to include them in the shadow map.
 
 ## Groves for the classic renderer
 
@@ -1139,7 +1177,7 @@ const changed = grove.update(camera, seconds, wind)
 - **Levels** · `growLevels(form, options, reach)` grows one tree in the details `full`, `mid`, `low` and `far`. The default reach is 20, 50 and 130 m. Distances count in tree sizes, so a tree at double scale keeps its detail twice as far. Your own levels are `{ tree, upTo }` with a last `upTo` of `Infinity`.
 - **View** · `cull: true` draws only the trees that the camera passed to `update` can see. Call `update` for every picture then, also when the camera only turns. Shadow maps still get every tree. Leave it off if other cameras draw the same grove, such as mirrors or a second viewport.
 - **Materials** · A level may carry its own `wood` and `leaves` next to `tree`, for example bark and cut-out leaves with a `map` and `alphaTest`. Leaf materials take no normal map, since leaves shade by the normals of the crown.
-- **Light** · `glow` sets how much sunlight passes through the leaves towards the viewer. The materials you pass in are cloned and stay unchanged.
+- **Light** · `translucency` sets how much sunlight passes through the leaves towards the viewer. The materials you pass in are cloned and stay unchanged.
 - **Shadows** · `update` returns how many trees changed their detail. A host with a still shadow map draws it again when that is more than zero.
 - **Limits** · Shadows do not follow the wind and details change without a fade.
 
@@ -1177,10 +1215,10 @@ const grove = createGrove([[{ tree, upTo: 60 }, { card, upTo: Infinity }]], plac
 - **Instances** · Turn, scale and `instanceColor` of each instance count. The card turns to the viewer in the shader; the picture follows the turn of the tree.
 - **Needles** · Pass the picture of the sprays as `map`, as from `createNeedleTexture`.
 - **Edges** · Set `card.material.alphaToCoverage` on a multisampled canvas or target.
-- **Settings** · `glow` lets sunlight through the leaves, `fill` thickens the crown in the distance, `cutoff` is the limit for `map`.
+- **Settings** · `translucency` lets sunlight through the leaves, `fill` thickens the crown in the distance, `cutoff` is the limit for `map`.
 - **Costs** · Two pictures of `views` times the width of the tree at `size` pixels height, up to six texture reads for each pixel. Three.js needs WebGL 2.
 - **Shadows** · Set `castShadow` and `customDepthMaterial = card.shadow` on the mesh. The card turns to a directional or spot light. A grove does this by itself.
-- **Limits** · Cards stay upright. Seen from steeply above they look flat, and they receive no shadow of other trees in a grove.
+- **Limits** · Cards stay upright. Seen from steeply above they look flat. A grove samples shadows on the card plane.
 
 ## Leaf coats
 
@@ -1200,6 +1238,7 @@ const hedge = createCoat(boxFaces({ length: 6, width: 0.7, height: 0.9 }), { mat
 - **Shape** · `leaf` is `bostonIvy`, `ivy`, `box` or `hornbeam`, `size` the blade length, `density` leaves per square metre. `depth` is how far the coat stands off the wall. `clump` is the width of its cushions and 0 leaves it smooth. `colours` replaces the tones.
 - **Gaps** · `openings` are cut with margins up to `ragged` metres deep. `allow(x, y)` returns from 0 to 1 how likely a leaf grows at a point.
 - **Detail** · `detail: 'full' | 'mid' | 'low'` keeps all, 40 % or 14 % of the leaves and enlarges them to the same cover.
+- **Material** · Supply a dedicated double-sided leaf material. The first coat configures it in place. If another coat reuses it with a different leaf or strength, that mesh owns a variant. Call `mesh.dispose()` to release the variant. The original material and blade geometry remain yours to dispose.
 - **Raw data** · `growCoat(options)` returns `{ count, matrices, colours }` and `coatBlade(leaf, size)` one blade, for your own batches.
 - **Limits** · The leaves stand still. There are no stems, so a thin coat shows the bare wall between its leaves.
 
@@ -1775,7 +1814,7 @@ grass.setConditions({ wetness: 0.9 })
 
 The sky belongs to the demo scene. Add the environment and fog that fit your own scene.
 
-The material uses shadowed direct illumination for wrap lighting, leaf transmission and highlights. Sky and environment light provide fill. Enable shadows on the renderer and the light, then mark the host objects that cast them. Plants receive those shadows by default. Crops, tall grasses, wildflowers, understory and vines can also use `castShadow: true`. In mixed borders this option applies only to the woody and herbaceous upper layers. Use a short range for casters. The streamed set is chosen for the viewing camera, so off-screen plants can be absent from a light's view. Within the foliage, height and local exposure approximate canopy occlusion. Open biomes such as `meadow` or `reeds` pass it to their wildflowers, hay and reeds. A hedge or a plant from `createWallPlant` that casts shadows stays drawn while it is out of the picture, so that its shadow stays. There is no separate per-leaf shadow pass. See [`lab/example.js`](../lab/example.js) for a rotated plot, a camera rig, a terrain mask and a cached directional shadow.
+The material uses shadowed direct illumination for wrap lighting, leaf transmission and highlights. Sky and environment light provide fill. Enable shadows on the renderer and the light, then mark the host objects that cast them. Plants receive those shadows by default. Grass, crops, tall grasses, wildflowers, understory and vines can also use `castShadow: true`. In mixed borders this option applies only to the woody and herbaceous upper layers. Use a short range for casters. The streamed set is chosen for the viewing camera, so off-screen plants can be absent from a light's view. Within the foliage, height and local exposure approximate canopy occlusion. Open biomes such as `meadow` or `reeds` pass it to their wildflowers, hay and reeds. A hedge or a plant from `createWallPlant` that casts shadows stays drawn while it is out of the picture, so that its shadow stays. There is no separate per-leaf shadow pass. See [`lab/example.js`](../lab/example.js) for a rotated plot, a camera rig, a terrain mask and a cached directional shadow.
 
 Pass `true` as the fifth argument of `update` for wind, pigment and contact in RGB. Use `'surface'` for local wetness, drought and maturity or `'normals'` for view-space normals. These views go through the renderer's fog and output transform.
 

@@ -50,7 +50,8 @@ function hedgeMaterial(species,u,height){
   const warm=tex.g.sub(.5)
   const glaze=vec3(warm.mul(.47).add(1),1,tex.b.mul(.32).add(.84)).mul(shade)
   mat.colorNode=centroid(color).mul(mix(glaze,vec3(1),centroid(leaf)))
-  mat.surface(fresh.a,mix(.68,.92,leaf),.16,u.wet)
+  mat.surface(fresh.a.mul(leaf),mix(.68,.92,leaf),.16,u.wet,
+    {u,species,evergreen:species!=='hornbeamHedge'})
   mat.fieldNode=maps(u,tilt,leaf,float(0),u.wet,u.stress,u.ripe)
   return mat
 }
