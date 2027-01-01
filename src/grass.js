@@ -310,7 +310,7 @@ function bladeMaterial(style, profile, u, distance){
 export function createGrass(options={}){
   const {
     heightAt=()=>0, seed=713, style=0, quality=1, extent=18, densityAt=()=>1, heightScaleAt,
-    windExposureAt, pigmentAt, growthNode, growth=1, cutHeight,
+    windExposureAt, pigmentAt, shadeAt, growthNode, growth=1, cutHeight,
     receiveShadow=true, density=1, windDirection=[.93,.36], distance=22
   }=options
   const name=typeof style==='number'?Object.keys(grassProfiles)[style]:style
@@ -330,7 +330,7 @@ export function createGrass(options={}){
   profile.fullUntil=lawn?(quality===2?(profile.shortRange?1.84:3.1):0):6.2
   profile.shelter=windExposureAt!=null
   profile.growthNode=growthNode
-  for(const [key,fn] of Object.entries({heightAt,densityAt,heightScaleAt,windExposureAt,pigmentAt,growthNode})){
+  for(const [key,fn] of Object.entries({heightAt,densityAt,heightScaleAt,windExposureAt,pigmentAt,shadeAt,growthNode})){
     if(fn!=null&&typeof fn!=='function')throw new TypeError(key+' must be a function')
   }
   for(const key of ['height','width']) positive(profile[key],key)
@@ -389,7 +389,7 @@ export function createGrass(options={}){
   if(wide)capacities.unshift(Math.ceil(candidates/48))
   const available=capacities.map(()=>[])
   const margin=size*Math.SQRT1_2
-  let anchorX,anchorZ
+  let anchorX,anchorZ,ordered
   // Reinvest some of the one-segment savings into coverage on distant ridges.
   const startFar=lawn?7.5:9
   const wanted=d=>Math.ceil(candidates/(1+falloff*Math.max(0,d-.42*Math.max(0,d-startFar)-fullRange)**2))
@@ -461,24 +461,42 @@ export function createGrass(options={}){
   // A wide sward can have hundreds of tiles with only a few remaining
   // tufts each. Gather the visible one-segment blades into bounded pages.
   // This is the original instance stream, with no second set of plants.
-  const pages=[],pageSize=Math.max(2048,candidates)
+  const pages=[],pageSize=Math.max(2048,candidates),compact=wide&&options.cullTufts===true
+  const ranges=[[0,template.full],[template.full,template.reduced],[template.full+template.reduced,template.distant],
+    [template.full+template.reduced+template.distant,template.cropped]]
+  const probe=new T.Sphere(),current=[]
   const clip=new T.Matrix4(),previous=new T.Matrix4(),frustum=new T.Frustum()
   let cursor=0,boundsDirty=true
-  function gather(slot,count){
+  function gather(slot,count,lod){
     if(!count||!frustum.intersectsBox(slot.g.boundingBox))return
-    if(pages[cursor]&&pages[cursor].used+count>pageSize)cursor++
-    if(!pages[cursor]){
-      const page=allocate(-1,pageSize)
-      page.g.setDrawRange(template.full+template.reduced,template.distant)
-      page.mesh.name='Grass · distant'
-      page.used=0
-      page.range={start:0,count:0}
-      pages.push(page)
+    let page=current[lod]
+    if(!page||page.used+count>pageSize){
+      if(!pages[cursor]){
+        const fresh=allocate(-1,pageSize)
+        fresh.used=0;fresh.range={start:0,count:0}
+        pages.push(fresh)
+      }
+      page=current[lod]=pages[cursor++]
+      page.g.setDrawRange(...ranges[lod])
+      page.mesh.name=lod===2?'Grass · distant':'Grass · near'
     }
-    const page=pages[cursor]
     if(!page.used)page.g.boundingBox.makeEmpty()
     page.g.boundingBox.union(slot.g.boundingBox)
     const a=slot.buffer.array,b=page.buffer.array,off=page.used*stride
+    // At walking height a near tile can surround the camera. Its bounding
+    // sphere admits thousands of tufts behind or below the lens. Bound each
+    // whole tuft by its longest possible arc, including fan and sloping foot.
+    if(compact){
+      const base=.13+profile.width*1.7,tall=1.27+.34*profile.heightVariation
+      for(let i=0;i<count*stride;i+=stride){
+        probe.center.fromArray(a,i)
+        probe.radius=base+u.height.value*a[i+3]*tall+(.06+profile.width*1.2)*Math.hypot(a[i+12],a[i+13])
+        if(!frustum.intersectsSphere(probe))continue
+        const to=page.used++*stride
+        for(let k=0;k<stride;k++)b[to+k]=a[i+k]
+      }
+      return
+    }
     // A view of the filled part would be a new object on every picture.
     if(count===slot.buffer.count)b.set(a,off)
     else for(let i=0,n=count*stride;i<n;i++)b[off+i]=a[i]
@@ -514,6 +532,10 @@ export function createGrass(options={}){
           shiftX:rng(),shiftZ:rng(),flipX:rng()>.5,flipZ:rng()>.5,next:0,accepted:0,
           bounds:new T.Box3(),reach:0,slot:null,checkpoints:[]})
       }
+    }
+    if(compact){
+      const d=t=>(t.x-ax)**2+(t.z-az)**2
+      ordered=[...active.values()].sort((a,b)=>d(a)-d(b))
     }
   }
 
@@ -578,7 +600,7 @@ export function createGrass(options={}){
       const mass=.5+.24*Math.sin(px*1.7+Math.sin(pz*2))+.18*Math.cos(pz*2.7+px)+.08*Math.sin(6*px-5*pz)
       const vigor=.24*Math.sin(px*1.19+pz*.81)+.17*Math.cos(px*2.3-pz*.61)
       const h=factor*Math.max(.31,(lawn?1:.92)+profile.heightVariation*((scale-.5)*(lawn?.55:.87)+vigor+densityBias*.93))
-      const shade=Math.sin(px*1.4+Math.sin(pz*1.6))+Math.cos(pz*1.35-px*.67)
+      const shade=shadeAt?finite(shadeAt(a,b),'shadeAt result'):Math.sin(px*1.4+Math.sin(pz*1.6))+Math.cos(pz*1.35-px*.67)
       const angleSin=Math.sin(angle),angleCos=Math.cos(angle)
       const exposure=Math.min(1,Math.max(0,(shade+.88+.21*angleSin)*.65))
       const openness=.21+.79*exposure*exposure*(3-2*exposure)
@@ -640,7 +662,7 @@ export function createGrass(options={}){
       if(still&&!boundsDirty&&clip.equals(previous))return
       previous.copy(clip)
       frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth)
-      cursor=0
+      cursor=0;current.length=0
       for(const page of pages)page.used=0
       boundsDirty=false
     }else if(still)return
@@ -653,18 +675,21 @@ export function createGrass(options={}){
     // Distant tiles share the budget. Anything left over resumes next update.
     let spent=0
     deferred=false
-    for(const tile of active.values()){
+    for(const tile of ordered??active.values()){
       const radial=Math.hypot(eye.x-tile.cx,eye.z-tile.cz)
       if(radial>=distance){
         if(tile.slot)tile.slot.mesh.visible=false
         continue
       }
+      // A budgeted compact field can have hundreds of unstarted tiles.
+      // Delay their buffers too. Existing tiles still need culling and LOD.
+      if(compact&&!tile.slot&&spent>=growBudget){deferred=true;continue}
       const limit=wanted(radial)
       const slot=reserve(tile,radial,limit)
       const {g,mesh,buffer}=slot
       if(tile.next<limit){
         const target=Math.min(buffer.count,wanted(radial-.85))
-        if(radial<=6||growBudget===Infinity)grow(tile,target)
+        if(!compact&&radial<=6||growBudget===Infinity)grow(tile,target)
         else{
           if(spent<growBudget){
             const before=tile.next
@@ -693,17 +718,14 @@ export function createGrass(options={}){
       const range=d/profile.lodScale
       const closeCut=short&&range<(profile.shortRange?2.52:6.2)
       const lod=range>=(profile.shortRange?3.26:lawn?8.5:11)?2:closeCut?3:range>=profile.fullUntil?1:0
-      if(wide&&lod===2){
+      if(wide&&(compact||lod===2)){
         mesh.visible=false
-        gather(slot,lo)
+        gather(slot,lo,lod)
         continue
       }
       if(wide&&!mesh.parent)group.add(mesh)
       if(lod!==slot.lod){
-        if(lod===0)g.setDrawRange(0,template.full)
-        else if(lod===1)g.setDrawRange(template.full,template.reduced)
-        else if(lod===2)g.setDrawRange(template.full+template.reduced,template.distant)
-        else g.setDrawRange(template.full+template.reduced+template.distant,template.cropped)
+        g.setDrawRange(...ranges[lod])
         slot.lod=lod
       }
     }
@@ -718,9 +740,10 @@ export function createGrass(options={}){
       g.dispose()
     }
     active.clear()
+    ordered=null
     for(const pool of available)pool.length=0
     slots.length=pages.length=0
     material.dispose()
   }
-  return {group,update,setGrowth,setGrowthNode,setHeight,setConditions,dispose,groundColorNode:xz=>cover(profile,name,xz,u)}
+  return {group,update,get pending(){return deferred},setGrowth,setGrowthNode,setHeight,setConditions,dispose,groundColorNode:xz=>cover(profile,name,xz,u)}
 }
