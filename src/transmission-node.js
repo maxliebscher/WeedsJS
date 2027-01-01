@@ -12,8 +12,10 @@ export function leafTransmissionNode({lightColor,lightDirection,transmittance,ve
   const square=forward.mul(forward)
   const lobe=square.mul(square).mul(.62).add(.38)
   const open=vein===0?back:back.mul(float(vein).saturate().mul(-.82).add(1))
-  const pass=transmittance.max(0).min(albedo.oneMinus().saturate())
-  return lightColor.mul(pass).mul(open.mul(lobe).mul(1/Math.PI))
+  // Scale all channels together. Clamping each one would turn yellow into cyan.
+  const pass=transmittance.max(0),room=albedo.oneMinus().saturate().div(pass.max(1e-4))
+  const fit=room.r.min(room.g).min(room.b).min(1)
+  return lightColor.mul(pass.mul(fit)).mul(open.mul(lobe).mul(1/Math.PI))
 }
 
 const applied=new WeakSet()
@@ -24,6 +26,13 @@ export function applyLeafTransmissionNode(material,{species,translucency=1,seaso
   const pigment=vec3(...leafTransmittance(species,translucency,season))
   if(applied.has(material)||translucency===0)return material
   let pass=transmittance?transmittance.mul(translucency):pigment
+  // A petal filters light with its own pigment.
+  const petalPass=()=>{
+    const tint=vec3(...leafTransmittance('petal',translucency))
+    if(!material.vertexColors)return tint
+    const c=attribute('color','vec3')
+    return tint.mul(c.div(c.r.max(c.g).max(c.b).max(1e-3)))
+  }
   if(plant){
     const kind=attribute('organ','float'),thin=attribute('transmission','float')
     const layout=plantLayout(species)
@@ -33,10 +42,10 @@ export function applyLeafTransmissionNode(material,{species,translucency=1,seaso
     if(layout==='maize')leaf=leaf.or(kind.equal(6))
     const petal=layout==='vine'?null:kind.equal(3)
     const tissue=leaf.select(pass,vec3(0))
-    pass=varying((petal?petal.select(vec3(...leafTransmittance('petal',translucency)),tissue):tissue).mul(thin))
+    pass=varying((petal?petal.select(petalPass(),tissue):tissue).mul(thin))
   }else if(tissue){
     const uv=attribute('uv','vec2'),extra=uv.y.equal(-1)
-    const petal=vec3(...leafTransmittance('petal',translucency))
+    const petal=petalPass()
     pass=varying(extra.and(uv.x.equal(-1)).select(petal,extra.and(uv.x.equal(-2)).select(vec3(0),pass)))
   }else if(species==='willow'&&material.vertexColors){
     const base=attribute('color','vec3'),turn=base.r.sub(base.g).mul(5).saturate()

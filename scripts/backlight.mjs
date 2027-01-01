@@ -17,7 +17,8 @@ export function projectedTransmission(nl,nv,vl,vein){
 }
 export function transmitted(nl,nv,vl,albedo,pass,vein,beam){
   const projected=projectedTransmission(nl,nv,vl,vein)
-  return pass.map((t,i)=>Math.min(sat(1-albedo[i]),Math.max(0,t))*projected*beam[i])
+  const fit=Math.min(1,...pass.map((t,i)=>sat(1-albedo[i])/Math.max(1e-4,t)))
+  return pass.map((t,i)=>Math.max(0,t)*fit*projected*beam[i])
 }
 
 function png(width,height,bytes){

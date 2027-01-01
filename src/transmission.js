@@ -12,8 +12,10 @@ vec3 weedsLeafTransmission(vec3 N,vec3 V,vec3 L,vec3 lightColor,vec3 albedo,vec3
   float forward=clamp(-dot(V,L),0.,1.);
   float square=forward*forward;
   float lobe=.38+.62*square*square;
-  vec3 budget=clamp(1.-albedo,0.,1.);
-  return lightColor*min(max(transmittance,0.),budget)*(back*lobe*(1.-.82*clamp(vein,0.,1.))*.31830988618);
+  // Scale all channels together. Clamping each one would turn yellow into cyan.
+  vec3 pass=max(transmittance,0.),room=clamp(1.-albedo,0.,1.)/max(pass,vec3(1e-4));
+  pass*=min(1.,min(room.r,min(room.g,room.b)));
+  return lightColor*pass*(back*lobe*(1.-.82*clamp(vein,0.,1.))*.31830988618);
 }`
 
 export function patchLeafShader(shader,{pass='uWeedsLeaf',vein='weedsVein',normal='geometryNormal',before=''}={}){
@@ -39,15 +41,21 @@ export function bindLeafColour(shader,{species,translucency=1,plant=false,tissue
   const tint=(name,at)=>({value:new Vector3(...leafTransmittance(name,translucency,at))})
   shader.uniforms.uWeedsLeaf=tint(species,season)
   let code,inputs=''
+  // A petal filters light with its own pigment.
+  const petal=`
+      #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+        if(PETAL)vWeedsPass*=color.rgb/max(max(color.r,color.g),max(color.b,1e-3));
+      #endif
+    `
   if(plant){
     if(!/\battribute\s+float\s+organ\b/.test(shader.vertexShader))inputs+='attribute float organ;'
     if(!/\battribute\s+float\s+transmission\b/.test(shader.vertexShader))inputs+='attribute float transmission;'
     const layout=plantLayout(species)
     const green=layout==='climber'?'organ==1.':'organ==1.||organ==2.||organ==9.'+(layout==='maize'?'||organ==6.':'')
     code=layout==='vine'?'organ==2.?uWeedsLeaf*transmission:vec3(0.)':
-      `transmission*(organ==3.?uWeedsPetal:((${green})?uWeedsLeaf:vec3(0.)))`
+      `transmission*(organ==3.?uWeedsPetal:((${green})?uWeedsLeaf:vec3(0.)));${petal.replace('PETAL','organ==3.')}`
   }else if(tissue){
-    code='uv.y==-1.&&uv.x==-1.?uWeedsPetal:(uv.y==-1.&&uv.x==-2.?vec3(0.):uWeedsLeaf)'
+    code='uv.y==-1.&&uv.x==-1.?uWeedsPetal:(uv.y==-1.&&uv.x==-2.?vec3(0.):uWeedsLeaf);'+petal.replace('PETAL','uv.y==-1.&&uv.x==-1.')
   }else if(species==='willow'){
     inputs+='uniform vec3 uWeedsAutumn;'
     shader.uniforms.uWeedsAutumn=tint(species,'autumn')

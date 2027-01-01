@@ -321,6 +321,13 @@ test('only the back hemisphere transmits and the shadowed beam bounds both sides
   }
 })
 
+test('a bright petal keeps its hue at the energy bound',()=>{
+  const yellow=[.9,.62,.03],pass=leafTransmittance('petal').map((v,i)=>v*yellow[i]/.9)
+  const light=transmitted(-1,1,-1,yellow,pass,0,[1,1,1])
+  assert.ok(light[0]>light[1]&&light[1]>10*light[2])
+  assert.ok(Math.abs(light[1]/light[0]-pass[1]/pass[0])<1e-12)
+})
+
 test('a live field changes its transmission colour with the season and reuses the material',()=>{
   const field=createGrass({extent:3,quality:0,style:'meadow',translucency:.5})
   const camera=new PerspectiveCamera(65,1,.01,100)
