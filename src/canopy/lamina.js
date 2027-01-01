@@ -17,11 +17,24 @@ function oakWidth(t){
   }
   return w
 }
+// The waxy upper face carries a highlight. On the lower face most
+// light comes through the green tissue instead of reflecting off it.
+export const leafFinish={backMix:.65,backRough:.86,backSpec:.065,faceSpec:.64,softSpec:.23,softRough:.115}
 export const leafType={oak:0,beech:1,lime:2,hornbeam:3}
 export const closeOutline=(f,kind,t)=>kind==='oak'?oakWidth(t):outlineAt(f.outline,t)
 
 const fract=x=>x-Math.floor(x)
-export function margin(f,kind,x,y,h){
+const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
+
+// A fine, uneven fringe on beech. Lengths are fractions of a half width.
+// Keep the signed distance to the blade separate for edge filtering.
+export function fringe(x,y,h){
+  const u=y*86+Math.sign(x)*.27+h*11
+  const gap=Math.abs(fract(u+.17*Math.sin(2.31*u)+.09*Math.sin(4.3*u))-.5)
+  return Math.max(0,1-7*gap)*(.019+.009*Math.sin(u*4.8))*smooth(24*y*(1-y))
+}
+
+export function margin(f,kind,x,y,h,refine=1){
   const a=Math.abs(x),side=Math.sign(x),turn=h*6.2832
   const w=y*(1-y),bend=.09+.055*Math.sin(turn*3)
   const sway=kind==='oak'?side*(.097*Math.sin(16*y+turn*5)+.043*Math.sin(27*y+turn))+.066*Math.sin(11*y+3*turn):side*.056*Math.sin(16*y+turn*5)
@@ -31,7 +44,19 @@ export function margin(f,kind,x,y,h){
   const teeth=1-Math.abs(2*fract(y*27+.18*Math.sin(y*61+turn)+turn)-1)
   const ripple=Math.sin(23*y+3*turn+side*2)*.034+Math.sin(39*y+turn)*.017
   const bite=h>.84&&side===(h>.92?1:-1)?Math.sqrt(Math.max(0,1-((y-.23-.56*fract(17.3*h))/.039)**2))*.171:0
-  return width*(1+ripple-teeth*tooth)-bite-a
+  const blade=width*(1+ripple-teeth*tooth)
+  if(kind==='oak'||!refine)return blade-bite-a
+  // Round off the root and tip of serrated blades without dulling the teeth.
+  let close=blade*Math.sqrt(smooth(16*y))*smooth(32*(1-y))
+  if(kind==='beech'){
+    // An ovoid arc closes at both ends. The second factor turns only
+    // the last few millimetres into a short, drawn-out point.
+    const u=y+w*(x*.044+.035*Math.sin(turn)),u5=u*u*u*u*u
+    const arc=2*Math.sqrt(Math.max(0,u*(1-u)*(1-u5*u5)))
+    const scallop=.012*Math.sin(y*49+turn+2*side)+.007*Math.sin(y*31+turn*3)
+    close=arc*(1.07-.14*u)*(1-.34*smooth((u-.83)/.17))*(1+scallop)
+  }
+  return blade+refine*(close-blade)-bite-a
 }
 
 // Metres normalized by blade size. The extra lift grows from the midrib

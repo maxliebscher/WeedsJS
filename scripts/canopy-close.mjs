@@ -1,7 +1,7 @@
-// Run with node --max-old-space-size=2500 scripts/canopy-close.mjs [output.png]
-// The first two columns isolate the chosen shoot. The last includes the
-// local wood and surrounding sprays. Distances are in world metres.
-import {Vector3,Quaternion,PerspectiveCamera,Scene} from 'three'
+// Run with node --max-old-space-size=2500 scripts/canopy-close.mjs [output.png] [--context]
+// A shoot at 0.3 and 1 m, a limb at 3 m, then the back of the spray
+// from below. Distances are in world metres.
+import {Vector3,Quaternion,PerspectiveCamera,Scene,Frustum,Matrix4} from 'three'
 import {createParkland} from '../lab/parkland.js'
 import {countCanopy} from './canopy-budget.mjs'
 import {pathToFileURL} from 'node:url'
@@ -12,12 +12,13 @@ import {barkCharts} from '../src/canopy/bark.js'
 import {growCanopy} from '../src/canopy/tree.js'
 import {seedsOf} from '../src/canopy/oaks.js'
 import {foliage} from '../src/canopy/habits.js'
-import {leafSlots,slots,spurBlades,spurLeaves} from '../src/canopy/shoots.js'
+import {leafSlots,slots,shootPoint,spurBlades,spurLeaves} from '../src/canopy/shoots.js'
 import {hullShape,outlineAt,twigShape} from '../src/canopy/blades.js'
-import {margin,bladePoint,veinChart,leafWidth,leafHeight} from '../src/canopy/lamina.js'
-import {shootDetail,organ,shootColour} from '../src/canopy/buds.js'
-import {tubeSides,twigWeight} from '../src/canopy/twigs.js'
+import {leafFinish,margin,fringe,bladePoint,veinChart,leafWidth,leafHeight} from '../src/canopy/lamina.js'
+import {shootDetail,organ,shootColour,twigRatio} from '../src/canopy/buds.js'
+import {tubeSides,twigWeight,nearbySpurs} from '../src/canopy/twigs.js'
 import {cells} from '../src/canopy/volume.js'
+import {placeSpray,fitAmount,socketSize} from '../src/canopy/sprays.js'
 import {png,raster} from './shoot-raster.mjs'
 
 // Sample the lab's actual midday sun and hemisphere without a renderer.
@@ -81,7 +82,17 @@ function read(map,u,v,k){
   return mix(mix(map[i],map[i+4],x-a),mix(map[j],map[j+4],x-a),y-b)/255
 }
 const X=new Vector3(),Y=new Vector3()
-function shade(m,P,N,V,x,y,shadow){
+// Mirror the material's distance fade and dielectric response. The
+// rasterizer supplies triangle winding independently of normal relief.
+export function bladeFinish(d,up,facing,gloss,stain){
+  const close=1-smooth(3.55,4.8,d),blur=smooth(.48,1.42,d)
+  const wax=mix(gloss,.31+.118*stain,1-smooth(2.4,4,d))+blur*leafFinish.softRough*close
+  const glint=mix(leafFinish.faceSpec,leafFinish.softSpec,blur)*(.3+.7*smooth(.04,.44,facing))
+  return {back:mix(.55,leafFinish.backMix,close),rough:up?wax:mix(.72,leafFinish.backRough,close),
+    strength:mix(.9,up?glint:leafFinish.backSpec,close)}
+}
+
+function shade(m,P,N,V,x,y,shadow,front){
   const {f,sky,direct,tint}=m
   let rib=0,stain=.5,shine=0
   if(m.near>0){
@@ -93,13 +104,14 @@ function shade(m,P,N,V,x,y,shadow){
     Y.crossVectors(N,m.across).normalize();X.crossVectors(Y,N)
     N.addScaledVector(X,(a*2-1)*.64*m.near).addScaledVector(Y,(b*2-1)*.64*m.near).normalize()
     const c=N.dot(V)
-    if(c>0)shine=((1-c)**4*.10+.017)*clamp(2*c*N.y-V.y)**3*m.near
+    if(front&&c>0)shine=((1-c)**4*.10+.017)*clamp(2*c*N.y-V.y)**3*m.near
   }
-  const up=N.dot(V)>0
+  const cosine=N.dot(V),up=m.distance<4.8?front:cosine>0
   if(!up)N.negate()
-  let pigment=m.snapped?[.21,.194,.166]:m.wood?f.bark:m.stem?f.stem:up?f.face:f.back
+  const finish=m.distance!==undefined?bladeFinish(m.distance,up,cosine,f.gloss,stain):null
+  let pigment=m.snapped?[.21,.194,.166]:m.wood?f.bark:m.stem?f.stem:up?f.face:mix3(f.face,f.back,finish.back)
   let ao=m.wood?Math.max(.32,.17+.83*sky**.9):.14+.86*sky**1.05
-  let rough=m.wood||m.stem?.9:up?f.gloss:.72
+  let rough=finish?.rough??.9
   let tone=m.wood?.57:m.stem?1:tint,through=m.wood||m.stem?0:1
   if(m.stem&&m.type!==undefined){
     pigment=twigPaint(m,P)
@@ -122,7 +134,10 @@ function shade(m,P,N,V,x,y,shadow){
     const spots=mix3(mix3(fresh,[2.42,1.63,.43],smooth(.73,.97,stain)),[.89,.38,.28],1-smooth(.10,.25,stain))
     const green=mix3(spots,[1.76,1.62,.76],rib*.85)
     pigment=pigment.map((v,i)=>v*mix(1,green[i],m.near))
-    if(up)rough=mix(f.gloss,.31+.118*stain,m.near)
+    if(m.hairs){
+      const hair=fringe(x,y,m.h)*m.hairs
+      if(hair) pigment=mix3(pigment,[.38,.43,.22],clamp(86*hair)*(1-smooth(-.003,.009,margin(f,m.kind,x,y,m.h))))
+    }
     ao+=(1-ao)*m.near*.22
     through=1-rib*.78*m.near
   }
@@ -132,7 +147,7 @@ function shade(m,P,N,V,x,y,shadow){
   const a2=rough**4,noH=clamp(N.dot(half)),noV=clamp(N.dot(V))
   const D=a2/(1+(a2-1)*noH*noH)**2,F=.04+.96*(1-clamp(V.dot(half)))**5
   const G=.5/Math.max(.0001,noV*Math.hypot(light*Math.sqrt(1-a2),rough*rough)+light*Math.hypot(noV*Math.sqrt(1-a2),rough*rough))
-  const gloss=light*D*G*F
+  const gloss=light*D*G*F*(finish?.strength??1)
   const bounce=.08+.92*Math.pow(direct,.3)*(1-.8*direct)
   const rgb=[]
   for(let j=0;j<3;j++){
@@ -167,47 +182,60 @@ function selected(tree,shot,aspect){
       if(!weights.has(packet))weights.set(packet,[])
       weights.get(packet)[growth.getW(i)]=link.getZ(i)
     }
+    const frustum=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const row={scale:1.08,tall:1,root:new Vector3(),cos:1,sin:0,bounds:{wind:0}}
+    weights.near=stand.near
+    weights.spurs=nearbySpurs(tree.wood[0].spurs,row,camera.position,frustum,0)
     return weights
   }finally{stand.dispose()}
 }
 
-function spray(draw,tree,i,range=0,lateral=false){
+function spray(draw,tree,i,range=0,lateral=false,amount=1){
   const {kind}=tree,p=lateral?tree.wood[0].spurs:tree.packets,k=12*i,Q=new Quaternion().fromArray(p,k+4)
   const f=foliage[kind],data=lateral?spurBlades(f):tree.shoots.data,start=lateral?0:slots*p[k+8]
-  const scale=p[k+3]*(lateral?smooth(0,1,(4.2-range)/1.1):1),anchor=xyz(p,k)
+  const scale=p[k+3],anchor=xyz(p,k)
   if(!shape.has(f))shape.set(f,[hullShape([kind],0),hullShape([kind],8)])
   const distant=range>5?exposure(tree,anchor):null
   const arched=range<1.7||lateral,rise=1-smooth(.72,1,range/1.7),seed=packetSeed(lateral?-i-1:i)
   if(!templates.has(kind))templates.set(kind,[])
   const v=p[k+8],detail=templates.get(kind)[v]??=shootDetail(kind,v)
-  const weights=draw.weights.get(i)
-  const axis=lateral?1:weights?.[organ.shoot]??0,stalk=lateral?1:weights?.[organ.stalk]??0
+  const weights=draw.weights.get(i),width=twigRatio(kind,v)
+  const axis=lateral?amount:weights?.[organ.shoot]??0,stalk=lateral?amount:weights?.[organ.stalk]??0
+  let cut=0
+  const s=tree.wood[0].sockets
+  if(!lateral&&s){
+    const record=new Float32Array(12)
+    cut=placeSpray(p,i,s,fitAmount(range,draw.weights.near,s[i*socketSize+9]),record,0)
+    anchor.fromArray(record);Q.fromArray(record,4)
+  }
   function parts(list,w){
     if(w===0)return
     const turn=u=>u.multiplyScalar(scale).applyQuaternion(Q).add(anchor)
     for(let j=0;j<list.length;j+=12){
-      const a=turn(xyz(list,j)),b=turn(xyz(list,j+4).addScaledVector(xyz(list,j+8),w)),type=list[j+11]
+      const a=turn(shootPoint(xyz(list,j),cut)),b=turn(shootPoint(xyz(list,j+4),cut).addScaledVector(xyz(list,j+8),w)),type=list[j+11]
       tube(draw,tree,a,b,list[j+3]*scale*w,list[j+7]*scale*w,{stem:true,type,f,...exposure(tree,a)})
     }
   }
-  parts(detail.axes,axis);parts(detail.stalks,stalk);parts(detail.buds,lateral?clamp(2.1-range):weights?.[organ.bud]??0)
+  parts(detail.axes,axis);parts(detail.stalks,stalk);parts(detail.buds,lateral?amount*clamp(2.1-range):weights?.[organ.bud]??0)
   for(let slot=0;slot<(lateral?spurLeaves:axis===1?leafSlots:slots);slot++){
-    const j=12*(start+slot),stem=slot>=leafSlots,L=data[j+8]*scale,W=data[j+9]*scale*(stem?1-axis:1)
+    const j=12*(start+slot),stem=slot>=leafSlots,L=data[j+8]*scale,W=data[j+9]*scale*(stem?width*(1-axis):1)
     if(!L||!W)continue
-    const centre=xyz(data,j).applyQuaternion(Q).multiplyScalar(scale).add(anchor)
+    const centre=shootPoint(xyz(data,j),cut).applyQuaternion(Q).multiplyScalar(scale).add(anchor)
     const q=Q.clone().multiply(new Quaternion().fromArray(data,j+4))
     if(!stem)centre.add(new Vector3(0,L*detail.extension*stalk,0).applyQuaternion(q))
-    const curl=stem?0:data[j+10],h=fract(data[j+11]+seed),near=stem?0:1-smooth(2.4,4,centre.distanceTo(draw.eye)*1.08)
-    const growth=1+.18*near*(h-.5)
-    const m={f,kind,stem,h,near,ratio:W/L,tint:.8+.4*h,...(distant??exposure(tree,centre))}
+    const curl=stem?0:data[j+10],h=fract(data[j+11]+seed),d=centre.distanceTo(draw.eye)*1.08
+    const near=stem?0:1-smooth(2.4,4,d),refine=1-smooth(.72,1.48,d)
+    const growth=amount*(1+.18*near*(h-.5))
+    const m={f,kind,stem,h,near,distance:stem?undefined:d,ratio:W/L,tint:.8+.4*h,...(distant??exposure(tree,centre))}
     if(near){
+      if(kind==='beech')m.hairs=1-smooth(.36,.68,d)
       m.chart=veinChart(kind)
       m.across=new Vector3(1,0,0).applyQuaternion(q)
     }
     if(!stem)m.cut=(x,y)=>{
-      if(near===1)return margin(f,kind,x,y,h)<0
+      if(near===1)return margin(f,kind,x,y,h,refine)+(m.hairs?fringe(x,y,h)*m.hairs:0)<0
       const old=outlineAt(f.outline,y+(.09*x-.36*Math.abs(x))*y*(1-y))-Math.abs(x)
-      return (near?mix(old,margin(f,kind,x,y,h),near):old)<0
+      return (near?mix(old,margin(f,kind,x,y,h,refine),near):old)<0
     }
     const g=stem?twigShape:shape.get(f)[+arched],v=[]
     for(let n=0;n<g.p.length;n+=3){
@@ -218,7 +246,10 @@ function spray(draw,tree,i,range=0,lateral=false){
         point.x=mix(point.x,p.x,near);point.z=mix(point.z,p.z,near)
         normal.x=mix(normal.x,p.dx,near);normal.y=mix(normal.y,p.dy,near)
       }
-      point.multiplyScalar(growth).applyQuaternion(q).add(centre)
+      if(stem&&cut){
+        const local=point.divideScalar(scale).applyQuaternion(new Quaternion().fromArray(data,j+4)).add(xyz(data,j))
+        point.copy(shootPoint(local,cut)).multiplyScalar(scale).applyQuaternion(Q).add(anchor)
+      }else point.multiplyScalar(growth).applyQuaternion(q).add(centre)
       normal.applyQuaternion(q).normalize()
       v.push(draw.vertex(point,normal,x,t))
     }
@@ -247,11 +278,7 @@ function tube(draw,tree,a,b,ra,rb,m){
 function support(draw,tree,camera){
   const s=tree.wood[0].twigs,f=foliage[tree.kind]
   if(!s)return
-  const spurs=tree.wood[0].spurs
-  for(let i=0;i<spurs?.length;i+=12){
-    const range=xyz(spurs,i).distanceTo(camera.eye)*1.08
-    if(range<4.2)spray(draw,tree,i/12,range,true)
-  }
+  for(const {i,d,weight} of draw.weights.spurs)if(weight)spray(draw,tree,i/12,d,true,weight)
   for(let j=0;j<s.length;){
     const end=j+12*Math.max(1,-s[j+11]),w=twigWeight(s,j,end,camera.eye,1.08,1)
     if(w)for(let i=j;i<end;i+=12){
@@ -294,24 +321,30 @@ function bough(draw,tree,camera,aspect){
   }
 }
 
-export function preview(tree,distance,w,h,aa=2){
-  const limb=distance===3,camera=detailView(tree,limb?'limb':'twig',{},distance)
+export function preview(tree,distance,w,h,aa=2,context=false){
+  const limb=distance===3,below=distance==='below'
+  const camera=detailView(tree,limb?'limb':'twig',{},below?.75:distance)
+  if(below){
+    const q=new Quaternion().fromArray(tree.packets,camera.packet*12+4)
+    camera.eye.set(.21,.32,-1).applyQuaternion(q).setLength(.75).add(camera.target)
+  }
   const weights=selected(tree,camera,w/h)
   camera.target.divideScalar(1.08);camera.eye.divideScalar(1.08)
   const draw=raster(w,h,camera,sun,shade,aa)
   draw.weights=weights;draw.eye=camera.eye
-  if(limb)bough(draw,tree,camera,w/h)
+  if(limb||context)bough(draw,tree,camera,w/h)
   else spray(draw,tree,camera.packet,xyz(tree.packets,camera.packet*12).distanceTo(camera.eye)*1.08)
   return draw.finish()
 }
 
 export function sheet(file,read,options={}){
   const {width:w=768,height:h=432,aa=2}=options
-  const W=3*(w+4)-4,H=4*(h+4)-4,out=new Uint8Array(3*W*H).fill(28)
+  const views=options.views??[.3,1,3,'below']
+  const W=views.length*(w+4)-4,H=4*(h+4)-4,out=new Uint8Array(3*W*H).fill(28)
   for(const [row,kind] of ['oak','beech','lime','hornbeam'].entries()){
     const tree=read(kind)
-    for(const [column,d] of [.3,1,3].entries()){
-      const pixels=preview(tree,d,w,h,aa)
+    for(const [column,d] of views.entries()){
+      const pixels=preview(tree,d,w,h,aa,options.context)
       for(let y=0;y<h;y++)out.set(pixels.subarray(3*y*w,3*(y+1)*w),3*((row*(h+4)+y)*W+column*(w+4)))
     }
     console.log(kind,tree.seed,'packet',detailView(tree,'twig').packet)
@@ -320,5 +353,6 @@ export function sheet(file,read,options={}){
   png(file,W,H,out)
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  sheet(process.argv[2]??'test-results/shoots.png',kind=>growCanopy(kind,{seed:seedsOf[kind][0]}))
+  const args=process.argv.slice(2),file=args.find(a=>a!=='--context')??'test-results/shoots.png'
+  sheet(file,kind=>growCanopy(kind,{seed:seedsOf[kind][0]}),{context:args.includes('--context')})
 }

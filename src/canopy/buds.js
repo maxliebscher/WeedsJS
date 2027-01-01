@@ -1,6 +1,6 @@
 import {stream} from '../random.js'
 import {foliage} from './habits.js'
-import {shootPaths,cross,unit} from './shoots.js'
+import {shootPaths,cross,unit,pictureRadius} from './shoots.js'
 
 // Linear diffuse reflectance. Young internode, older support, bud scales,
 // petiole. Sunlit lime shoots redden and beech dulls to grey as it ages.
@@ -21,6 +21,10 @@ const habit={
 }
 const budStream=variant=>stream(1833+variant*683)
 export const shootRadius=(kind,variant,r=budStream(variant))=>habit[kind].radius*r.range(.94,1.06)
+
+// The distant picture needs broader strokes. Its flat replacements in
+// the close draw must grow out of the same bud as the detailed tubes.
+export const twigRatio=(kind,v)=>shootRadius(kind,v)/pictureRadius(foliage[kind])
 
 export const organ={wood:0,shoot:1,stalk:2,bud:3,scale:4,scar:5,spur:6}
 const add=(a,d,t=1)=>a.map((v,i)=>v+d[i]*t)
@@ -64,7 +68,7 @@ function oakJoints(paths,leaves){
 // The three spare wind fields hold the stalk extension in shoot coordinates.
 export function shootDetail(kind,variant){
   const r=budStream(variant),f=habit[kind],oak=kind==='oak'
-  const {paths,leaves}=shootPaths(foliage[kind],variant),axes=[],stalks=[],buds=[],numbers=[]
+  const {paths,leaves,twigs}=shootPaths(foliage[kind],variant),axes=[],stalks=[],buds=[],numbers=[]
   if(oak)oakJoints(paths,leaves)
   const segment=(list,a,b,ra,rb,type,offset=zero)=>list.push(...a,ra,...b,rb,...offset,type)
   function bud(p,aim,size){
@@ -125,5 +129,5 @@ export function shootDetail(kind,variant){
     const aim=unit(add(along,side,f.angle*r.range(.7,1.24)))
     bud(add(base,side,.74*w),aim,(oak?.49:.66)*r.range(.85,1.12))
   }
-  return {axes:new Float32Array(axes),stalks:new Float32Array(stalks),buds:new Float32Array(buds),numbers:new Float32Array(numbers),extension:f.stalk}
+  return {axes:new Float32Array(axes),stalks:new Float32Array(stalks),buds:new Float32Array(buds),numbers:new Float32Array(numbers),extension:f.stalk,twigs}
 }

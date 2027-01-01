@@ -2,7 +2,8 @@ import {Box3,BufferAttribute,Data3DTexture,DataArrayTexture,DataTexture,FloatTyp
   LinearFilter,LinearMipmapLinearFilter,Matrix4,Mesh,NearestFilter,RGBAFormat,RGFormat,RepeatWrapping,Sphere,Vector2,Vector3,Vector4} from 'three/webgpu'
 import {uniform,uniformArray} from 'three/tsl'
 import {closeOutline,leafType,veinChart,leafWidth,leafHeight} from './lamina.js'
-import {shootColour} from './buds.js'
+import {shootColour,twigRatio} from './buds.js'
+import {placeSpray,socketSize,fitAmount} from './sprays.js'
 import {twigBatch} from './twigs.js'
 import {packetCount} from './tree.js'
 import {slots,leafSlots,variantCount,spurBlades,spurLeaves,shootBounds,shootCentre} from './shoots.js'
@@ -18,6 +19,11 @@ import {sharedNodes,leafMaterial,twigMaterial,farMaterial,shootMaterial,barkMate
 // Prefix sizes are relative to the table capacity, not the number of living
 // shoots. A young tree with 390 shoots fits in 400 slots, down to 40 far away.
 const bands=[1,.7,.5,.34,.25,.18,.125,.09,1/16,400/packetCount,1/32,1/48,1/64,1/128,1/256,16/packetCount].map(s=>Math.round(s*packetCount)/packetCount)
+
+function outside(planes,ball,other){
+  for(const plane of planes)if(plane.distanceToPoint(ball.center)<-ball.radius&&plane.distanceToPoint(other)<-ball.radius)return true
+  return false
+}
 
 function bandIndex(share){
   let b=0
@@ -139,6 +145,10 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
   const shoots=new Float32Array(tableWidth*shootRows*4)
   if(!opening)kinds.forEach((k,i)=>{
     shoots.set(trees.find(t=>t.kind===k).shoots.data,i*elements*12)
+    for(let v=0;v<variantCount;v++){
+      const ratio=twigRatio(k,v),first=i*elements+v*slots
+      for(let j=leafSlots;j<slots;j++)shoots[12*(first+j)+9]*=ratio
+    }
     shoots.set(spurBlades(foliage[k]),(i*elements+variantCount*slots)*12)
   })
   const envelopes=opening?[]:kinds.map(k=>shootBounds(trees.find(t=>t.kind===k).shoots.data))
@@ -210,7 +220,7 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
     for(const kind of kinds){yield;layers.push({chart:veinChart(kind)})}
     veins=yield* sheets(layers,'chart',leafWidth,leafHeight,4)
   }
-  const tables={separate,veins,laterals:opening?null:floats(tableWidth,1,new Float32Array(tableWidth*4)),autumn:autumnSpread?uniform(autumnShift(season,autumnSpread)):null,packets:floats(tableWidth,packets.length/4/tableWidth,packets),shoots:floats(tableWidth,shootRows,shoots),
+  const tables={separate,veins,laterals:opening?null:floats(tableWidth,10,new Float32Array(tableWidth*40)),autumn:autumnSpread?uniform(autumnShift(season,autumnSpread)):null,packets:floats(tableWidth,packets.length/4/tableWidth,packets),shoots:floats(tableWidth,shootRows,shoots),
     boxes:floats(2,trees.length,boxes),species:floats(11,kinds.length,pigments),volume:light,layers:trees.length,places:table,
     air:new Vector4(),eye:new Vector3(),near:uniform(closest||6),arched:uniform(3),outlines,normals,masks,rows:uniform(height*columns/width),reach:uniform(taken[0].reach),
     frames:floats(frameCount*2,kinds.length,frames),pixel:uniform(.001),moss:uniform(moss),grass:uniform(grass),soil:uniform(soil),litter:uniform(fallenOf(season,litter)),ground:uniform(ground?new Vector4(...(ground.isColor?ground.toArray():ground),1):new Vector4()),year:uniform(yearOf(season)),glow:uniform(.45),
@@ -273,14 +283,16 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
     yield
     const geometry=packetGeometry(hullShape(kinds,rows),leafSlots,slots-leafSlots)
     const link=new InstancedBufferAttribute(new Float32Array(cap*4),4)
-    geometry.setAttribute('link',link)
-    leaves.push({mesh:foliageMesh(geometry,leafMaterial(tables,shared,{detail:rows>0}),false),link,cap,count:0})
+    const socket=new InstancedBufferAttribute(new Float32Array(cap*2),2)
+    geometry.setAttribute('link',link);geometry.setAttribute('socket',socket)
+    leaves.push({mesh:foliageMesh(geometry,leafMaterial(tables,shared,{detail:rows>0}),false),link,socket,cap,count:0})
   }
   let lateral
   if(!opening){
     const geometry=packetGeometry(hullShape(kinds,8),spurLeaves,0),cap=48
     const link=new InstancedBufferAttribute(new Float32Array(cap*4),4)
     geometry.setAttribute('link',link)
+    geometry.setAttribute('socket',new InstancedBufferAttribute(new Float32Array(cap*2),2))
     lateral={mesh:foliageMesh(geometry,leaves[0].mesh.material,false),link,cap,count:0}
   }
   const tips=opening?null:twigBatch(foliageMesh,twigMaterial(tables,shared))
@@ -343,7 +355,7 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
   // Shoots near the eye: tree, shoot and distance, and how many lie how far.
   const rings=new Uint32Array(96)
   let close=new Float32Array(3*4096)
-  const box=new Box3(),ball=new Sphere(),frustum=new Frustum(),view=new Matrix4(),inverse=new Matrix4(),eye=tables.eye
+  const box=new Box3(),ball=new Sphere(),other=new Vector3(),frustum=new Frustum(),view=new Matrix4(),inverse=new Matrix4(),eye=tables.eye
   // The last row is a speck far below the ground, for explicit warm-up
   // and late uploads only. A normal first call draws just the visible set.
   table.image.data.set([0,-9000,0,.001,1,0,1,0,0,1,1,1],12*spare)
@@ -538,9 +550,22 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
           // Bound the sway at this height and flexibility, not the top
           // of the tree. From sharedNodes, maximum lean is .011 * 1.67,
           // limb travel .0085 * hypot(1.55, .35, .385). Allow for flutter.
-          const sway=.0184*Math.max(0,p[12*k+1])**2/row.height+.014*row.height*Math.min(1.6,p[12*k+10])
-          ball.radius=stretch*((radius+.11*gust)*p[12*k+3]+sway*gust)
-          if(!frustum.intersectsSphere(ball))continue
+          const sockets=trees[row.tree].wood[0]?.sockets,q=socketSize*k,j=12*k
+          const fitted=sockets&&(d<(4.8*size)**2||sockets[q+9])
+          const y=Math.max(0,p[j+1],fitted?sockets[q+1]:0)
+          const flex=Math.max(p[j+10],fitted?sockets[q+8]:0)
+          const sway=.0184*y*y/row.height+.014*row.height*Math.min(1.6,flex)
+          ball.radius=stretch*((radius+.11*gust)*p[j+3]+sway*gust)
+          if(!frustum.intersectsSphere(ball)){
+            if(!fitted)continue
+            // The centre travels on a line, or stays in the fitted pose.
+            // Reject only if one plane excludes the whole swept capsule.
+            // Expanding in all directions by the full travel can promote
+            // an entire tree for an invisible shoot above the camera.
+            shootCentre(sockets,q,centre,0,along*(1-sockets[q+3]),p[j+3])
+            other.fromArray(centre).applyMatrix4(row.bounds.pose)
+            if(outside(frustum.planes,ball,other))continue
+          }
           const away=Math.sqrt(d)/size
           if(away<nearest&&trees[row.tree].wood[0]){nearest=away;focus=row}
           rings[Math.min(rings.length-1,Math.floor(away/reach*rings.length))]++
@@ -559,10 +584,10 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
       const until=tables.near.value=!opening&&found>leaves[1].cap?Math.max(.01,room(leaves[1].cap,reach)):reach
       const arched=tables.arched.value=opening?0:Math.min(room(leaves[0].cap,1.7),until*.5)
       // Reserve entire sprays. At most 84 axis segments, 192 stalk/spur
-      // segments and 700 bud/scale segments per spray, leaving over 7,000
-      // places for woody supports even with all three lists full.
+      // segments and 700 bud/scale segments per spray. Leave room for
+      // 48 four-leaf laterals and at least 1,700 supports in a dense view.
       const last=Math.min(4.2,until*.72)
-      const axes=room(104,last),stalks=room(48,Math.min(3.55,axes)),buds=room(16,Math.min(2.18,stalks))
+      const axes=room(90,last),stalks=room(40,Math.min(3.55,axes)),buds=room(14,Math.min(2.18,stalks))
       // A shoot can be in reach while the trunk is well outside the
       // frame. Keep the nearest visible spray on its full supporting
       // branch, independent of how many other trees are planted.
@@ -577,19 +602,29 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
         const t=Math.min(1,(end-d)/(.26*end))
         return t*t*(3-2*t)
       }
+      // 48 lateral shoots and at most 5,000 sprays fit the ten rows.
+      // Even if small stems thin out, keep the remaining blade sockets
+      // on their supports. Retain packet numbers for wind and leaf drop.
+      let local=lateral?.cap??0
       for(let i=0;i<found;i++){
         const away=close[3*i+2]
         if(away>=until)continue
         const l=leaves[away<arched?0:1]
         const slot=close[3*i],packet=close[3*i+1],axis=weight(away,axes)
-        let extension=0
-        if(axis){
-          const t=trees[table.image.data[12*slot+7]],variant=t.packets[12*packet+8]
-          extension=tips.spray(t.kind,variant,slot,packet,axis,weight(away,stalks),weight(away,buds))
+        let extension=0,socket=0,cut=0
+        const t=trees[table.image.data[12*slot+7]],p=t.packets,s=t.wood[0]?.sockets
+        const amount=s&&fitAmount(away,until,s[socketSize*packet+9])
+        if(amount){
+          const data=tables.laterals.image.data
+          socket=local++
+          cut=placeSpray(p,packet,s,amount,data,12*socket)
         }
+        if(axis)extension=tips.spray(t.kind,p[12*packet+8],slot,packet,axis,weight(away,stalks),weight(away,buds),socket,cut)
+        l.socket.setXY(l.count,socket,cut)
         l.link.setXYZW(l.count++,slot,packet,axis,extension)
       }
-      for(const l of leaves){if(l.count)l.link.needsUpdate=true;count(l.mesh,l.count)}
+      if(lateral&&local>lateral.cap)tables.laterals.needsUpdate=true
+      for(const l of leaves){if(l.count)l.socket.needsUpdate=l.link.needsUpdate=true;count(l.mesh,l.count)}
       if(farMesh){
         farMesh.userData.first=at
         for(const row of farList){row.record[11]=row.far;write(row)}
@@ -602,7 +637,7 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
           if(row.inspect&&row.level===0){
             const t=trees[row.tree],fine=t.wood[0]
             tips.laterals(fine.spurs,row,slot,eye,frustum,t.kind,lateral,tables.laterals,gust)
-            tips.wood(fine.twigs,row,slot,eye,frustum,gust)
+            tips.wood(fine.twigs,row,slot,eye,frustum,gust,lateral.cap-lateral.count)
           }
         }
         count(w.mesh,w.list.length)

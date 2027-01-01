@@ -11,6 +11,9 @@ import {stream,tau} from '../random.js'
 // whole shoot, which is what the distance levels draw.
 export const variantCount=8,leafSlots=96,twigSlots=32,slots=leafSlots+twigSlots
 
+// The root radius used for the distant shoot picture.
+export const pictureRadius=leaf=>leaf.spray?.0030:.0034
+
 export const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 export const unit=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)}
 const add=(a,b,s=1)=>a.map((v,i)=>v+b[i]*s)
@@ -48,7 +51,7 @@ function growSpray(leaf,r,{length,leaves,twigs,twig,blade,paths}){
     for(let j=0;j<count;j+=step){const e=Math.min(count,j+step);twig(at[j],at[e],w*(1-.5*j/count))}
     return at
   }
-  const main=run([0,0,0],unit([r.range(-.15,.15),1,r.range(0,.15)]),length,13,.0030,3)
+  const main=run([0,0,0],unit([r.range(-.15,.15),1,r.range(0,.15)]),length,13,pictureRadius(leaf),3)
   for(let k=0;k<leaf.arms;k++){
     const side=k%2?1:-1,a=r.range(.75,1.1)
     run(main[1+k],unit([side*Math.sin(a),Math.cos(a),r.range(-.18,.22)]),length*r.range(.42,.60)*(1-.058*k),k<4?8:k<7?7:6,.0019)
@@ -87,7 +90,7 @@ function growShoot(leaf,r,v,paths){
   for(let i=0;i<steps;i++){
     d=unit(add(d,[r.range(-.3,.3),.25,r.range(-.12,.22)]))
     const q=add(axis[i],d,length/steps*(1.25-.1*i))
-    twig(axis[i],q,.0034-.0004*i);axis.push(q)
+    twig(axis[i],q,pictureRadius(leaf)-.0004*i);axis.push(q)
   }
   rosette(axis[steps],d,leaf.rosette+1,1.05,axis)
   for(let k=0;k<leaf.arms;k++){
@@ -126,9 +129,20 @@ export function spread(list){
   return out
 }
 
+// Positive Z faces the sky. A shortened shoot droops under its leaves,
+// then turns up at the end. Warp bud and socket together. Keep the blade
+// size and petiole extension. The vertex material uses this same curve.
+export function shootPoint(p,cut){
+  const {x,y,z}=p
+  p.x=x*(1-.55*cut)
+  p.y=y*(1-cut)
+  p.z=z*(1-.32*cut)+cut*(.36*y*(y-.66)-.22*x*x)
+  return p
+}
+
 // Mean of the two leaf-area samples used by the lighting volume.
-export function shootCentre(p,j,out,i,along=.3){
-  const a=p[j+4],b=p[j+5],c=p[j+6],d=p[j+7],k=p[j+3]*along
+export function shootCentre(p,j,out,i,along=.3,scale=p[j+3]){
+  const a=p[j+4],b=p[j+5],c=p[j+6],d=p[j+7],k=scale*along
   out[i]=p[j]+2*k*(a*b-c*d)
   out[i+1]=p[j+1]+k*(1-2*(a*a+c*c))
   out[i+2]=p[j+2]+2*k*(b*c+a*d)
@@ -144,7 +158,11 @@ export function shootBounds(data){
     for(let i=start;i<end;i+=12)along=Math.max(along,(data[i+1]+data[i+8])*.5)
     let radius=along+.02
     for(let i=start;i<end;i+=12){
-      const offset=Math.hypot(data[i],data[i+1]-along,data[i+2])
+      // A shortened spray moves its centre down the axis by the
+      // same fraction. The maximum offset occurs at one of the two
+      // ends of the linear interpolation, even for an arched shoot.
+      const x=data[i],y=data[i+1],z=data[i+2],end=shootPoint({x,y,z},1)
+      const offset=Math.max(Math.hypot(x,y-along,z),Math.hypot(end.x,end.y,end.z))
       radius=Math.max(radius,offset+.02+(data[i+3]?1:1.75)*data[i+8])
     }
     return {along,radius}
@@ -155,7 +173,7 @@ export function shootBounds(data){
 // pair shares a larger card, then two pairs merge and so on.
 // Keep the representative closest to the group's leaf centre. Every level
 // is a prefix of the next one, with all original attachments at full detail.
-export function mergeShoots(p,count){
+export function mergeShoots(p,count,source){
   const pos=new Float32Array(count*3),ids=new Uint16Array(count)
   for(let i=0;i<count;i++){
     shootCentre(p,12*i,pos,3*i)
@@ -215,6 +233,7 @@ export function mergeShoots(p,count){
   const out=new Float32Array(p.length)
   let at=0
   for(const stage of stages)for(const i of spread(stage)){
+    if(source)source[at/12]=i
     out.set(p.subarray(12*i,12*i+12),at);at+=12
   }
   return out
@@ -240,9 +259,9 @@ export function spurBlades(leaf){
 // Repeat the same growth with the unabridged axes and leaf sockets.
 // Only the close draw needs these. The packed pictures keep their layout.
 export function shootPaths(leaf,v){
-  const paths=[],{leaves}=growShoot(leaf,stream(131+v*977),v,paths)
+  const paths=[],{leaves,twigs}=growShoot(leaf,stream(131+v*977),v,paths)
   if(v===variantCount)return shortRun(leaf,paths[0],leaves)
-  return {paths,leaves:spread(leaves)}
+  return {paths,leaves:spread(leaves),twigs}
 }
 
 export function shootVariants(leaf,seed=1){

@@ -6,13 +6,20 @@ import assert from 'node:assert/strict'
 import {diameterMM,branches} from '../src/canopy/wood.js'
 import {growCanopy} from '../src/canopy/tree.js'
 import {seedsOf} from '../src/canopy/oaks.js'
-import {PerspectiveCamera} from 'three/webgpu'
+import {twigBatch} from '../src/canopy/twigs.js'
+import {PerspectiveCamera,Vector3} from 'three/webgpu'
 import {countCanopy} from '../scripts/canopy-budget.mjs'
+import {socketSize,placeSpray,fitAmount,clearReturn} from '../src/canopy/sprays.js'
+import {jobs,buffersOf} from '../src/canopy/prepare.js'
+import {waiting,row} from '../lab/stands.js'
+import {bladeFinish} from '../scripts/canopy-close.mjs'
+import {contact,solidWood} from '../src/canopy/clearance.js'
+import {branchMeasures,soundBends,sprayMeasures} from '../scripts/canopy-branches.mjs'
 import {detailView,inspect} from '../lab/close-view.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {shootDetail,organ} from '../src/canopy/buds.js'
-import {shootVariants,shootPaths,variantCount,slots,shootBounds} from '../src/canopy/shoots.js'
-import {margin,bladePoint,veinChart,leafWidth,leafHeight} from '../src/canopy/lamina.js'
+import {shootVariants,shootPaths,shootPoint,variantCount,slots,shootBounds} from '../src/canopy/shoots.js'
+import {margin,fringe,bladePoint,veinChart,leafWidth,leafHeight} from '../src/canopy/lamina.js'
 import {outlineAt,hullShape} from '../src/canopy/blades.js'
 import {foliage} from '../src/canopy/habits.js'
 
@@ -34,13 +41,157 @@ test('inspection cameras follow placement and hold the requested world distances
   }
 })
 
+test('a wire crossing a solid between two clear buds is detected, including parallel and cap contacts',()=>{
+  const stem=[{x:0,y:0,z:0,parent:-1,kids:[1],radius:.12},{x:0,y:2,z:0,parent:0,kids:[],radius:.12}]
+  const a={x:-.25,y:1,z:0},b={x:.25,y:1,z:0},wood=solidWood(stem)
+  const [v]=wood.nearby(a,b,.001)
+  assert.ok(!contact(a,a,v)&&!contact(b,b,v))
+  assert.ok(Math.abs(contact(a,b,v).t-.5)<1e-6)
+  assert.ok(contact({...a,x:.10},{...a,x:.10,y:2},v))
+  assert.ok(contact({...a,y:2.08},{...b,y:2.08},v))
+  assert.ok(!contact({...a,y:2.2},{...b,y:2.2},v))
+})
+
+test('a short shoot with clear end poses cannot sweep through a limb during the handoff',()=>{
+  const stem=[{x:0,y:0,z:0,parent:-1,kids:[1],radius:.12},{x:0,y:2,z:0,parent:0,kids:[],radius:.12}]
+  const grid=solidWood(stem),q=[0,0,0,1]
+  const frame={axes:[0,0,0,.001,0,.08,0,.001,0,0,0,1],reach:.082,drift:.10}
+  const move=z=>clearReturn(grid,frame,{x:.55,y:1,z},q,1,.4,[-.25,1,z],0)
+  assert.ok(!move(0))
+  assert.ok(move(.3))
+})
+
+test('the growth curve keeps its root, bends under load and turns back to the sky',()=>{
+  for(const near of [.5,2,4,6,9]){
+    const end=Math.min(near*.72,4.8)
+    assert.ok(fitAmount(.8*end,near)===1&&fitAmount(near*.72,near)===0)
+    assert.ok(fitAmount(.99*near,near,true)===1&&fitAmount(near,near,true)===0)
+    const partial=fitAmount(.905*end,near)
+    assert.ok(Math.abs(partial-.5)<1e-5)
+  }
+  const move=y=>shootPoint({x:0,y,z:0},.52)
+  assert.ok(move(0).z===0&&move(.31).z<-.015&&move(.76).z>0)
+  assert.ok(move(.76).y<.39)
+  const p=new Float32Array([1,2,3,1,0,0,0,1,4,2,.8,.42])
+  const s=new Float32Array([1.2,1.9,3,.52,0,.8,0,.6,.73,0]),out=new Float32Array(12)
+  for(let i=0;i<=10;i++){
+    const u=i/10,amount=placeSpray(p,0,s,u,out,0)
+    assert.ok(Math.abs(out[0]-1-.2*u)<1e-6&&Math.abs(out[10]-.8+.07*u)<1e-6)
+    assert.ok(Math.abs(Math.hypot(out[4],out[5],out[6],out[7])-1)<1e-6)
+    assert.ok(Math.abs(amount-.52*u)<1e-6&&p[3]===out[3]&&p[11]===out[11])
+  }
+})
+
+test('coarse packets can leave the worker before the fine wood and its sockets are ready',()=>{
+  const work=[],tree=jobs.tree({kind:'beech',options:{age:.3,height:10.44,seed:4,habit:waiting}},fn=>work.push(fn))
+  const copy=structuredClone(tree,{transfer:buffersOf(tree)})
+  assert.ok(!tree.packets.byteLength&&copy.packets.length>0&&work.length===2)
+  const middle=work[0]()
+  structuredClone(middle,{transfer:buffersOf(middle)})
+  const mesh=work[1]()
+  assert.ok(mesh.sockets.length===copy.count*socketSize&&mesh.sockets.every(Number.isFinite))
+  const stand=countCanopy([copy],[{at:[0,0,0]}],{far:false})
+  stand.setWood(0,mesh)
+  const shot=detailView(copy,'twig'),camera=new PerspectiveCamera(shot.fov,16/9,.009,500)
+  camera.position.copy(shot.eye);camera.lookAt(shot.target)
+  const info=stand.update(camera,0,{},1440)
+  assert.ok(info.twigTriangles>0&&info.twigTriangles<300000)
+  const tubes=stand.group.children.find(m=>m.geometry.attributes.baseEnd).geometry
+  const bindings=new Map()
+  for(const m of stand.group.children)if(m.geometry.attributes.slot&&m.visible){
+    const {link,socket}=m.geometry.attributes
+    for(let i=0;i<m.geometry.instanceCount;i++)if(socket.getX(i)>0)
+      bindings.set(link.getY(i),[socket.getX(i),socket.getY(i)])
+  }
+  let paired=0
+  for(let i=0;i<tubes.instanceCount;i++){
+    const {link,socket,growth}=tubes.attributes
+    if(growth.getW(i)<=0||link.getY(i)<0)continue
+    const fit=bindings.get(link.getY(i))
+    assert.ok(fit&&fit[0]===socket.getX(i)&&fit[1]===socket.getY(i))
+    paired++
+  }
+  assert.ok(paired>0)
+  stand.dispose()
+})
+
+test('basal lime shoots extend down into the soil along the emerging stem',()=>{
+  const tree=growCanopy('lime',{seed:seedsOf.lime[0],habit:row[0]})
+  const m=branchMeasures(tree),p=tree.wood[0].twigs
+  assert.ok(soundBends('lime',m))
+  let starts=0
+  for(let i=0;i<p.length;i+=12){
+    if(p[i+11]>=0||p[i+1]>=0)continue
+    starts++
+    assert.ok(p[i+5]>0&&Math.hypot(p[i],p[i+2])>.1)
+  }
+  assert.ok(starts>0)
+})
+
+test('lateral shoots fade by radius without moving the fitted twig through a limb',()=>{
+  const tips=twigBatch(geometry=>({geometry}),null),draw=[]
+  const leaves={cap:1,count:0,link:{setXYZW:(...v)=>draw.push(v)}}
+  const owner={root:new Vector3(),cos:1,sin:0,scale:1,tall:1,bounds:{wind:0}}
+  const p=new Float32Array([0,0,3.8,.83,0,0,0,1,variantCount,1,.4,.3])
+  const data=new Float32Array(12),table={image:{data}}
+  tips.laterals(p,owner,0,new Vector3(),{intersectsSphere:()=>true},'beech',leaves,table,0)
+  assert.ok(leaves.count===1&&data[3]===p[3]&&draw[0][2]===-1)
+  const weight=draw[0][3],{link}=tips.mesh.geometry.attributes
+  assert.ok(weight>0&&weight<1&&draw[0][4]===weight*shootDetail('beech',variantCount).extension)
+  const n=tips.finish()
+  assert.ok(n>0)
+  for(let i=0;i<n;i++)assert.ok(Math.abs(link.getZ(i)-weight)<1e-6)
+  tips.mesh.geometry.dispose()
+})
+
+test('the close draw always has room for whole buds, stalks, blades and side shoots',()=>{
+  const limits=[84,192,700]
+  for(const kind of Object.keys(foliage))for(let v=0;v<=variantCount;v++){
+    const {axes,stalks,buds}=shootDetail(kind,v)
+    const n=[axes,stalks,buds].map(a=>a.length/12)
+    if(v===variantCount)assert.ok(n[0]+n[1]+n[2]<=54)
+    else assert.ok(n.every((size,i)=>size<=limits[i]))
+  }
+})
+
+test('backs stay green and highlights broaden behind the nearest shoot',()=>{
+  for(const f of Object.values(foliage)){
+    for(const d of [.3,1,2,3.55]){
+      const back=bladeFinish(d,false,-1,f.gloss,.4)
+      const colour=f.face.map((v,i)=>v+(f.back[i]-v)*back.back)
+      assert.ok(colour[1]>f.face[1]&&colour[1]<f.back[1]&&colour[1]>colour[2]*1.3)
+      assert.ok(back.rough>=.85&&back.strength<.08)
+    }
+    const a=bladeFinish(.3,true,1,f.gloss,.4),b=bladeFinish(1.6,true,1,f.gloss,.4)
+    assert.ok(a.strength>2*b.strength&&a.rough+.1<b.rough)
+    const far=bladeFinish(5,true,1,f.gloss,.4)
+    assert.ok(far.rough===f.gloss&&far.strength===.9)
+  }
+})
+
 test('fine wood resolves every living tip at a socket and caps the dead ones',()=>{
   for(const [kind,[lo,hi]] of Object.entries(diameterMM)){
     const tree=growCanopy(kind,{seed:seedsOf[kind][0]}),{nodes,packets:p,count,wood}=tree
+    const report=branchMeasures(tree),shoots=sprayMeasures(tree)
+    assert.ok(shoots.blocked===0&&shoots.segments>300000,kind+' spray fit '+JSON.stringify(shoots))
+    assert.ok(shoots.chords>=count*12&&shoots.held>0&&shoots.held<count*.10)
+    assert.ok(shoots.shortened>100&&shoots.meanCut>.12&&shoots.meanCut<.55)
+    assert.ok(report.live>4000&&report.joints>12000)
+    assert.ok(report.longRuns>3000&&report.straight<report.longRuns*.15,kind+' straight supports '+report.straight)
+    assert.ok(soundBends(kind,report),kind+' bends '+JSON.stringify(report))
     const key=(a,b,c)=>[a,b,c].map(x=>Math.round(x*1e4)).join()
     const sockets=new Map(),ends=new Set(),s=wood[0].twigs
+    assert.ok(wood[0].sockets.length===count*socketSize&&wood[0].sockets.every(Number.isFinite))
     const base=Array.from({length:variantCount},(_,v)=>shootDetail(kind,v).axes[3])
-    for(let i=0;i<count*12;i+=12)sockets.set(key(p[i],p[i+1],p[i+2]),{flex:p[i+10],radius:base[p[i+8]]*p[i+3]})
+    const fitted=wood[0].sockets
+    let shorter=0
+    for(let i=0;i<count*12;i+=12){
+      const j=i/12*socketSize
+      if(Math.hypot(p[i]-fitted[j],p[i+1]-fitted[j+1],p[i+2]-fitted[j+2])>.08)shorter++
+      sockets.set(key(fitted[j],fitted[j+1],fitted[j+2]),{flex:fitted[j+8],radius:base[p[i+8]]*p[i+3]})
+    }
+    assert.ok(shorter>100&&shorter<count*.45,kind+' moved '+shorter+' sockets')
+    assert.ok(report.reach===0,kind+' over-thick sections '+report.reach)
     for(let i=0;i<s.length;i+=12){
       assert.ok(s[i+3]>0&&s[i+7]>0&&s[i+7]<=s[i+3]+1e-6)
       ends.add(key(s[i+4],s[i+5],s[i+6]))
@@ -149,7 +300,10 @@ test('sprays keep a stalk at each blade, a bud on every axis and a finite taper'
         for(let i=0;i<parts.length;i+=12){
           const d=Math.hypot(parts[i]-parts[i+4],parts[i+1]-parts[i+5],parts[i+2]-parts[i+6])
           assert.ok(d>1e-6&&parts[i+3]>0&&parts[i+7]>0)
-          assert.ok(Math.hypot(parts[i+4]+parts[i+8],parts[i+5]+parts[i+9]-along,parts[i+6]+parts[i+10])+parts[i+7]<=radius)
+          for(const cut of [0,.38,.76,1]){
+            const p=shootPoint({x:parts[i+4],y:parts[i+5],z:parts[i+6]},cut)
+            assert.ok(Math.hypot(p.x+parts[i+8],p.y+parts[i+9]-along*(1-cut),p.z+parts[i+10])+parts[i+7]<=radius)
+          }
         }
       }
       assert.ok(detail.buds.length/12<=700&&s.length/12<=192)
@@ -166,6 +320,29 @@ test('sprays keep a stalk at each blade, a bud on every axis and a finite taper'
       assert.ok(n===leaves.length&&n>=90)
     }
   }
+})
+
+test('a moving shoot can enter the view, but a reach above it cannot promote the whole tree',()=>{
+  const data=gunzipSync(readFileSync(new URL('../lab/start.bin',import.meta.url)))
+  const [[,tree]]=unpack(Uint8Array.from(data).buffer)
+  const packets=new Float32Array([0,4.2,0,1,0,0,0,1,0,0,0,.5])
+  const sockets=new Float32Array([0,6,0,.43,0,0,0,1,0,0])
+  const wood=tree.wood.slice()
+  wood[0]={...wood[2],sockets,twigs:new Float32Array(),spurs:new Float32Array()}
+  const stand=countCanopy([{...tree,packets,count:1,wood}],[{at:[0,0,0]}],{near:6,far:false})
+  const camera=new PerspectiveCamera(46,16/9,.009,500)
+  camera.position.set(0,2,2.4);camera.lookAt(0,2,0)
+  const visible=()=>{
+    camera.position.z+=.01
+    return stand.update(camera,0,{},1440).close.reduce((sum,n)=>sum+n)
+  }
+  // Both ends above the frame, one end inside, then opposite ends outside.
+  assert.ok(visible()===0)
+  sockets[1]=1.7
+  assert.ok(visible()===1)
+  sockets[1]=-.2
+  assert.ok(visible()===1)
+  stand.dispose()
 })
 
 test('buds, stalks and axes fade in order, preserving the blade socket throughout',()=>{
@@ -281,11 +458,34 @@ test('the triangles contain the old and close blade edges, also in a mixed canop
         for(const side of [-1,1]){
           const old=outlineAt(f.outline,y+(.09*side*x-.36*x)*y*(1-y))
           assert.ok(x>=old,kind+' distant margin at '+y)
-          for(let k=0;k<32;k++)assert.ok(margin(f,kind,x*side,y,k/32)<0,kind+' clipped at '+y)
+          for(let k=0;k<32;k++){
+            const light=kind==='beech'?fringe(x*side,y,k/32):0
+            assert.ok(margin(f,kind,x*side,y,k/32)+light<0,kind+' clipped at '+y)
+            assert.ok(margin(f,kind,x*side,y,k/32,0)<0,kind+' clipped in transition at '+y)
+          }
         }
       }
     }
   }
+})
+
+test('nearest blades close at the petiole and point, with a round beech shoulder and fine fringe',()=>{
+  for(const kind of ['beech','lime','hornbeam']){
+    const f=foliage[kind]
+    for(const x of [-.01,.01])for(const y of [0,1])assert.ok(margin(f,kind,x,y,.3)<0)
+    for(const side of [-1,1])for(let i=1;i<=128;i++){
+      const y=i/128
+      assert.ok(margin(f,kind,0,y,.27)>=0)
+      if(kind!=='beech')continue
+      const hair=fringe(side,y,.27)
+      assert.ok(hair>=0&&hair<.03)
+      if(i===100)assert.ok(margin(f,kind,.70*side,y,.27)>0)
+      if(i===125)assert.ok(margin(f,kind,.16*side,y,.27)<0)
+    }
+  }
+  let lit=0
+  for(let i=0;i<2000;i++)if(fringe(1,i/2000,.4)>.004)lit++
+  assert.ok(lit>220&&lit<510)
 })
 
 test('the midrib and forks have relief, attenuate transmission and leave clear blade tissue',()=>{

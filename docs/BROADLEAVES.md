@@ -136,9 +136,13 @@ place of leaves.
 Move the camera to the outer branches. Set a small near clipping plane
 (for example, 0.01 m) and wait for `canopy.complete` to see fine wood.
 The renderer selects stems, buds and leaf stalks by distance to the shoot.
-The nearest leaves have folds, raised veins and different upper and lower
-surfaces. Detail fades over the last part of its range, roughly four metres
-at normal scale. In dense stands the range contracts to fit whole sprays.
+Inside the crown, shaded shoots are shorter and carry small lateral sprays.
+Thicker wood changes direction gradually across living forks. The nearest
+beech leaves have rounded shoulders and a fringe of fine hairs. Lime and
+hornbeam keep their teeth. The back of a blade scatters more light and
+reflects less sun than its waxy upper face. At normal scale the fine stems
+fade out at roughly four metres. In dense stands the range contracts to
+fit whole sprays.
 The shadow pass keeps using the shoot pictures.
 
 `update` returns the same counts as `canopy.info`. `close` gives the number of
@@ -167,10 +171,21 @@ From a source checkout, generate a comparison sheet without a renderer.
 node --max-old-space-size=2500 scripts/canopy-close.mjs test-results/shoots.png
 ```
 
-Rows follow the species order above. The first two columns isolate the
-selected shoot. The last includes surrounding branches. The CPU preview
-uses the procedural meshes, leaf relief and crown light volume with an
-approximation of the daylight material. It omits the landscape and sky.
+Rows follow the species order above. The columns show a shoot at 0.3 m
+and 1 m, a limb with the surrounding crown at 3 m, then the shoot from
+below at 0.75 m. Append `--context` to keep neighbouring foliage in the
+shoot views. The CPU preview uses the procedural meshes, leaf relief and
+crown light volume with an approximation of the daylight material. It
+omits the landscape and sky.
+
+Run `node --max-old-space-size=2500 scripts/canopy-branches.mjs` to check
+the 20 mature presets. Use `--lab` for the 17 planted forms or pass
+`oak beech lime hornbeam --lab` for all 37. The check measures bend
+per metre at each thickness, changes of heading across forks, living
+reach and twig clearance from wood at least 40 mm thick. It tests the
+growth skeleton, the drawn support segments and both the curved and
+simplified shoots. The collision check uses padded capsules around the
+resting axes. It excludes wind motion and individual leaf blades.
 
 ## Light and shadows
 
@@ -229,7 +244,7 @@ through its `prepared` loader. The loader can return a result directly or a
 promise. Missing results are grown by the workers.
 
 For previously baked trees, regenerate the tree records to include fine
-support wood and lateral growth. The coarse opening data, bark, shoot
+support wood, lateral growth and fitted leaf positions. The coarse opening data, bark, shoot
 pictures and distant tree pictures can be reused.
 
 The preparation step is synchronous. Run it outside the render loop.

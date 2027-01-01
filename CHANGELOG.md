@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Smoothed close beech leaves and the bases of serrated leaves. Softened glare behind the nearest shoot. Broadleaf limbs now limit cumulative turns across forks. Shaded shoots are shorter, with side growth and clearance from thick wood.
+
 - Added tapered shoots, petioles, species-specific buds and annual scars to close broadleaf views. Heavy branches curve more gradually. Close leaves have folded surfaces, raised veins, light transmission and a waxy upper face. Inspect a shoot or limb with [the close cameras](docs/BROADLEAVES.md#close-views). `CanopyInfo.twigTriangles` reports the extra local geometry.
 - Grow oaks, beeches, limes and hornbeams with `weedsjs/canopy`: closed crowns with real gaps, split bark, roots in raised soil, fallen leaves, any age and season. Wood resolves to single leaves near the eye and to a picture of the whole tree far away. Runs on WebGPU and its WebGL 2 backend. See [options and costs](docs/BROADLEAVES.md) and the [tree page](lab/broadleaves.html).
 - Grow six mature broadleaves with seasonal foliage, pruning, root offsets and responses to wind and neighbouring crowns. Export shared twig meshes or place trees in a WebGL2 or WebGPU grove.

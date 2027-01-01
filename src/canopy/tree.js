@@ -5,6 +5,7 @@ import {frameOf,shootVariants,mergeShoots,variantCount} from './shoots.js'
 import {flexNodes,woodMesh,finishTwigs} from './wood.js'
 import {lightVolume} from './volume.js'
 import {shootRadius} from './buds.js'
+import {fitSprays} from './sprays.js'
 
 export const packetCount=10240
 // Thinnest wood in metres, and shares of the full number of sides and rings.
@@ -45,7 +46,7 @@ export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habi
   taper(nodes,habit.taper)
   flexNodes(nodes,frame.height,seed)
   const shoots=shootVariants(leaf,1)
-  const {packets,count}=dress(nodes,habit,seed,height,age,kind)
+  const {packets,count,sockets}=dress(nodes,habit,seed,height,age,kind)
   // Twigs that carry nothing would hang in the air as bare wires.
   const kept=new Uint8Array(nodes.length)
   for(let i=nodes.length-1;i>=0;i--){
@@ -105,8 +106,9 @@ export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habi
   const fine=()=>{
     if(!fineWood){
       medium()
-      finishTwigs(nodes,kind,seed)
+      finishTwigs(nodes,kind,seed,height,habit.tip)
       fineWood=wood(woodLevels[0])
+      sockets(fineWood)
     }
     return fineWood
   }
@@ -289,6 +291,7 @@ function dress(nodes,habit,seed,height,age,kind){
   const foot=habit.sprouts?sprout(nodes,habit.sprouts,seed):[],room=most-foot.length
   const stride=Math.max(1,list.length/room),chosen=foot.map(i=>[i,0]),packets=new Float32Array(packetCount*12)
   for(let k=0;k<list.length&&chosen.length<most;k+=stride)chosen.push(list[Math.floor(k)])
+  const binding=new Uint32Array(chosen.length),alongBranch=new Float64Array(chosen.length)
   let count=0
   for(const [i,turn] of chosen){
     const n=nodes[i],p=nodes[n.parent],t=turn?r.range(.1,.95):n.ahead?.92:r.range(.35,.6)
@@ -314,7 +317,11 @@ function dress(nodes,habit,seed,height,age,kind){
     if(!n.cut||t>n.cut)n.neck=scale*radii[variant]
     packets.set([p.x+(n.x-p.x)*t,p.y+(n.y-p.y)*t,p.z+(n.z-p.z)*t,scale,...q,
       variant,n.phase,p.flex+(n.flex-p.flex)*t,n.sprout?-1:Math.min(1,Math.max(0,.5+.42*group+r.range(-.22,.22)))],12*count)
+    alongBranch[count]=t
     n.cut=Math.max(n.cut??0,t);count++
   }
-  return {packets:mergeShoots(packets,count),count}
+  // A fork can carry a spray partway along the moving internode. Keep
+  // its coordinate, even after the coarse packets have left the worker.
+  const sockets=wood=>fitSprays(nodes,kind,wood,packets,binding,chosen,alongBranch,height)
+  return {packets:mergeShoots(packets,count,binding),count,sockets}
 }

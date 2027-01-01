@@ -49,7 +49,7 @@ function projector(w,h,eye,dir,focal,parallel){
       const u=s*a.u+t*b.u+r*c.u,v=s*a.v+t*b.v+r*c.v
       if(material.cut&&material.cut(u,v))continue
       depth[i]=z
-      if(paint)paint(i,a,b,c,s,t,r,u,v,material)
+      if(paint)paint(i,a,b,c,s,t,r,u,v,material,det<0)
     }
   }
   return {project,depth,triangle}
@@ -78,11 +78,11 @@ export function raster(w,h,{eye,target,fov},light,shade,aa=2){
     return t/9
   }
   const N=new Vector3(),P=new Vector3(),V=new Vector3()
-  function paint(i,a,b,c,s,t,r,u,v,m){
+  function paint(i,a,b,c,s,t,r,u,v,m,front){
     P.copy(a.p).multiplyScalar(s).addScaledVector(b.p,t).addScaledVector(c.p,r)
     N.copy(a.normal).multiplyScalar(s).addScaledVector(b.normal,t).addScaledVector(c.normal,r).normalize()
     V.subVectors(eye,P).normalize()
-    const rgb=shade(m,P,N,V,u,v,shadow(...sun.project(P)))
+    const rgb=shade(m,P,N,V,u,v,shadow(...sun.project(P)),front)
     for(let j=0;j<3;j++){
       if(!Number.isFinite(rgb[j]))throw new Error('Non-finite preview shading')
       const x=Math.max(0,rgb[j]*1.18)
