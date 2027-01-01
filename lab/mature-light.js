@@ -45,8 +45,8 @@ export function lightGrove(T,renderer,scene,view='sun',contact){
   renderer.toneMappingExposure=1
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
-  // A solid background bypasses the display transform. Sample the
-  // approved sky after display conversion for the clear colour.
+  // A solid background bypasses the display transform. Use the sky
+  // colour after display conversion as the clear colour.
   scene.background=new T.Color(0xc9d1d7)
   const ground=new T.Mesh(groveFloor(T,contact),
     new T.MeshStandardMaterial({color:new T.Color(...floorTint),roughness:1,vertexColors:!!contact?.mound?.length}))

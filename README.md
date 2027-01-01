@@ -240,7 +240,7 @@ The [surface API](docs/API.md#moss-and-lichens) adds cushion, feather and star m
 
 In [**Specimens**](https://maxliebscher.github.io/WeedsJS/plants.html?species=dandelion&maturity=96), inspect all 191 catalog entries, switch detail levels, compare seeded variants or view the wireframe. **Copy JS** gives you the current geometry call. Static specimens stop rendering when idle.
 
-All catalog entries and the six moss and lichen presets have a [scientific name](docs/API.md#scientific-names). Read `plantCatalog.ivy.scientificName` or look up any of the 195 IDs in `plantTaxa`. The `nameScope` field distinguishes species, broader groups and references for stylized forms.
+All catalog entries and the six moss and lichen presets have a [scientific name](docs/API.md#scientific-names). Read `plantCatalog.ivy.scientificName` or look up any plant or surface ID in `plantTaxa`. The `nameScope` field distinguishes species, broader groups and references for stylized forms.
 
 ```js
 import { createPlantGeometry, getPlantData, createStandGeometry, plantCatalog } from 'weedsjs/geometry'
@@ -285,7 +285,7 @@ Open any scene below. Drag to look around, walk with **WASD** and use **Tune** t
 
 Compare [Wild Meadow, Painterly and Lawn](https://maxliebscher.github.io/WeedsJS/?grass&light=noon) in the same wind. Switch clumping off to see how patches form. [Mow a strip](https://maxliebscher.github.io/WeedsJS/?strip&look=0&view=far&tune=growth) and press **Regrow** to watch the cut recover. In a game, share a moving [contact controller](docs/API.md#plant-contact) across fields.
 
-Earlier loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif) · [Seasons and ponds](https://raw.githubusercontent.com/maxliebscher/WeedsJS/d40ddaefdb1b8bb441c15f69464d3d7b088149a0/docs/media/field-loop.gif) · [Formal gardens](https://raw.githubusercontent.com/maxliebscher/WeedsJS/6abe8ba78da4c17e71bfe03779187a2cdeae89f4/docs/media/field-loop.gif) · [Primeval woodland](https://raw.githubusercontent.com/maxliebscher/WeedsJS/704aac7d9fa04771bf28b0c0fba6de7f88a00934/docs/media/field-loop.gif) · [First harvest](https://raw.githubusercontent.com/maxliebscher/WeedsJS/24f3136e7ec26aeda6a10430afa7da042ab62f37/docs/media/field-loop.gif)
+More loops · [Fields and vineyards](https://raw.githubusercontent.com/maxliebscher/WeedsJS/538864c34746df720b21ff773b566e55bbe3af21/docs/media/field-loop.gif) · [Wild plants](https://raw.githubusercontent.com/maxliebscher/WeedsJS/5c34b7bf8db015abe195578842bc20dd0d61504c/docs/media/field-loop.gif) · [Seasons and ponds](https://raw.githubusercontent.com/maxliebscher/WeedsJS/d40ddaefdb1b8bb441c15f69464d3d7b088149a0/docs/media/field-loop.gif) · [Formal gardens](https://raw.githubusercontent.com/maxliebscher/WeedsJS/6abe8ba78da4c17e71bfe03779187a2cdeae89f4/docs/media/field-loop.gif) · [Primeval woodland](https://raw.githubusercontent.com/maxliebscher/WeedsJS/704aac7d9fa04771bf28b0c0fba6de7f88a00934/docs/media/field-loop.gif) · [First harvest](https://raw.githubusercontent.com/maxliebscher/WeedsJS/24f3136e7ec26aeda6a10430afa7da042ab62f37/docs/media/field-loop.gif)
 
 ## Walking through a field
 
@@ -335,14 +335,14 @@ npm run dev
 
 Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the broadleaf tree demo at `/broadleaves.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html`, the moss lab at `/moss.html` and the light study at `/example.html`.
 
-The tree demo chooses detail from projected size and caps animation at 60 FPS. The other six labs have a **Quality** selector. Hardware WebGPU starts on **Ultra** and WebGL 2 starts on **High**. Ultra keeps finer geometry in view for longer and supersamples up to a 4K pixel budget. **Eco** reduces detail and caps animation at 30 FPS. High and Ultra cap it at 60 FPS, with 30 FPS for the moss and climber studies.
+The tree demo chooses detail from projected size and caps animation at 60 FPS. The main labs have a **Quality** selector. Hardware WebGPU starts on **Ultra** and WebGL 2 starts on **High**. Ultra keeps finer geometry in view for longer and supersamples up to a 4K pixel budget. **Eco** reduces detail and caps animation at 30 FPS. High and Ultra cap it at 60 FPS, with 30 FPS for the moss and climber studies.
 
-The labs remember your selection on this device. Use `?q=2` for Ultra, `?q=1` for High or `?q=0` for Eco in a shared link. Add `?gl` to try WebGL 2. Library defaults stay on High.
+The labs remember your selection on this device. Use `?q=2` for Ultra, `?q=1` for High or `?q=0` for Eco in a shared link. Add `?gl` to try WebGL 2. In your own scene, the grass and crop APIs default to High (`quality: 1`).
 
 | Command | Result |
 | --- | --- |
 | `npm test` | Tests placement, growth, weather, detail levels and buffer reuse. |
-| `npm run build` | Writes six standalone pages to `dist/`. Keep them together for offline navigation. |
+| `npm run build` | Writes the standalone lab pages to `dist/`. Keep them together for offline navigation. |
 | `npm run check` | Exercises both backends in Chrome after building. Requires WebGPU. |
 | `npm run check:contacts` | Checks body penetration, leaf spacing and a field walk on both backends. |
 | `npm run check:climbers` | Checks four supports, growth, replay, seasonal changes, copying a setup and mobile layout on both backends. |

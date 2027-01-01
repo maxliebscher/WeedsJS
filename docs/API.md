@@ -220,7 +220,7 @@ The two geometry calls are alternatives for a host that manages its own chunks. 
 
 `plantCatalog[key].stand` indicates a compact representation for wild plants, understory plants, clipped hedges and wall climbers. It preserves the indexed detail levels in `lods` and adds the string selector `lod: 'stand'`. The shape groups leaves, stems and flower heads separately, keeping their height, pigment and growth channels. Wild shrubs use a closed crown of about 700 triangles with enlarged folded leaves, so a planted slope reads as a thicket from roughly ten meters. For other species the batch helpers use `'far'` by default. Pass `lod: 'near'` or any supported level to bake the same roots at that detail.
 
-`standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. The first thirteen groups of the [catalog](#individual-plant-geometry) use this automatically as single-species fields. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
+`standAt` sets the transition distance in meters for wild or understory plants. The renderer staggers a short overlap per root and narrows each layer around its attachment. Both layers share the material and weather. This can temporarily draw two forms of a root. For example, `createWildPlant` selects a stand distance automatically for harvestable and submerged species. Set `standAt: false` to keep the ordinary far mesh until the distance cutoff. A custom engine can choose its own switch distance and overlap using the two baked meshes.
 
 ## Harvest
 
@@ -519,7 +519,7 @@ pond.update(camera, seconds, 0.4)
 
 [Explore the reef garden](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef). Replace `biome: 'lagoon'` with `biome: 'reef'` to grow overlapping crimson fans and violet sprays in colonies. Plants tend to be taller in the center of each colony. The two forms use [*Peyssonnelia squamaria*](https://litoraldegranada.ugr.es/el-litoral/el-litoral-sumergido/flora/macroalgas/algas-rojas/peyssonnelia-squamaria/) and [*Corallina officinalis*](https://www.marlin.ac.uk/species/detail/1364/1000) as shape references. Both represent stylized red algae. Their colors and sizes are exaggerated for visibility through moving water.
 
-Two additional meshes fit the same sites. The [cushion sponge](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=cushionSponge) draws its low lobes and openings from [*Haliclona viscosa*](https://habitas.org/mbdp/sponge_guide/sponges.php?item=C8650). A sponge is an animal. It shares the submerged geometry interface with the algae and has very little flex. The [antler alga](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=antlerAlga) draws on [*Galaxaura rugosa*](https://striresearch.si.edu/taxonomy-training/wp-content/uploads/sites/31/2020/03/algal_booksmall.pdf#page=21). Its close mesh joins the arms at each fork. Both are stylized references. The default reef plan keeps its original six species.
+Two additional meshes fit the same sites. The [cushion sponge](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=cushionSponge) draws its low lobes and openings from [*Haliclona viscosa*](https://habitas.org/mbdp/sponge_guide/sponges.php?item=C8650). A sponge is an animal. It shares the submerged geometry interface with the algae and has very little flex. The [antler alga](https://maxliebscher.github.io/WeedsJS/plants.html?site=reef&species=antlerAlga) draws on [*Galaxaura rugosa*](https://striresearch.si.edu/taxonomy-training/wp-content/uploads/sites/31/2020/03/algal_booksmall.pdf#page=21). Its close mesh joins the arms at each fork. Both are stylized references. The default reef plan omits both meshes.
 
 ```js
 import { createBiome } from 'weedsjs'
@@ -764,15 +764,14 @@ scene.add(grove.group)
 
 Growth and grove creation are synchronous and **block the calling thread**.
 Show a loading screen first. Grow a few prototypes and reuse them across
-placements. On an MSI GE76 Raider 11UH (Core i7-11800H, Windows 11 Pro,
-Node 24.14.0), one 18 m linden and one placement took **1.40 s** in total
-before rendering. See [the measurement and limits](MATURE.md#cost-and-limits).
+placements. On a Core i7-11800H with Node 24, one 18 m linden and one
+placement took **1.40 s** before rendering. See [the measurement and limits](MATURE.md#cost-and-limits).
 
 Call `grove.update(camera, seconds, {x:1, z:0.4})` before the first render
 and each subsequent frame. Call `grove.dispose()` at teardown. For
 WebGPURenderer, import `matureMaterial` from `weedsjs/grove-nodes` and pass
 `{material:matureMaterial}` as the third argument. The default material uses
-WebGLRenderer. Existing tree details and grove level arrays remain available.
+WebGLRenderer.
 
 The equivalent named functions are `growMatureTree(kind, options)` and
 `createMatureGrove(trees, places, options)`. Use a separate grove for legacy
@@ -842,10 +841,11 @@ levels. Place several copies of a prototype with different `turn` (radians),
 #### Offline arrays
 
 Serialize the tree directly with `JSON.stringify`. Positions use metres,
-Y up, root at the origin. Colours are linear RGB. The live generator also
-retains a private branch graph for distance reduction. Pass the original
-object to the grove. The high-resolution wood arrays are built on first
-access or serialization, so a grove can skip that cost entirely.
+Y up, root at the origin. Colours are linear RGB. Pass the original tree to the
+live grove because JSON omits the branch data needed for distance levels.
+The high-resolution wood arrays are built on first access or serialization,
+so a grove can skip that cost entirely.
+
 The wood refiner rolls back a subdivision pass above 875,000 triangles to
 limit the size of one JSON string. Large exports can still occupy hundreds
 of megabytes. Write one tree at a time.
@@ -1157,7 +1157,7 @@ crops.update(camera)
 
 - **Places** · Every crop has one endless lattice, so walking away and back finds the same plants. `turn` is the angle of the drills, one for all or an array with one per crop. `loose` scatters the plants, `scale` is their range of size.
 - **Levels** · `rowLevels(species, { reach, variants, ...options })` takes every key of `plantCatalog` and the options of `createPlantGeometry`. `variants: [0, 1]` picks forms, for example to keep one colour in a bed. The default reach is 3, 7, 14 and 60 m, the last quarter thins out. Your own levels are `{ geometries, upTo }`.
-- **Cost** · Plants are sorted again after `stir` metres or a turn of 12 degrees. A view over nothing but cabbages draws about 5 million triangles, potatoes less than half of that. `cull: false` keeps the plants behind the camera, for mirrors or a second viewport.
+- **Cost** · Plants are sorted again after the camera moves `stir` metres or turns about 12 degrees. Triangle counts depend on the crop, spacing, camera and level distances. `cull: false` keeps the plants behind the camera, for mirrors or a second viewport.
 - **Limits** · Plants stay still. Set `castShadow: true` to include them in the shadow map.
 
 ## Groves for the classic renderer

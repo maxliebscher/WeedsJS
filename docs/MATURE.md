@@ -59,10 +59,6 @@ keeps its lens fixed. Scroll horizontally for the second switch. The 42 PNGs inc
 `capture.json` records camera positions, levels, triangle counts, far
 texel footprints and timing. The script flags runs of 100 seconds or more.
 
-Run `node scripts/capture-oak.mjs` to compare the summer oak in your
-working tree with the last commit, or with the commit in `OAK_BEFORE`,
-from 2 to 60 m on a meadow. It also times both versions.
-
 ## Growth and placement
 
 Set `height` and `lift` (clear stem) in metres and `age` in years.
@@ -146,12 +142,12 @@ Display a loading screen before starting. Grow a few prototypes and reuse
 them for many placements. Each distinct prototype needs a separate bake.
 
 One 18 m summer linden (age 70, seed 42, 5,581 shoots) with one placement
-took **1.40 s** on an MSI GE76 Raider 11UH (Intel Core i7-11800H,
-Windows 11 Pro x64, Node 24.14.0). In the median run of five fresh Node
-processes, `growMatureTree` took 106 ms and `createMatureGrove` took
-1,297 ms with default settings. Timing began after imports and ended when
-the grove returned. This excludes offline wood, GPU upload and shader
-compilation. Measure on the target device before choosing a batch size.
+took **1.40 s** on a Core i7-11800H with Windows 11 Pro x64 and Node 24.
+In the median run of five fresh Node processes, `growMatureTree` took
+106 ms and `createMatureGrove` took 1,297 ms with default settings. Timing
+began after imports and ended when the grove returned. This excludes offline
+wood, GPU upload and shader compilation. Measure on the target device
+before choosing a batch size.
 
 | Range at unit scale | Geometry | Maximum triangles per tree |
 | --- | --- | ---: |
