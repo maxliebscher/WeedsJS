@@ -1,10 +1,10 @@
 # WeedsJS API
 
-[Field lab](https://maxliebscher.github.io/WeedsJS/) · [Plant library](https://maxliebscher.github.io/WeedsJS/plants.html) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
+[Field lab](https://maxliebscher.github.io/WeedsJS/) · [Plant library](https://maxliebscher.github.io/WeedsJS/plants.html) · [Broadleaf demo](https://maxliebscher.github.io/WeedsJS/broadleaves.html) · [Quick start](../README.md#quick-start) · [Light study](https://maxliebscher.github.io/WeedsJS/example.html)
 
 [Plants](#individual-plant-geometry) · [Harvest](#harvest) · [Terrain](#terrain-and-fixed-roots) · [Woodland](#primeval-woodland) · [Stands](#distant-stands) · [Seasons](#seasonal-collection) · [Grass](#grass-settings) · [Crops](#crops) · [Vineyards](#vineyards) · [Staked vines](#staked-vines) · [Biomes](#biomes) · [Flower strips](#flower-strips-and-habitat-masks) · [Surface](#surface-and-lighting) · [Growth](#growth-and-mowing) · [Wind](#shared-weather) · [Contact](#plant-contact) · [Performance](#costs-and-limits)
 
-[Individual geometry](#individual-plant-geometry) · [Scientific names](#scientific-names) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Leaf coats](#leaf-coats) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Trees](#orchard-and-woodland-trees) · [Flowering shrubs](#flowering-shrubs) · [Sword-shaped leaves](#plants-with-sword-shaped-leaves) · [Turf for WebGL](#turf-for-the-classic-renderer) · [Row crops for WebGL](#row-crops-for-the-classic-renderer) · [Groves for WebGL](#groves-for-the-classic-renderer) · [Floating plants](#seats-for-floating-plants) · [Tree cards](#tree-cards) · [Arches and pergolas](#arches-and-pergolas) · [Wall plants](#wall-plants) · [Moss and lichens](#moss-and-lichens)
+[Individual geometry](#individual-plant-geometry) · [Scientific names](#scientific-names) · [Typed arrays](#buffers-for-another-renderer) · [Raw templates](#original-template-attributes) · [Leaf coats](#leaf-coats) · [Mowing](#ground-cover-and-mowing) · [Ponds](#ponds-and-shallow-water) · [Formal gardens](#formal-gardens) · [Trees](#orchard-and-woodland-trees) · [Broadleaves](#broadleaf-trees) · [Flowering shrubs](#flowering-shrubs) · [Sword-shaped leaves](#plants-with-sword-shaped-leaves) · [Turf for WebGL](#turf-for-the-classic-renderer) · [Row crops for WebGL](#row-crops-for-the-classic-renderer) · [Groves for WebGL](#groves-for-the-classic-renderer) · [Floating plants](#seats-for-floating-plants) · [Tree cards](#tree-cards) · [Arches and pergolas](#arches-and-pergolas) · [Wall plants](#wall-plants) · [Moss and lichens](#moss-and-lichens)
 
 ## Individual plant geometry
 
@@ -668,6 +668,46 @@ The [garden view](https://maxliebscher.github.io/WeedsJS/plants.html?site=formal
 | Stand | 3,312 | 7 | 382,608 |
 
 ## Orchard and woodland trees
+
+### Broadleaf trees
+
+`weedsjs/canopy` grows oaks, beeches, limes and hornbeams for `WebGPURenderer`
+from `three/webgpu`. It uses WebGPU or the renderer's WebGL 2 backend.
+
+```js
+import { plantOaks, treeLight } from 'weedsjs/canopy'
+
+const light = treeLight('day')
+scene.add(light.group)
+scene.background = light.background
+renderer.toneMappingExposure = light.exposure
+renderer.shadowMap.enabled = true
+
+const oaks = await plantOaks([
+  { at: [0, 0, 0], seed: 1 },
+  { at: [22, 0, -8], seed: 2, age: 0.6 }
+], { stage: { renderer, scene, camera } })
+
+function draw(seconds) {
+  oaks.update(camera, seconds, { x: 0.35, z: 0.14 }, renderer.domElement.height)
+  renderer.render(scene, camera)
+}
+```
+
+| Function | Returns |
+| --- | --- |
+| `plantOaks`, `plantBeeches`, `plantLimes`, `plantHornbeams` `(places, options)` | promise of a canopy of one species |
+| `plantTrees(places, options)` | promise of a mixed canopy using `kind` and an exact seed per place |
+| `treeLight('day' or 'evening', { reach, shadow, towards })` | light group, sun, sky, background, exposure and a follow function |
+| `bakeTrees(kind, seeds, { height, age, far })` | named results for build-time preparation |
+
+The `stage` option prepares materials while workers grow the trees and adds the
+canopy to the scene when it is ready. `update` runs before each render.
+`bakeTrees` yields `[name, result]` pairs. Return matching results from the
+`prepared` loader passed to a planting function. The loader can return a value
+or a promise.
+
+[Places, options and light](BROADLEAVES.md) · [Example](../lab/broadleaves.js) · [Interactive demo](https://maxliebscher.github.io/WeedsJS/broadleaves.html)
 
 ### Mature broadleaves
 

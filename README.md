@@ -41,6 +41,43 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
 
 **191 catalog entries · 42 biomes · 32 interactive habitats**
 
+### Broadleaf trees
+
+<img src="docs/media/broadleaves/oak.webp" width="100%" alt="An open-grown English oak against the evening sun">
+
+<p>
+  <img src="docs/media/broadleaves/avenue.webp" width="32.8%" alt="An avenue of limes in evening light">
+  <img src="docs/media/broadleaves/beech-wood.webp" width="32.8%" alt="A tall beech wood by day">
+  <img src="docs/media/broadleaves/autumn.webp" width="32.8%" alt="Beeches at the edge of a wood in autumn">
+</p>
+
+Grow oaks, beeches, limes and hornbeams from seeds on workers. The canopy
+switches from individual leaves to shoot clusters and whole-tree pictures as
+trees get smaller on screen. Use `WebGPURenderer` with WebGPU or its WebGL 2
+backend.
+
+[Tree demo](https://maxliebscher.github.io/WeedsJS/broadleaves.html) · [Example](lab/broadleaves.js) · [API and options](docs/BROADLEAVES.md)
+
+```js
+import { plantOaks, treeLight } from 'weedsjs/canopy'
+
+const light = treeLight('day')
+scene.add(light.group)
+scene.background = light.background
+renderer.toneMappingExposure = light.exposure
+renderer.shadowMap.enabled = true
+
+const oaks = await plantOaks(
+  [{ at: [0, 0, 0], seed: 1 }, { at: [22, 0, -8], seed: 2, age: 0.6 }],
+  { stage: { renderer, scene, camera } }
+)
+
+function draw(seconds) {
+  oaks.update(camera, seconds, { x: 0.35, z: 0.14 }, renderer.domElement.height)
+  renderer.render(scene, camera)
+}
+```
+
 ### Mature broadleaves
 
 <img src="docs/media/mature/oak-meadow.webp" width="100%" alt="An English oak in summer on a meadow, 25 metres away">
@@ -295,9 +332,9 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html`, the moss lab at `/moss.html` and the light study at `/example.html`.
+Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the broadleaf tree demo at `/broadleaves.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html`, the moss lab at `/moss.html` and the light study at `/example.html`.
 
-All six labs have a **Quality** selector. Hardware WebGPU starts on **Ultra** and WebGL 2 starts on **High**. Ultra keeps finer geometry in view for longer and supersamples up to a 4K pixel budget. **Eco** reduces detail and caps animation at 30 FPS. High and Ultra cap it at 60 FPS, with 30 FPS for the moss and climber studies.
+The tree demo chooses detail from projected size and caps animation at 60 FPS. The other six labs have a **Quality** selector. Hardware WebGPU starts on **Ultra** and WebGL 2 starts on **High**. Ultra keeps finer geometry in view for longer and supersamples up to a 4K pixel budget. **Eco** reduces detail and caps animation at 30 FPS. High and Ultra cap it at 60 FPS, with 30 FPS for the moss and climber studies.
 
 The labs remember your selection on this device. Use `?q=2` for Ultra, `?q=1` for High or `?q=0` for Eco in a shared link. Add `?gl` to try WebGL 2. Library defaults stay on High.
 

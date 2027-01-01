@@ -1,22 +1,11 @@
 // Random stream, branch growth and round wood shared by trees and shrubs. CPU only.
 import * as THREE from 'three'
+import {stream, tau} from './random.js'
 
-export const tau = 2 * Math.PI
+export {stream, tau}
+
 export const clamp01 = x => Math.max(0, Math.min(1, x))
 export const ease = x => THREE.MathUtils.smoothstep(x, 0, 1)
-
-export function stream(seed) {
-  let a = seed >>> 0
-  const next = () => {
-    a = a + 0x6d2b79f5 | 0
-    let t = Math.imul(a ^ a >>> 15, 1 | a)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-  next.range = (a, b) => a + (b - a) * next()
-  next.pick = list => list[Math.floor(next() * list.length)]
-  return next
-}
 
 export function skeleton(f, r, footY) {
   const nodes = [], add = (p, parent, dir) => nodes.push({ p, parent, dir, n: 0, pull: new THREE.Vector3() }) - 1
