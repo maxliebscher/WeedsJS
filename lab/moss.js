@@ -1,4 +1,4 @@
-import {bar,piece} from './bar.js'
+import {bar,drawn,piece} from './bar.js'
 import * as T from 'three/webgpu'
 import {bindQuality,labRatio} from './quality.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -188,6 +188,7 @@ function draw(now){
     refresh(size,value('shade'),quality);lastLod=lod;shadowVersion=cover.field.revision
   }
   renderer.render(scene,camera)
+  if(displayedVersion===version)drawn()
   const title=canvas.dataset.backend+' · '+lod+' · '+triangles.toLocaleString('en-US')+' triangles'
   $('#stats').textContent=title
   $('#meter').textContent=Math.round(coverage*100)+'% cover'
@@ -253,6 +254,7 @@ function settings(site){
   return {seed,coverage:({stone:.534,root:.487,wall:.448,custom:.498})[site],species:chosen,
     ...options(),spacing:quality?.034:.052,...detail(),castShadow:true}
 }
+let displayedVersion=0
 async function load(siteName,file){
   const token=++version
   animation(false)
@@ -267,6 +269,7 @@ async function load(siteName,file){
     const bounds=new T.Box3().setFromObject(next.display)
     next.mesh.add(layer.group)
     const previous=model,old=cover
+    displayedVersion=token
     initial=opts;cover=layer;model=next;site=siteName
     focus=bounds.getCenter(new T.Vector3());size=bounds.getSize(new T.Vector3())
     editing=null;ring.style.display='none'
@@ -474,9 +477,9 @@ document.addEventListener('visibilitychange',()=>{
   else request()
 })
 const tour=bar('moss',{settings:'header,#tools,#views,#scale,#status,aside,footer',counts:'#stats',
-  views:[piece('Moss on stone','Paint the rock to extend the carpet.',15),
-    piece('Moss on roots','Paint a trail along the root.',25,'summer'),
-    piece('Moss on brick','Fill the cracks between the bricks.',24)],
+  views:[piece('Moss on stone','Paint the rock to extend the carpet.'),
+    piece('Moss on roots','Paint a trail along the root.','summer'),
+    piece('Moss on brick','Fill the cracks between the bricks.')],
   initial:supports.findIndex(el=>el.dataset.site===q.get('site')),
   show:i=>load(supports[i].dataset.site),ready:()=>!!model,
   prepare:i=>habitat(supports[i].dataset.site,seed).catch(()=>{})})

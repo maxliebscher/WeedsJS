@@ -1,4 +1,4 @@
-import {bar,pictureHeight,piece,oneAhead} from './bar.js'
+import {bar,drawn,pictureHeight,piece,oneAhead} from './bar.js'
 import {cropSets,families} from './crop-sets.js'
 // Independent host. No lab assets, controls, terrain or lighting helpers.
 import * as T from 'three/webgpu'
@@ -160,6 +160,7 @@ function draw(now){
   if(!paused)time+=Math.min(.05,gap*.001)
   meadow.update(camera,time,.62)
   renderer.render(scene,camera)
+  drawn()
   if(timing&&!pending){
     pending=true
     renderer.resolveTimestampsAsync().then(ms=>{
@@ -208,10 +209,10 @@ resize()
 const plots=['meadow','wildflowers','maize','vineyard']
 const tour=bar('example',{prepare:i=>fields.prime(fieldKey(plots[i]),description(plots[i])),
   settings:'header,aside',initial:plots.indexOf(plant.value),views:[
-  piece('Wild meadow','Move the sun across the grass.',12),
-  piece('Wildflowers','Look for shadows falling on petals.',27,'summer'),
-  piece('Maize','Watch the light pass through the leaves.',8,'gold'),
-  piece('Vineyard','Look for dappled shade beneath the vines.',28)
+  piece('Wild meadow','Move the sun across the grass.'),
+  piece('Wildflowers','Look for shadows falling on petals.','summer'),
+  piece('Maize','Watch the light pass through the leaves.','gold'),
+  piece('Vineyard','Look for dappled shade beneath the vines.')
 ],show(i){plant.value=plots[i];populate()}})
 function describe(){
   const i=plots.indexOf(plant.value)

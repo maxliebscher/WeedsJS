@@ -1,3 +1,4 @@
+import {day,turfDark,turfLight} from './park-day.js'
 import * as T from 'three/webgpu'
 import {diffuseColor,specularColor,specularColorBlended,specularF90,cameraPosition,dot,Fn,fog,mix,mx_noise_float,normalize,normalViewGeometry,cameraViewMatrix,positionWorld,positionWorldDirection,uniform,vec3,vec4} from 'three/tsl'
 import {createWeather,createWeatherSky} from 'allweatherjs'
@@ -12,7 +13,7 @@ import {smooth,ragged,stemsNear,footLayers} from './footprints.js'
 // sky and the close ground replace their simple forms when they are ready.
 
 const settings={
-  day:{hour:14.6,day:190,preset:{clouds:.27,speed:3.2},sun:[1,.93,.80],power:5.6,sky:[.66,.78,1.0],fill:1.55,exposure:1.15,near:[.50,.62,.78],glow:[.80,.84,.86],zenith:[.13,.29,.62],haze:2600},
+  day,
   evening:{hour:18.72,day:190,preset:{clouds:.22,speed:2.4},sun:[1,.50,.18],power:7,sky:[.60,.60,.76],fill:2.7,exposure:1.45,near:[.40,.38,.42],glow:[1.15,.62,.27],zenith:[.13,.21,.42],haze:3600},
   haze:{hour:14.8,day:190,preset:{clouds:.34,speed:1.2},sun:[1,.90,.74],power:3.4,sky:[.72,.80,.95],fill:1.5,exposure:1.2,near:[.62,.68,.76],glow:[.95,.88,.76],zenith:[.42,.52,.68],haze:135}
 }
@@ -175,9 +176,14 @@ export function createParkland({renderer,scene,camera}){
   // The air takes on the colour of the sky behind it, brighter towards the sun.
   const veil=dir=>mix(near,glow,aim(dir).pow(5))
   scene.fogNode=fog(veil(positionWorld.sub(cameraPosition)).mul(.75),positionWorld.distance(cameraPosition).div(haze).negate().exp().oneMinus())
+  const clouds=uniform(0)
   const plain=Fn(()=>{
     const d=positionWorldDirection,up=d.y.max(0)
     const c=mix(veil(d),zenith,up.pow(.55).smoothstep(0,.95)).toVar()
+    // A still cloud layer for WebGL and while the weather worker starts.
+    const p=d.xz.div(up.add(.13)),billows=mx_noise_float(p.mul(.86)).add(mx_noise_float(p.mul(2.8)).mul(.45)).add(mx_noise_float(p.mul(9)).mul(.18))
+    const cover=billows.smoothstep(.12,.46).mul(up.smoothstep(.015,.135)).mul(clouds)
+    c.assign(mix(c,glow.mul(1.6),cover))
     const s=dot(normalize(d),toSun).max(0)
     return c.add(glow.mul(s.pow(90).mul(.8).add(s.pow(1800).mul(18))))
   })()
@@ -185,7 +191,7 @@ export function createParkland({renderer,scene,camera}){
 
   const lawn=Fn(()=>{
     const p=positionWorld.xz,broad=mx_noise_float(p.mul(.035)).mul(.5).add(mx_noise_float(p.mul(.16)).mul(.35)).add(.5).clamp(0,1),fine=mx_noise_float(p.mul(2.7)).mul(.5).add(mx_noise_float(p.mul(11)).mul(.5)).mul(.35).add(1)
-    const c=mix(vec3(.056,.072,.027),vec3(.098,.110,.046),broad).toVar()
+    const c=mix(vec3(...turfDark),vec3(...turfLight),broad).toVar()
     c.assign(mix(c,vec3(.130,.108,.052),dry))
     // Under a wood lie last year's leaves.
     const roof=positionWorld.xz.length().add(mx_noise_float(p.mul(.08)).mul(12)).smoothstep(82,96).oneMinus().mul(shaded.equal(1).select(1,0)).add(p.y.add(mx_noise_float(p.mul(.2)).mul(3)).smoothstep(-12,-8).oneMinus().mul(p.y.smoothstep(-48,-40)).mul(shaded.equal(2).select(1,0)))
@@ -207,6 +213,7 @@ export function createParkland({renderer,scene,camera}){
   function setLight(next,{bright=1,north=0,avenue=false}={}){
     name=next
     const s=settings[name]
+    clouds.value=name==='haze'?0:s.preset.clouds/day.preset.clouds
     weather=createWeather({seed:94,preset:s.preset,hour:s.hour,day:s.day,north});weather.update(0,camera.position)
     const {sun}=weather.state
     if(light){scene.remove(light.group);light.sun.shadow.dispose()}
@@ -262,14 +269,20 @@ export function createParkland({renderer,scene,camera}){
     mown.catch(()=>{})
     return {mown}
   }
+  // Share the sky across replants. Don't wait for fine branches, distant
+  // stands or the last grass upload before starting the cloud passes.
+  let skyJob
+  function startSky(){
+    if(!renderer.backend.isWebGPUBackend)return
+    return skyJob??=createWeatherSky({renderer,scene,camera,quality:'high'}).then(made=>{
+      sky=made
+      scene.backgroundNode=name==='haze'?plain:null;sky.sky.visible=name!=='haze'
+    }).catch(error=>{skyJob=null;console.warn('Weather sky unavailable',error)})
+  }
   /** Weather and the close ground. Resolves when both are in place. */
   async function finish({where,bare=()=>0,path=null,litter=null}={}){
     const mine=turn,prepared=mapsFor(sites,where)
-    if(!sky&&renderer.backend.isWebGPUBackend){
-      const made=await createWeatherSky({renderer,scene,camera,quality:'high'})
-      if(sky)made.dispose();else sky=made
-      scene.backgroundNode=name==='haze'?plain:null;sky.sky.visible=name!=='haze'
-    }
+    await startSky()
     if(!textures){
       textures=await loadTextures()
       for(const t of Object.values(textures))if(t?.isTexture){renderer.initTexture(t);await new Promise(requestAnimationFrame)}
@@ -312,7 +325,7 @@ export function createParkland({renderer,scene,camera}){
     }
   }
   return {
-    setLight,place,settle,lay,finish,heightAt:(x,z)=>at(x,z),
+    setLight,place,settle,lay,startSky,finish,heightAt:(x,z)=>at(x,z),
     get light(){return light},
     get moving(){return !!sky?.sky.visible||!!grass?.pending},
     litterCounts(){return bed?bedCounts(bed,camera,light.sun.shadow):null},

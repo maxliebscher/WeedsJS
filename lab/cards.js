@@ -1,4 +1,5 @@
-import {bar,pictureHeight} from './bar.js'
+import {studyPark} from './park-day.js'
+import {bar,drawn,pictureHeight} from './bar.js'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createTreeCard} from '../src/cards.js'
@@ -17,6 +18,7 @@ kinds.forEach((k,i)=>{const x=i*13-32;for(const [g,m] of [[k.tree.wood,wood],[k.
 let s=11;const r=()=>(s=(s*16807)%2147483647)/2147483647,o=new THREE.Object3D(),tone=new THREE.Color(),each=700
 for(const k of kinds){const m=new THREE.InstancedMesh(k.card.geometry,k.card.material,each);for(let i=0;i<each;i++){o.position.set((r()-.5)*900,0,-70-r()*600);o.rotation.y=r()*6.28;o.scale.setScalar(.8+r()*.5);o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,tone.setScalar(.8+r()*.35))}m.frustumCulled=false;scene.add(m)}
 const camera=new THREE.PerspectiveCamera(42,1,.2,1500),controls=new OrbitControls(camera,renderer.domElement);camera.position.set(...(q.get('at')?.split(',').map(Number)??[4,9,58]));controls.target.set(0,6,-10);controls.update()
-const draw=()=>renderer.render(scene,camera),fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix();draw()};addEventListener('resize',fit);controls.addEventListener('change',draw);fit()
+studyPark(THREE,scene,ground,sun,camera)
+const draw=()=>{renderer.render(scene,camera);drawn()},fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix();draw()};addEventListener('resize',fit);controls.addEventListener('change',draw);fit()
 document.documentElement.dataset.ready='yes'
 bar('cards')

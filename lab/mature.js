@@ -1,4 +1,5 @@
-import {bar,piece,pictureHeight} from './bar.js'
+import {studyPark} from './park-day.js'
+import {bar,drawn,piece,pictureHeight} from './bar.js'
 import * as GL from 'three'
 import * as GPU from 'three/webgpu'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -56,13 +57,15 @@ async function start(){
   window.addEventListener('resize',resize)
   const grove=createMatureGrove([specimen],[{at:[0,0,0]}],gpu?{material:matureMaterial}:{})
   scene.add(grove.group)
-  if(gpu)inlineDisplay(renderer,scene,ground,grove)
+  const dome=studyPark(T,scene,ground,sun,camera)
+  if(gpu)inlineDisplay(renderer,scene,ground,grove,dome)
   const name=gpu&&renderer.backend.isWebGPUBackend?'WebGPU':'WebGL2'
   const air={x:0,z:0}
   let pendingView='',reported=-1
   function draw(time=0){
     grove.update(camera,time*.001,air)
     renderer.render(scene,camera)
+    drawn()
     if(reported!==grove.closeTriangles){
       reported=grove.closeTriangles
       status.textContent=name+' · '+grove.triangles[0].join(' / ')+' triangles · Close +'+reported+' · Drag to orbit, scroll to zoom'
@@ -126,11 +129,11 @@ async function start(){
   const shots=['sun','leaf','bark1','root','back']
   const treeName=seedField.form.elements.tree.selectedOptions[0].text
   const tour=bar('mature',{settings:'form',counts:'output',initial:shots.indexOf(view),views:[
-    piece(treeName,'Follow the low sun across the crown.',null,season==='autumn'?'copper':'gold'),
+    piece(treeName,'Follow the low sun across the crown.',season==='autumn'?'copper':'gold'),
     piece('Single leaf','Look for the veins in a leaf.'),
-    piece('Bark','See how the ridges catch the light.',1,'summer'),
+    piece('Bark','See how the ridges catch the light.','summer'),
     piece('Roots','Trace the trunk into the ground.'),
-    piece('Backlit crown','Look through the leaves towards the sun.',6,'gold')
+    piece('Backlit crown','Look through the leaves towards the sun.','gold')
   ],show(i){selector.value=shots[i];angle.value='0';changeView()}})
   selector.addEventListener('change',()=>{
     if(shots.includes(selector.value))tour.select(shots.indexOf(selector.value))

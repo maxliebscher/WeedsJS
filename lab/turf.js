@@ -1,4 +1,4 @@
-import {bar,pictureHeight} from './bar.js'
+import {bar,drawn,pictureHeight} from './bar.js'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createTurf} from '../src/turf.js'
@@ -20,7 +20,7 @@ const sun=new THREE.DirectionalLight(0xfff0d8,3.4);sun.position.set(-14,20,-9);s
 scene.add(turf.group,ground,post,sun,new THREE.HemisphereLight(0xdfeaf5,0x8f9a62,2.2))
 const camera=new THREE.PerspectiveCamera(45,1,.05,400),controls=new OrbitControls(camera,renderer.domElement);camera.position.set(1,heightAt(1,9)+1.7,9);controls.target.set(0,.8,0);controls.update()
 const fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix()};addEventListener('resize',fit);fit()
-const draw=ms=>{turf.update(camera,ms/1000);renderer.render(scene,camera)}
+const draw=ms=>{turf.update(camera,ms/1000);renderer.render(scene,camera);drawn()}
 if(q.has('still')){draw(4000)}else renderer.setAnimationLoop(draw)
 document.documentElement.dataset.ready='yes';window.ready=renderer.info.render
 bar('turf')

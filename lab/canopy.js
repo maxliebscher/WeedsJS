@@ -1,4 +1,4 @@
-import {bar,pictureHeight} from './bar.js'
+import {bar,drawn,pictureHeight} from './bar.js'
 import * as T from 'three/webgpu'
 import {mix,mx_noise_float,positionWorld,vec3} from 'three/tsl'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -81,6 +81,7 @@ async function start(){
     const i=grove.update(camera,t,wind,pictureHeight())
     ground?.update(camera,t)
     renderer.render(scene,camera)
+    drawn()
     status.textContent=`${renderer.backend.isWebGPUBackend?'WebGPU':'WebGL2'} · grow ${grown.toFixed(0)} ms · set up ${made.toFixed(0)} ms`+
       (i?.triangles?` · ${i.draws} draws · ${(i.triangles/1e3).toFixed(1)} k triangles · close ${i.close} · near ${grove.near.toFixed(1)}`:'')
   }

@@ -58,26 +58,30 @@ function source(mesh,Builder){
 }
 
 test('ten different plants stay in frame when the lab changes lighting',()=>{
-  const {scene,camera,sun,row,set,dispose}=backlightRow()
+  const {scene,camera,sun,row,set,fit,dispose}=backlightRow()
   try{
     assert.ok(row.length===10&&new Set(row.map(p=>p.mesh.name)).size===10)
     assert.ok(set(0,false).z>.98&&row.every(p=>p.mesh.material===p.off))
     assert.ok(set(90,false).x>.98&&set(180,true).z<-.98&&sun.castShadow)
     scene.updateMatrixWorld()
     const point=new Vector3()
-    let lastX=-1
-    for(const {mesh,on} of row){
-      assert.ok(mesh.material===on&&mesh.castShadow&&mesh.receiveShadow)
-      const positions=mesh.geometry.attributes.position
-      let minX=1,maxX=-1
-      for(let i=0;i<positions.count;i++){
-        point.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld).project(camera)
-        assert.ok(Math.max(Math.abs(point.x),Math.abs(point.y))<1,mesh.name)
-        minX=Math.min(minX,point.x)
-        maxX=Math.max(maxX,point.x)
+    for(const [width,height] of [[1400,400],[1080,600],[1600,300]]){
+      fit(width,height)
+      assert.equal(camera.aspect,width/height)
+      let lastX=-1
+      for(const {mesh,on} of row){
+        assert.ok(mesh.material===on&&mesh.castShadow&&mesh.receiveShadow)
+        const positions=mesh.geometry.attributes.position
+        let minX=1,maxX=-1
+        for(let i=0;i<positions.count;i++){
+          point.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld).project(camera)
+          assert.ok(Math.max(Math.abs(point.x),Math.abs(point.y))<1,mesh.name)
+          minX=Math.min(minX,point.x)
+          maxX=Math.max(maxX,point.x)
+        }
+        assert.ok(minX>lastX,mesh.name)
+        lastX=maxX
       }
-      assert.ok(minX>lastX,mesh.name)
-      lastX=maxX
     }
   }finally{dispose()}
 })

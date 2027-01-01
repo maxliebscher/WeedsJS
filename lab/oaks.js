@@ -1,4 +1,4 @@
-import {bar,piece,pictureHeight} from './bar.js'
+import {bar,drawn,piece,pictureHeight} from './bar.js'
 import * as T from 'three/webgpu'
 import {mix,mx_noise_float,positionWorld,vec3} from 'three/tsl'
 import * as trees from '@oaks'
@@ -56,7 +56,7 @@ async function start(){
   const made=performance.now()-began
   const power=num('wind',location.search?0:.55),wind={x:.7*power,z:.25*power}
   const stand=(x,y,z,look,lx=0,lz=0)=>{camera.position.set(x,y,z);camera.lookAt(lx,look,lz);light.follow(lx+(x-lx)*.6,0,lz+(z-lz)*.6)}
-  const draw=t=>{const i=grove.update(camera,t,wind,renderer.domElement.height);renderer.render(scene,camera);return i}
+  const draw=t=>{const i=grove.update(camera,t,wind,renderer.domElement.height);renderer.render(scene,camera);drawn();return i}
   stand(num('x',0),num('eye',1.7),num('z',60),num('look',6),num('lx',0),num('lz',0))
   scene.add(grove.group)
   if(!query.has('cold'))await grove.warm(renderer,scene,camera)
@@ -96,7 +96,7 @@ async function start(){
     const season=+e.target.value
     grove.season=season;draw(0)
     tour.update(piece(['Spring shoots','Summer leaves','Autumn light','Winter branches'][Math.round(season)],
-      'Look for changes across the crowns.',null,season>=1.6?'copper':'spring'))
+      'Look for changes across the crowns.',season>=1.6?'copper':'spring'))
   }
   const single=query.has('single')
   const shots=[[0,1.7,single?30:60,7],[0,1.7,single?9:12,5],[15,7,single?28:65,6]]
@@ -104,7 +104,7 @@ async function start(){
   const tour=bar('oaks',{settings:'form',counts:'output',views:[
     piece('Summer leaves','See the wind travel through the crowns.'),
     piece('Looking up','Follow the branches towards the light.'),
-    piece('Autumn light','Look for copper leaves in the sun.',null,'copper')
+    piece('Autumn light','Look for copper leaves in the sun.','copper')
   ],show(i){
     form.elements.season.value=grove.season=i===2?2:1
     stand(...shots[i]);draw(0)

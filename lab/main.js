@@ -1,4 +1,4 @@
-import {bar,demo,piece,pictureHeight} from './bar.js'
+import {bar,drawn,demo,piece,pictureHeight} from './bar.js'
 import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
 import {bindQuality,labRatio} from './quality.js'
@@ -537,6 +537,7 @@ function draw(now){
     }
     renderer.render(w.scene,cam)
   }
+  drawn()
   const {drawCalls:calls,triangles:tris}=renderer.info.render
   if(bench){
     data.submitMs=performance.now()-started
@@ -608,18 +609,24 @@ if(query.get('view')==='cob')selectView('cob')
 // The first comparison already owns the six plots. Cut to a plot without
 // tearing it down or rebuilding its neighbours.
 const cuts=[-1,4,2,5]
-const pieces=[demo('index'),piece('Sunflowers','Look into the dark centres of the flowers.',20,'gold'),
-  piece('Barley','Watch the fine whiskers sway together.',21,'gold'),
-  piece('Vineyard','Look under the leaves for bunches of grapes.',28),demo('broadleaves')]
+const pieces=[demo('index'),piece('Sunflowers','Look into the dark centres of the flowers.','gold'),
+  piece('Barley','Watch the fine whiskers sway together.','gold'),
+  piece('Vineyard','Look under the leaves for bunches of grapes.'),
+  piece('Wildflowers','Look for colour among the grasses.','summer')]
 function describeField(){
-  const i=collection==='crops'&&page===0?cuts.indexOf(solo):-1
+  const i=collection==='margin'&&habitat==='margin'?4:collection==='crops'&&page===0?cuts.indexOf(solo):-1
   if(i>=0){tour.select(i);return}
   const title=collection==='margin'?($('#biomeSelect').selectedOptions[0]?.text??'Meadow'):
     names[collection][solo]??(collection==='grass'?'Meadow grasses':families[page])
-  tour.update(piece(title,'Follow the wind across the field.',null,collection==='crops'?'gold':'spring'))
+  tour.update(piece(title,'Follow the wind across the field.',collection==='crops'?'gold':'spring'))
 }
 tour=bar('index',{views:pieces,settings:'footer,header,#biomes,#panel,#labels,#legend,output',counts:'#stats',
   show(i){
+    if(i===4){
+      collection='margin';habitat='margin';solo=-1;view='design'
+      tuning.switchTo(collection);tuning.selectPlot(habitat)
+      rebuild();selectView(view,true);setPaused(false);return
+    }
     const reset=collection!=='crops'||page!==0
     if(reset){
       collection='crops';page=0;species=cropSets[0];names.crops=species.map(k=>cropLabels[k])

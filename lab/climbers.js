@@ -1,4 +1,4 @@
-import {bar,piece,oneAhead} from './bar.js'
+import {bar,drawn,piece,oneAhead} from './bar.js'
 import * as T from 'three/webgpu'
 import {bindQuality,labRatio} from './quality.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -154,6 +154,7 @@ function frame(now){
   dome.position.copy(camera.position)
   plant.update(camera,elapsed,wind?.61:0)
   renderer.render(scene,camera)
+  drawn()
   const active=plant.group.children.find(m=>m.visible)
   const triangles=active?active.geometry.drawRange.count/3:0
   const tier=active?.name.split(' · ').at(-1)??'hidden'
@@ -165,7 +166,7 @@ function frame(now){
   if(wind||playing)request()
 }
 for(const button of supports)button.onclick=()=>{
-  if(site===button.dataset.site)return
+  if(site===button.dataset.site)return request()
   site=button.dataset.site
   setSite(site);view='overview';home();plantNow()
 }
@@ -224,7 +225,7 @@ $('#copy').onclick=async()=>{
 const tour=bar('climbers',{settings:'header,#views,aside,#metrics,#status,footer',counts:'#stats',
   views:[piece('Living wall','Watch the shoots find a hold.'),
     piece('Around a corner','Look for shoots turning the corner.'),
-    piece('Window frame','Follow the stems around the opening.',null,'summer'),
+    piece('Window frame','Follow the stems around the opening.','summer'),
     piece('Winding stems','See how shoots wrap around a post.')],
   prepare(i){
     const surface=supports[i].dataset.site,opts=settings(surface)

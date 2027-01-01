@@ -1,4 +1,4 @@
-import {bar,pictureHeight} from './bar.js'
+import {bar,drawn,pictureHeight} from './bar.js'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createTurf} from '../src/turf.js'
@@ -22,7 +22,7 @@ scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,rou
 const camera=new THREE.PerspectiveCamera(45,1,.05,400),controls=new OrbitControls(camera,renderer.domElement),from=(q.get('from')??'28,1.8,14').split(',').map(Number),to=(q.get('to')??'28,.4,0').split(',').map(Number)
 camera.position.set(from[0],heightAt(from[0],from[2])+from[1],from[2]);controls.target.set(...to);controls.update()
 const fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix()};addEventListener('resize',fit);fit()
-const draw=ms=>{for(const f of [grass,rye])f.update(camera,ms/1000);crops.update(camera);renderer.render(scene,camera)}
+const draw=ms=>{for(const f of [grass,rye])f.update(camera,ms/1000);crops.update(camera);renderer.render(scene,camera);drawn()}
 if(q.has('still'))draw(4000);else renderer.setAnimationLoop(draw)
 document.documentElement.dataset.ready='yes';window.ready=renderer.info.render
 bar('rows')

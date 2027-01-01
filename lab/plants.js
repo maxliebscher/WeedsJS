@@ -1,4 +1,4 @@
-import {bar,piece,pictureHeight,oneAhead} from './bar.js'
+import {bar,drawn,piece,pictureHeight,oneAhead} from './bar.js'
 import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
 import {bindQuality} from './quality.js'
@@ -303,7 +303,7 @@ function prepare(reset=true){
   hideGuide();labels();url()
   const index=stops.indexOf(site)
   if(!species&&index>=0)tour.select(index)
-  else tour.update(piece($('#title').textContent,species?'Drag to see the plant from every side.':'Choose a plant to see it up close.',null,season==='autumn'?'copper':'spring'))
+  else tour.update(piece($('#title').textContent,species?'Drag to see the plant from every side.':'Choose a plant to see it up close.',season==='autumn'?'copper':'spring'))
   data.site=site;data.species=species??'';data.lod=species?lod:formal()?tier:'auto'
   if(!formal())for(const key of ['plantTriangles','plantBytes','plantDraws'])delete data[key]
   if(!formal()&&!forest()&&!bed())delete data.view
@@ -378,6 +378,7 @@ function draw(now){
   if(refresh)display.invalidateShadow()
   refresh=false
   display.draw()
+  drawn()
   if(editing)arrange()
   label('#stats',data.backend+' · '+display.range().toFixed(1)+' m · '+(quality?'60':'30')+' FPS cap')
   $('#status').hidden=true
@@ -629,10 +630,10 @@ document.addEventListener('visibilitychange',()=>{
 })
 const stops=['pasture','cottage','primeval','pond']
 const tour=bar('plants',{settings:'header,#hint,#dormant,#notice,#status,#snippet,footer',counts:'#gardenCost,#stats,#metrics',
-  views:[piece('Pasture','Watch the grass bend in the breeze.',12),
-    piece('Cottage garden','Look for flowers at different heights.',13,'summer'),
-    piece('Forest trail','Look beneath the ferns for winding roots.',3),
-    piece('Lily pond','Look for the small leaves between lilies.',29,'summer')],
+  views:[piece('Pasture','Watch the grass bend in the breeze.'),
+    piece('Cottage garden','Look for flowers at different heights.','summer'),
+    piece('Forest trail','Look beneath the ferns for winding roots.'),
+    piece('Lily pond','Look for the small leaves between lilies.','summer')],
   prepare(i){if(!params.has('pause'))scenes.prime(...habitatSetup(stops[i],true))},
   show(i){showSite(stops[i])}})
 prepare()

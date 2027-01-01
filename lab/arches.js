@@ -1,4 +1,5 @@
-import {bar,pictureHeight,piece} from './bar.js'
+import {studyPark} from './park-day.js'
+import {bar,drawn,pictureHeight,piece} from './bar.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -29,6 +30,7 @@ scene.add(sun)
 const ground=new T.Mesh(new T.PlaneGeometry(120,120),new T.MeshStandardMaterial({color:0xb8bb9b}))
 ground.rotation.x=-Math.PI/2
 scene.add(ground)
+studyPark(T,scene,ground,sun,camera)
 const metal=new T.MeshStandardMaterial({color:0x39463d})
 const frame=new T.Group()
 scene.add(frame)
@@ -65,6 +67,7 @@ build()
 function render(t){
   plant.update(t*.001)
   renderer.render(scene,camera)
+  drawn()
   if(!t)Object.assign(renderer.domElement.dataset,{ready:true,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles})
   if(!params.has('pause'))requestAnimationFrame(render)
 }
@@ -73,6 +76,6 @@ const sites=choices.site
 const tour=bar('arches',{settings:'form',initial:sites.indexOf(form.elements.site.value),views:[
   piece('Garden arch','Follow the vines over the arch.'),
   piece('Green tunnel','Look along the path through the leaves.'),
-  piece('Pergola','Look up at the roof of leaves.',null,'summer')
+  piece('Pergola','Look up at the roof of leaves.','summer')
 ],show(i){form.elements.site.value=sites[i];build();if(params.has('pause'))render(0)}})
 form.addEventListener('change',()=>tour.select(sites.indexOf(form.elements.site.value)))

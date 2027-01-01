@@ -1,4 +1,5 @@
-import {bar,piece,pictureHeight} from './bar.js'
+import {studyPark} from './park-day.js'
+import {bar,drawn,piece,pictureHeight} from './bar.js'
 import * as THREE from 'three'
 import { applyLeafTransmission } from 'weedsjs/transmission'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -131,7 +132,8 @@ if(view==='pollard'){
   camera.position.set(0,2.2,15);controls.target.set(0,2.3,0)
 }
 controls.update()
-const draw=()=>renderer.render(scene,camera),fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix();draw()}
+if(!view||near)studyPark(THREE,scene,ground,sun,camera)
+const draw=()=>{renderer.render(scene,camera);drawn()},fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix();draw()}
 controls.addEventListener('change',draw);addEventListener('resize',fit);fit()
 if(move){const held=new URLSearchParams(location.search).get('time');if(held!==null){move(+held);draw()}else renderer.setAnimationLoop(t=>{move(t/1000);draw()})}
 document.documentElement.dataset.ready='yes'
@@ -140,7 +142,7 @@ const orchard=!view||near
 const shots=[[-4,5.5,33,-1,5,-6],[4,1.7,6,7.4,3.1,-1],[-12,2,-5,-17,5,-18],[10,3,-15,0,7,-40]]
 const tour=bar('trees',orchard?{initial:near?1:0,views:[
   piece('Tree garden','Look past the orchard to the pine wood.'),
-  piece('Apple blossom','Look for flowers among the leaves.',null,'summer'),
+  piece('Apple blossom','Look for flowers among the leaves.','summer'),
   piece('Cypresses','Follow the line of narrow crowns.'),
   piece('Pine wood','See how the needles soften the skyline.')
 ],show(i){

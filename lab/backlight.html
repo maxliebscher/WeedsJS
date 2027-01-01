@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
 <title>WeedsJS · Backlight</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:light;font:15px/1.45 system-ui,sans-serif;color:#24342d;background:#f2f1e9}
+:root{color-scheme:light;font:15px/1.45 system-ui,sans-serif;color:#24342d;background:#283129}
 body,h1,ol{margin:0}
-main{display:grid;align-content:center;overflow:auto;width:min(100%,1700px);margin:auto;padding:clamp(20px,5vh,68px) clamp(14px,4vw,70px)}
+main{width:100%;overflow:hidden}
 header,form,label{display:flex;align-items:center;gap:14px}
 header{justify-content:space-between;margin-bottom:clamp(20px,4vh,42px);flex-wrap:wrap}
 h1{font:normal clamp(34px,4vw,54px)/1.1 Georgia,serif;letter-spacing:-.03em}
@@ -25,12 +26,12 @@ input[type=range]{display:block;width:100%;margin:7px 0 3px}
 .ticks span:nth-child(2){position:absolute;left:50%;transform:translateX(-50%)}
 .ticks{position:relative}
 input[type=checkbox]{width:19px;height:19px}
-.view{overflow-x:auto;border-radius:6px;outline-offset:4px}
-.row{min-width:980px;background:#283129}
-.sky{background:radial-gradient(circle at var(--x,60%) var(--y,32%),#fffee4 0 2%,#fff3b57a 2.3%,transparent 23%),
+.view{height:100%;overflow-x:auto;outline-offset:-4px}
+.row{height:100%;min-width:max(820px,calc((var(--picture) - 44px)*1.8));display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.sky{min-height:0;background:radial-gradient(circle at var(--x,60%) var(--y,32%),#fffee4 0 2%,#fff3b57a 2.3%,transparent 23%),
   linear-gradient(#98b4bf,#eedbb3 47%,#ffe4a8 72%,#ccaa70)}
-canvas{display:block;width:100%;aspect-ratio:3.5}
-ol{display:grid;grid-template-columns:repeat(10,1fr);list-style:none;padding:17px 1.8% 19px;font-size:13px;color:#f3f1df;text-align:center}
+canvas{display:block;width:100%;height:100%}
+ol{display:grid;grid-template-columns:repeat(10,1fr);list-style:none;padding:10px 1.8%;font-size:13px;color:#f3f1df;text-align:center}
 @media(max-width:650px){header{align-items:flex-start}form{width:100%;gap:16px;flex-wrap:wrap}.angle{flex:1;min-width:180px}label{gap:7px}}
 </style><link rel="stylesheet" href="./bar.css">
 </head>
