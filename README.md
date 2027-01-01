@@ -51,10 +51,10 @@ WeedsJS grows plants from a seed and a few functions that describe your terrain.
   <img src="docs/media/broadleaves/autumn.webp" width="32.8%" alt="Beeches at the edge of a wood in autumn">
 </p>
 
-Grow oaks, beeches, limes and hornbeams from seeds on workers. The canopy
-switches from individual leaves to shoot clusters and whole-tree pictures as
-trees get smaller on screen. Use `WebGPURenderer` with WebGPU or its WebGL 2
-backend.
+Grow oaks, beeches, limes and hornbeams from seeds on workers. Close to the
+camera you can see buds, leaf stalks and raised veins. As trees get smaller
+on screen, the canopy switches to shoot clusters and whole-tree pictures.
+Use `WebGPURenderer` with WebGPU or its WebGL 2 backend.
 
 [Tree demo](https://maxliebscher.github.io/WeedsJS/broadleaves.html) · [Example](lab/broadleaves.js) · [API and options](docs/BROADLEAVES.md)
 

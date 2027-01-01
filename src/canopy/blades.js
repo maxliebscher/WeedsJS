@@ -17,28 +17,28 @@ export function bladeShape(outline,fine=1){
   }
   return {p,index}
 }
-// The least mesh around a blade. The outline is cut from it per pixel, so
-// the lobes stay round at any distance. Rows carry the fold and the arch.
-export function hullShape(outline,rows){
-  const half=t=>{
-    let w=.1
-    for(let i=0;i<=60;i++)w=Math.max(w,outlineAt(outline,i/60)*1.04-1.35*Math.abs(i/60-t))
-    return w
-  }
+// Envelopes of the cutout for both levels, sampled across both sides,
+// seeds and the whole near fade. Half widths at eighths for the curved
+// surface, then base, shoulder height, shoulder width and tip for the flat.
+// Mixed stands share the same mesh so the bounds must fit every species.
+const envelopes={
+  oak:     [[.24,.54,.75,.95,.97,1.06,1.10,1.04,.72],[.38,.64,1.25,.66]],
+  beech:   [[.14,.63,.92,1.09,1.12,1.12,.93,.54,.10],[.60,.62,1.33,.12]],
+  hornbeam:[[.34,.89,1.07,1.11,1.11,1.04,.71,.29,.08],[.89,.56,1.21,.08]],
+  lime:    [[.43,.98,1.11,1.12,1.07,.90,.55,.21,.08],[.87,.44,1.25,.07]]
+}
+export function hullShape(kinds,rows){
   const p=[],index=[]
-  if(rows)for(let i=0;i<=rows;i++){
-    const t=i/rows,w=half(t)
-    p.push(-w,t,w, 0,t,0, w,t,w)
-    if(i){const a=3*i;index.push(a-3,a-2,a, a-2,a+1,a, a-2,a-1,a+1, a-1,a+2,a+1)}
-  }else{
-    let best=null
-    for(let m=.3;m<.8;m+=.02)for(let a=.05;a<1.1;a+=.05)for(let b=.1;b<.95;b+=.05){
-      let c=1.02
-      for(let i=0;i<=60;i++){const t=i/60,w=outlineAt(outline,t)*1.03;c=Math.max(c,t<m?(w-a*(1-t/m))/(t/m||1):(w-b*(t-m)/(1-m))/((1-t)/(1-m)||1e-3))}
-      const size=m*(a+c)+(1-m)*(b+c)
-      if(c<1.4&&(!best||size<best.size))best={size,m,a,b,c}
+  if(rows){
+    const bounds=kinds.map(k=>envelopes[k][0])
+    for(let i=0;i<=rows;i++){
+      const t=i/rows,j=Math.min(7,Math.floor(t*8)),u=t*8-j
+      const w=Math.max(...bounds.map(a=>a[j]+(a[j+1]-a[j])*u))
+      p.push(-w,t,w, 0,t,0, w,t,w)
+      if(i){const a=3*i;index.push(a-3,a-2,a, a-2,a+1,a, a-2,a-1,a+1, a-1,a+2,a+1)}
     }
-    const {m,a,b,c}=best
+  }else{
+    const [a,m,c,b]=kinds.length===1?envelopes[kinds[0]][1]:[1.07,.72,1.12,.67]
     p.push(-a,0,a,a,0,a,-c,m,.5,c,m,.5,-b,1,b,b,1,b);index.push(0,1,2,1,3,2,2,3,4,3,5,4)
   }
   return {p,index}

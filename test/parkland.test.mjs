@@ -141,7 +141,9 @@ test('colour and separate depth shaders build without a device, including a boun
       }
       if(castShadow)m.dispose()
     }
-    assert.ok(seen.size===7,'colour and depth programs '+seen.size)
+    const twigs=stand.group.children.filter(m=>m.geometry.attributes.baseEnd)
+    assert.ok(twigs.length===1&&!twigs[0].castShadow&&twigs[0].geometry.attributes.link.itemSize===4)
+    assert.ok(seen.size===8,'colour and depth programs including one local twig program '+seen.size)
   }
   stand.dispose()
 })
@@ -191,7 +193,7 @@ test('the first oak uses its real crown before fine wood and full sheets, with j
     // Count their one-triangle uploads, then compare the settled view.
     const draw=()=>stand.update(camera,0,undefined,1440).triangles
     assert.ok(first>30000&&draw()===first+1&&draw()===first+1&&draw()===first)
-    assert.ok(built===4,'two initial and two detail programs')
+    assert.ok(built===5,'two initial programs, two leaf programs and the local twig program, got '+built)
     assert.ok(!tree.wood[0]&&!!stand.trees[0].wood[0],'do not mutate a prepared tree')
     stand.dispose()
     assert.ok(!scene.children.length)

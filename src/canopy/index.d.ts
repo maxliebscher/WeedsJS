@@ -78,6 +78,8 @@ export interface CanopyInfo {
   covered: number
   /** Shoots drawn as arched and as flat leaves. */
   close: readonly [number, number]
+  /** Local support wood, shoots, stalks and buds, already included in triangles. */
+  twigTriangles: number
   shoots: number
   /** Trees drawn as one picture. */
   far: number

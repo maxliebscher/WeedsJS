@@ -31,17 +31,18 @@ export function frameOf(y,z){
 
 // Beech and lime carry their leaves in two rows on zigzag twigs that spread
 // in one plane, with one leaf at every bend.
-function growSpray(leaf,r,{length,leaves,twigs,twig,blade}){
+function growSpray(leaf,r,{length,leaves,twigs,twig,blade,paths}){
   const run=(p,d,reach,count,w,parts=2)=>{
     const across=unit([d[1],-d[0],r.range(-.12,.12)]),at=[p]
+    paths?.push(at)
     for(let j=0;j<count;j++){
       const side=j%2?1:-1
       d=unit(add(d,[r.range(-.10,.10),.05,r.range(-.10,.08)]))
       const q=add(p,unit(add(d,across,.16*side)),reach/count)
-      blade(q,[0,1,2].map(k=>across[k]*side*r.range(.8,1.1)+d[k]*r.range(.35,.75)),1.04-.2*Math.abs(j/count-.45))
+      blade(q,[0,1,2].map(k=>across[k]*side*r.range(.8,1.1)+d[k]*r.range(.35,.75)),1.04-.2*Math.abs(j/count-.45),at)
       p=q;at.push(q)
     }
-    blade(p,d,.9)
+    blade(p,d,.9,at)
     // Bends smaller than a leaf need no twig of their own.
     const step=Math.ceil(count/parts)
     for(let j=0;j<count;j+=step){const e=Math.min(count,j+step);twig(at[j],at[e],w*(1-.5*j/count))}
@@ -55,12 +56,12 @@ function growSpray(leaf,r,{length,leaves,twigs,twig,blade}){
   return {leaves:leaves.slice(0,leafSlots),twigs:twigs.slice(0,twigSlots)}
 }
 
-function growShoot(leaf,r,v){
+function growShoot(leaf,r,v,paths){
   // One variant in four is a long shoot that reaches out of the leaf mass.
   const leaves=[],twigs=[],long=v%4===3?1.32:1,length=leaf.shoot*r.range(.82,1.12)*long
   const twig=(a,b,w)=>twigs.push({p:a,d:add(b,a,-1),w})
   // Blades turn their upper face to the light and droop from the petiole.
-  function blade(p,out,size=1){
+  function blade(p,out,size=1,path){
     const L=r.range(...leaf.length)*size
     const d=unit([out[0],out[1],out[2]+r.range(-.25,.35)])
     const wish=[r.range(-.55,.55)-.35*d[0],r.range(-.45,.45),1],along=wish[0]*d[0]+wish[1]*d[1]+wish[2]*d[2]
@@ -68,42 +69,45 @@ function growShoot(leaf,r,v){
     // Mature blades pull towards level.
     const flat=unit([face[0]*(1-leaf.level),face[1]*(1-leaf.level),face[2]*(1-leaf.level)+leaf.level]),w=cross(face,flat),k=1/(1+face[2]*flat[2]+face[0]*flat[0]+face[1]*flat[1])
     const lay=v=>{const a=cross(w,v),b=cross(w,a);return v.map((x,i)=>x+a[i]+k*b[i])}
-    leaves.push({p:add(p,d,L*.09),d:lay(d),face:lay(face),L,W:L*leaf.width*r.range(.88,1.12),curl:r.range(-.35,.75),h:r()})
+    leaves.push({node:p,path,p:add(p,d,L*.09),d:lay(d),face:lay(face),L,W:L*leaf.width*r.range(.88,1.12),curl:r.range(-.35,.75),h:r()})
   }
-  function rosette(p,d,count,size){
+  function rosette(p,d,count,size,path){
     const x=unit(cross(d,[.13,.2,.97])),y=cross(x,d),turn=r()*tau
     for(let i=0;i<count;i++){
       const a=turn+i*2.399,open=.75+.25*(i%3)
       const o=[0,1,2].map(k=>open*(x[k]*Math.cos(a)+y[k]*Math.sin(a))+d[k]*r.range(.25,.75))
-      blade(add(p,d,-.012*i),o,size*(1-.055*(i%4)))
+      blade(add(p,d,-.012*i),o,size*(1-.055*(i%4)),path)
     }
   }
-  if(leaf.spray)return growSpray(leaf,r,{length,leaves,twigs,twig,blade})
+  if(leaf.spray)return growSpray(leaf,r,{length,leaves,twigs,twig,blade,paths})
   // Main axis with a slight zigzag, crowned by the leading rosette.
   const axis=[[0,0,0]],steps=5
+  paths?.push(axis)
   let d=[r.range(-.2,.2),1,r.range(0,.2)]
   for(let i=0;i<steps;i++){
     d=unit(add(d,[r.range(-.3,.3),.25,r.range(-.12,.22)]))
     const q=add(axis[i],d,length/steps*(1.25-.1*i))
     twig(axis[i],q,.0034-.0004*i);axis.push(q)
   }
-  rosette(axis[steps],d,leaf.rosette+1,1.05)
+  rosette(axis[steps],d,leaf.rosette+1,1.05,axis)
   for(let k=0;k<leaf.arms;k++){
     const side=k%2?1:-1,a=r.range(.55,1.05),reach=length/long*r.range(.24,.60)*(1-.045*k)
     let e=unit([side*Math.sin(a),Math.cos(a),r.range(-.25,.42)]),p=axis[1+k%(steps-1)]
+    const path=[p]
+    paths?.push(path)
     for(let j=0;j<3;j++){
       e=unit(add(e,[r.range(-.22,.22),.16,r.range(-.1,.2)]))
       const q=add(p,e,reach/3)
-      twig(p,q,.0021-.0004*j)
-      if(j<2)blade(q,[side*r.range(.3,.9)*(j?-1:1),r.range(.1,.7),0],.9)
+      twig(p,q,.0021-.0004*j);path.push(q)
+      if(j<2)blade(q,[side*r.range(.3,.9)*(j?-1:1),r.range(.1,.7),0],.9,path)
       p=q
     }
-    rosette(p,e,leaf.rosette-(k+v)%3,r.range(.86,1.02))
+    rosette(p,e,leaf.rosette-(k+v)%3,r.range(.86,1.02),path)
   }
   // Scattered single leaves fill the rest of the budget.
   while(leaves.length<leafSlots){
     const a=r()*tau
-    blade(axis[1+Math.floor(r()*(steps-1))],[Math.cos(a),r.range(-.1,.6),.5*Math.sin(a)],r.range(.7,.95))
+    blade(axis[1+Math.floor(r()*(steps-1))],[Math.cos(a),r.range(-.1,.6),.5*Math.sin(a)],r.range(.7,.95),axis)
   }
   return {leaves:leaves.slice(0,leafSlots),twigs:twigs.slice(0,twigSlots)}
 }
@@ -123,11 +127,28 @@ export function spread(list){
 }
 
 // Mean of the two leaf-area samples used by the lighting volume.
-export function shootCentre(p,j,out,i){
-  const a=p[j+4],b=p[j+5],c=p[j+6],d=p[j+7],k=p[j+3]*.3
+export function shootCentre(p,j,out,i,along=.3){
+  const a=p[j+4],b=p[j+5],c=p[j+6],d=p[j+7],k=p[j+3]*along
   out[i]=p[j]+2*k*(a*b-c*d)
   out[i+1]=p[j+1]+k*(1-2*(a*a+c*c))
   out[i+2]=p[j+2]+2*k*(b*c+a*d)
+}
+
+// A sphere per variant, centred along its own Y axis. Allow for the
+// longest petiole (.32 lengths), blade growth, breadth, curl and tip buds.
+// Using a metre around every base spends close geometry behind the eye.
+export function shootBounds(data){
+  return Array.from({length:variantCount},(_,v)=>{
+    const start=v*slots*12,end=start+slots*12
+    let along=0
+    for(let i=start;i<end;i+=12)along=Math.max(along,(data[i+1]+data[i+8])*.5)
+    let radius=along+.02
+    for(let i=start;i<end;i+=12){
+      const offset=Math.hypot(data[i],data[i+1]-along,data[i+2])
+      radius=Math.max(radius,offset+.02+(data[i+3]?1:1.75)*data[i+8])
+    }
+    return {along,radius}
+  })
 }
 
 // Split the foliage along its widest axis, down to groups of eight. Each
@@ -197,6 +218,31 @@ export function mergeShoots(p,count){
     out.set(p.subarray(12*i,12*i+12),at);at+=12
   }
   return out
+}
+
+// A four-leaf lateral on upright shoots. Take a real short run from the
+// same growth, including the crowded end of an oak rosette.
+export const spurLeaves=4
+function shortRun(leaf,path,leaves){
+  const next=leaf.spray?path[0]:add(path.at(-1),unit(add(path.at(-1),path.at(-2),-1)),-.085)
+  const local=p=>add(p,next,-1)
+  const points=leaf.spray?path.slice(0,spurLeaves+1).map(local):[[0,0,0],local(path.at(-1))]
+  const blades=leaves.slice(0,spurLeaves).map(l=>({...l,node:local(l.node),p:local(l.p),path:points}))
+  return {paths:[points],leaves:blades}
+}
+
+export function spurBlades(leaf){
+  const out=new Float32Array(spurLeaves*12)
+  shootPaths(leaf,variantCount).leaves.forEach((l,i)=>out.set([...l.p,0,...frameOf(l.d,l.face),l.L,l.W,l.curl,l.h],i*12))
+  return out
+}
+
+// Repeat the same growth with the unabridged axes and leaf sockets.
+// Only the close draw needs these. The packed pictures keep their layout.
+export function shootPaths(leaf,v){
+  const paths=[],{leaves}=growShoot(leaf,stream(131+v*977),v,paths)
+  if(v===variantCount)return shortRun(leaf,paths[0],leaves)
+  return {paths,leaves:spread(leaves)}
 }
 
 export function shootVariants(leaf,seed=1){

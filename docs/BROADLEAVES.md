@@ -131,6 +131,47 @@ Set `season` on the canopy at any time. Leaves change through the seasons and
 fall between autumn and winter. A bare winter canopy uses branch geometry in
 place of leaves.
 
+## Close views
+
+Move the camera to the outer branches. Set a small near clipping plane
+(for example, 0.01 m) and wait for `canopy.complete` to see fine wood.
+The renderer selects stems, buds and leaf stalks by distance to the shoot.
+The nearest leaves have folds, raised veins and different upper and lower
+surfaces. Detail fades over the last part of its range, roughly four metres
+at normal scale. In dense stands the range contracts to fit whole sprays.
+The shadow pass keeps using the shoot pictures.
+
+`update` returns the same counts as `canopy.info`. `close` gives the number of
+arched and flat sprays. `twigTriangles` counts the local support tubes, shoots,
+stalks, buds and short lateral sprays. Those triangles are already in
+`triangles`. Main branches and their continuous tapered ends belong to the
+wood mesh. A normal distant view has zero local twig triangles.
+
+In the single-tree lab, these cameras follow the selected species and seed.
+The distance is in metres from the target. Wind defaults to zero in both
+views. Add `&wind=0.3` to check attachment in a breeze.
+
+| Query | View |
+| --- | --- |
+| [`?view=twig`](../lab/broadleaves.html?view=twig) | Outer shoot at 0.3 m |
+| [`?view=twig&distance=1`](../lab/broadleaves.html?view=twig&distance=1) | Same shoot at 1 m |
+| [`?view=limb&kind=beech`](../lab/broadleaves.html?view=limb&kind=beech) | Lower scaffold at 3 m |
+
+Use `kind=oak`, `beech`, `lime` or `hornbeam`. The limb cameras are composed
+for the first mature preset of each species. The lab moves to the target
+when the detailed tree arrives.
+
+From a source checkout, generate a comparison sheet without a renderer.
+
+```sh
+node --max-old-space-size=2500 scripts/canopy-close.mjs test-results/shoots.png
+```
+
+Rows follow the species order above. The first two columns isolate the
+selected shoot. The last includes surrounding branches. The CPU preview
+uses the procedural meshes, leaf relief and crown light volume with an
+approximation of the daylight material. It omits the landscape and sky.
+
 ## Light and shadows
 
 `treeLight` takes `'day'` or `'evening'`, plus optional `reach`, `shadow` and
@@ -187,6 +228,10 @@ named result with your asset pipeline. Give the same results to `plantTrees`
 through its `prepared` loader. The loader can return a result directly or a
 promise. Missing results are grown by the workers.
 
+For previously baked trees, regenerate the tree records to include fine
+support wood and lateral growth. The coarse opening data, bark, shoot
+pictures and distant tree pictures can be reused.
+
 The preparation step is synchronous. Run it outside the render loop.
 
 ```js
@@ -219,7 +264,7 @@ The display and browser can still limit the refresh rate.
 
 ## Measured frames
 
-Whole frames of the tree demo at 2560 × 1440, WebGPU, Chrome, GeForce RTX 3080
+Baseline whole frames of the tree demo before the close changes at 2560 × 1440, WebGPU, Chrome, GeForce RTX 3080
 Laptop GPU, `?uncapped`, median of five seconds. They include grass, sky and shadows.
 
 | View | Median frame | Triangles |

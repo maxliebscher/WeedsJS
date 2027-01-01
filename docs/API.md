@@ -703,6 +703,8 @@ function draw(seconds) {
 
 The `stage` option prepares materials while workers grow the trees and adds the
 canopy to the scene when it is ready. `update` runs before each render.
+Its `twigTriangles` count shows the local twig and bud detail included in
+`triangles`. See [close views and counts](BROADLEAVES.md#close-views).
 `bakeTrees` yields `[name, result]` pairs. Return matching results from the
 `prepared` loader passed to a planting function. The loader can return a value
 or a promise.
