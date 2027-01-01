@@ -1,3 +1,4 @@
+import {bar,piece} from './bar.js'
 import * as T from 'three'
 import {createPlantGeometry} from '../src/geometry.js'
 import {applyLeafTransmission} from '../src/transmission.js'
@@ -104,6 +105,11 @@ function start(){
   angle.addEventListener('input',invalidate)
   through.addEventListener('change',invalidate)
   invalidate()
+  bar('backlight',{settings:'header',initial:2,views:[
+    piece('Front light','See the colours facing the sun.',null,'gold'),
+    piece('Side light','Compare the shadows along the row.',null,'summer'),
+    piece('Backlight','Look for sunlight passing through leaves.',null,'copper')
+  ],show(i){angle.value=[10,90,174][i];invalidate()}})
   window.addEventListener('pagehide',e=>{
     if(e.persisted)return
     observer.disconnect();cancelAnimationFrame(frame);dispose();renderer.dispose()

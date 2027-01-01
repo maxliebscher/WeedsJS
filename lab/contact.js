@@ -1,3 +1,4 @@
+import {bar,piece} from './bar.js'
 import * as T from 'three/webgpu'
 import {bindQuality,labRatio} from './quality.js'
 import {
@@ -243,6 +244,10 @@ function rebuild(keepTime=false){
   $('#nameB').textContent=still?'Root clearance':leaves?'Leaf spacing':small?'Swept sphere':duo?'Two capsules':'Swept capsule'
   stage.classList.toggle('fixed',still)
   updateUI();request()
+  const current=[...buttons].findIndex(b=>b.dataset.plant===plant)
+  plantViews[current].line=still?'Compare the gaps around the obstacle.':leaves?'See where the leaves make room.':
+    small?'Watch the plants part around the ball.':'Compare a single touch with a full stride.'
+  tour.select(current)
 }
 function updateUI(){
   $('#toggle').textContent=paused?'Play':'Pause'
@@ -346,4 +351,7 @@ function release(e){
 }
 stage.onpointerup=stage.onpointercancel=release
 window.addEventListener('resize',resize)
+const plantViews=[...buttons].map((button,i)=>piece(button.textContent,'Watch the plants bend.',null,i===1?'gold':'spring'))
+const tour=bar('contact',{settings:'header,footer,.half,#status',counts:'#backend',views:plantViews,
+  show(i){buttons[i].onclick()}})
 resize();rebuild()

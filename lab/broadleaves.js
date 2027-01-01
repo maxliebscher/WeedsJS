@@ -1,3 +1,4 @@
+import {bar,piece,pictureHeight} from './bar.js'
 import * as T from 'three/webgpu'
 import {agxToneMapping} from 'three/tsl'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -28,31 +29,35 @@ const form=document.querySelector('form'),status=document.querySelector('output'
 // A direct wood link uses the packed beech preset. An explicit species wins.
 if(query.get('scene')==='wood'&&!query.has('kind'))query.set('kind','beech')
 for(const field of form.elements)if(field.name&&query.has(field.name))field.value=query.get(field.name)
-const inspection=['twig','limb'].includes(query.get('view'))?query.get('view'):null
+let inspection=['twig','limb'].includes(query.get('view'))?query.get('view'):null
 if(inspection&&!query.has('wind'))form.elements.wind.value='0'
 const value=name=>form.elements[name].value,num=(k,d)=>query.has(k)?Number(query.get(k)):d
 // Only fetch the fixed seed when it can be used. Keep it compressed in the
 // demo and let a failed or unsupported decompression fall back to growth.
 const packed=url=>fetch(url).then(r=>r.ok?unzip(r):new Map()).catch(()=>new Map())
-let start
+let start,woodPack
+const firstWood=()=>woodPack??=packed(new URL('./wood.bin',import.meta.url))
 const firstOak=()=>start??=packed(new URL('./start.bin',import.meta.url))
 const startKey=treeName('tree','oak',oakSeeds[0])
 function packedView(){
   if(value('seed')!=='1'||Number(value('age'))!==1)return null
   if(value('scene')==='one'&&value('kind')==='oak')return firstOak()
-  if(value('scene')==='wood'&&value('kind')==='beech')return packed(new URL('./wood.bin',import.meta.url))
+  if(value('scene')==='wood'&&value('kind')==='beech')return firstWood()
   return null
 }
 // Start decoding in parallel with renderer initialisation.
 let firstView=packedView()
 const atlas=fetch(new URL('./ridge.bin',import.meta.url)).then(unzip).then(data=>data.get('ridge'))
 atlas.catch(()=>{})
-panel.open=innerWidth>700&&!query.has('bare');if(query.has('bare'))form.hidden=status.hidden=true
+if(query.has('bare')){
+  document.body.style.setProperty('--rail','0px')
+  form.hidden=status.hidden=true
+}
 
 const {uncapped,gpu}=measuring(query)
-const renderer=new T.WebGPURenderer({antialias:true,trackTimestamp:gpu,alpha:false,forceWebGL:value('backend')==='webgl2',powerPreference:'high-performance'})
+const renderer=new T.WebGPURenderer({antialias:true,trackTimestamp:gpu,alpha:false,forceWebGL:query.get('backend')==='webgl2',powerPreference:'high-performance'})
 await renderer.init()
-if(!renderer.backend.isWebGPUBackend)form.elements.backend.value='webgl2'
+
 document.body.prepend(renderer.domElement)
 // Keeps the colours of leaves and sky as calm as a camera would, with a little
 // more contrast than the plain curve.
@@ -107,7 +112,18 @@ async function openFirst(mine,list,cost,stage,opening){
   await drawFrame(()=>renderer.render(scene,camera))
   await new Promise(requestAnimationFrame)
 }
-async function plant(){
+// The oak and wood have packed openings. For the avenue, prepare one
+// detached stand with a small crew once the wood has finished growing.
+let avenue
+function prepareAvenue(){
+  if(avenue||query.has('bare')||query.has('size'))return
+  const list=places({scene:'avenue',kind:'lime',age:1,first:0,turn:num('turn',0)})
+  avenue=plantBatch(list,{...detail('avenue'),threads:2,season:.8}).catch(error=>{
+    console.warn('Avenue preview unavailable',error)
+    return null
+  })
+}
+async function plant(useAvenue=false){
   const mine=++turn,where=value('scene'),list=places({scene:where,kind:value('kind'),age:Number(value('age')),first:value('seed')-1,turn:num('turn',0)}),site={where,roof:{wood:1,edge:2}[where]??0,bare:shade[where],path:where==='avenue'?lane:null,season:Number(value('season')),litter:where==='wood'?woodLitter(value('kind')):null}
   document.body.dataset.ready='0'
   status.textContent='Growing trees…'
@@ -123,7 +139,10 @@ async function plant(){
   if(mine!==turn)return
   const prepared=async name=>name===startKey?(await firstOak()).get(name):undefined
   const shared=where==='wood'?new Map():null
-  const growing=plantBatch(list,{...cost,budget:num('budget',cost.budget),season:site.season,prepared,stage},shared)
+  const grow=()=>plantBatch(list,{...cost,budget:num('budget',cost.budget),season:site.season,prepared,stage},shared)
+  const waiting=useAvenue&&avenue
+  if(waiting)avenue=null
+  const growing=waiting?waiting.then(stand=>stand??grow()):grow()
   growing.catch(()=>{})
   const ground=await fields
   const next=await growing
@@ -131,6 +150,7 @@ async function plant(){
   marks.grown=performance.now()
   far?.dispose();far=null
   preview?.dispose();preview=null
+  if(waiting&&!next.group.parent)scene.add(next.group)
   trees?.dispose();trees=next;next.season=Number(value('season'));marks.trees=performance.now()
   status.textContent='Drag to look around, scroll to walk closer'
   await ground?.mown
@@ -161,6 +181,7 @@ async function plant(){
   marks.setting=performance.now()
   if(tasks){recordTasks(tasks.takeRecords());tasks.disconnect()}
   document.body.dataset.ready='1'
+  if(where==='wood'&&value('kind')==='beech'&&!location.search)prepareAvenue()
 }
 // Under a closed roof of leaves the eye opens up.
 function light(){
@@ -176,16 +197,18 @@ function look(){
 }
 function resize(){
   dirty=true
-  const [w,h]=query.get('size')?.split('x').map(Number)??[innerWidth,innerHeight]
+  const [w,h]=query.get('size')?.split('x').map(Number)??[innerWidth,pictureHeight()]
   renderer.setPixelRatio(query.has('size')?1:Math.min(devicePixelRatio,1.5));renderer.setSize(w,h)
-  camera.aspect=w/h;camera.updateProjectionMatrix()
+  camera.aspect=w/h
+  if(!inspection&&!query.has('fov'))camera.fov=Math.min(78,46/Math.min(1,camera.aspect*1.26))
+  camera.updateProjectionMatrix()
 }
 form.addEventListener('submit',e=>e.preventDefault())
 form.addEventListener('input',({target})=>{
   dirty=true
   query.set(target.name,target.value);history.replaceState(null,'','?'+query)
-  if(target.name==='backend')location.reload()
-  else if(target.name==='light')light()
+  describeTree()
+  if(target.name==='light')light()
   else if(target.name==='season'){for(const t of [trees,preview,far,horizon])if(t)t.season=Number(target.value)}
   else if(target.name!=='wind'){clearTimeout(soon);soon=setTimeout(()=>{
     plant()
@@ -216,6 +239,34 @@ function counts(near,background,shadow){
   document.getElementById('sun-label').textContent=redraw?'Sun redraw':'Sun cached'
 }
 let shown=0
+const presets=[
+  ['oak','one',1,'day',piece('Summer oak','Watch the wind ripple through the crown.',0)],
+  ['oak','one',2,'evening',piece('Autumn oak','Low sunlight turns the crown to copper.',22,'copper')],
+  ['beech','wood',1,'day',piece('Beech wood','Look up through the gaps in the canopy.',23)],
+  ['lime','avenue',.8,'evening',piece('Lime avenue','Follow the shadows along the lane.',2,'gold')]
+]
+const tour=bar('broadleaves',{views:presets.map(p=>p[4]),settings:'form,output',
+  initial:presets.findIndex(([kind,scene,season])=>kind===value('kind')&&scene===value('scene')&&season===+value('season')),
+  ready:()=>document.body.dataset.ready==='1',
+  prepare(i){if(i===2)firstWood();if(i===0)firstOak()},
+  show(i){
+    clearTimeout(soon)
+    const [kind,scene,season,lightKey]=presets[i]
+    const replant=kind!==value('kind')||scene!==value('scene')||value('age')!=='1'||value('seed')!=='1'||!trees
+    for(const key of ['x','y','z','lx','ly','lz','view'])query.delete(key)
+    for(const [name,v] of Object.entries({kind,scene,season,light:lightKey,age:1,seed:1,wind:.4})){
+      form.elements[name].value=v;query.set(name,v)
+    }
+    if(replant)plant(i===3)
+    else for(const t of [trees,preview,far,horizon])if(t)t.season=season
+    light();look();inspection=null;dirty=true
+  }})
+function describeTree(){
+  const name=form.elements.kind.selectedOptions[0].text
+  tour.update(piece(name,'Look for the light between the branches.',null,+value('season')>=1.6?'copper':value('light')==='evening'?'gold':'spring'))
+}
+if(query.has('bare'))document.getElementById('tour').hidden=true
+if(query.has('kind')||query.has('scene')||query.has('season'))describeTree()
 const growing=plant();look()
 let before=0,drawn=-Infinity
 document.addEventListener('visibilitychange',()=>{before=0;dirty=true})

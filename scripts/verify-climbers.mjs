@@ -1,3 +1,4 @@
+import {openSettings,clippedControls} from './lab-controls.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {createWallPlant,plantTaxa} from 'weedsjs'
@@ -14,6 +15,7 @@ try{
     await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:s=>window.exported=s}}))
     const url=new URL('../dist/climbers.html?pause'+(gl?'&gl':''),import.meta.url)
     await page.goto(url.href)
+    await openSettings(page)
     const canvas=page.locator('canvas')
     const data=()=>canvas.evaluate(c=>({...c.dataset}))
     async function idle(after=0){
@@ -84,10 +86,7 @@ try{
       const before=await data()
       await page.setViewportSize({width,height})
       await idle(+before.frames)
-      const clipped=await page.evaluate(()=>[...document.querySelectorAll('header button,footer label,#copy,#views,canvas')].filter(el=>{
-        const rect=el.getBoundingClientRect()
-        return rect.left<-.5||rect.right>innerWidth+.5||rect.bottom>innerHeight+.5
-      }).map(el=>el.id||el.textContent))
+      const clipped=await page.evaluate(clippedControls)
       assert.deepEqual(clipped,[],width+'px wide')
     }
     assert.deepEqual(errors,[])

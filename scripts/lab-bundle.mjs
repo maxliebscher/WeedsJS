@@ -10,6 +10,7 @@ const peers = {
   name: 'lab-peers',
   enforce: 'pre',
   resolveId(id, importer) {
+    if (id === '@oaks') return normalizePath(fileURLToPath(new URL('../src/canopy/index.js', import.meta.url)))
     if (!complete && id === 'three/tsl' && importer !== facade) return facade
     if (/^(three|groundsjs|allweatherjs)(\/|$)/.test(id)) {
       return normalizePath(fileURLToPath(import.meta.resolve(id)))

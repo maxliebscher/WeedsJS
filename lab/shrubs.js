@@ -1,3 +1,4 @@
+import {bar,pictureHeight} from './bar.js'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
@@ -35,6 +36,7 @@ if(query.get('view')==='swords'){ // dracaena upright and leaning, cabbage tree,
   scene.add(plantTrees(kinds,kinds.map((_,i)=>({tree:i,at:[[-2.7,0,0],[-1.6,0,.2],[.4,0,-1],[1.4,0,.9],[2.5,0,-.4]][i]})),materials));camera.position.set(0,1.7,7.2);controls.target.set(0,1.25,-.6)
 }
 controls.update()
-const draw=()=>renderer.render(scene,camera),fit=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();draw()}
+const draw=()=>renderer.render(scene,camera),fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix();draw()}
 controls.addEventListener('change',draw);addEventListener('resize',fit);fit()
 document.documentElement.dataset.ready='yes'
+bar('shrubs')

@@ -1,3 +1,4 @@
+import {bar,piece,pictureHeight,oneAhead} from './bar.js'
 import {cropSets,families} from './crop-sets.js'
 import * as T from 'three/webgpu'
 import {bindQuality} from './quality.js'
@@ -219,14 +220,21 @@ function speciesOptions(){
   if(species==='vineyard'&&['arch','y','lyre'].includes(params.get('training')))o.training=params.get('training')
   return o
 }
+const scenes=oneAhead(({name,options})=>buildHabitat(name,options))
+function habitatSetup(name,defaults){
+  const options={quality,seed:seed||habitats[name].seed,path,tier,bloom,scale,
+    age:defaults?habitats[name].age:age,growth:defaults?1:growth,fruit:defaults?1:fruit,
+    cut:defaults?.022:cutHeight(),season:defaults?defaultSeason(name):season,
+    underground:defaults?false:rootBed()&&underground}
+  return [JSON.stringify([name,options]),{name,options}]
+}
 function prepare(reset=true){
   if(species){
     const info=plantCatalog[species]
     if(!info.lods.includes(lod)&&!(lod==='stand'&&info.stand))lod='near'
     variant%=info.variants
   }
-  const next=species?buildSpecimen(species,speciesOptions()):buildHabitat(site,
-    {age,quality,seed:seed||habitats[site].seed,growth,cut:cutHeight(),path,season,fruit,tier,bloom,scale,underground:rootBed()&&underground})
+  const next=species?buildSpecimen(species,speciesOptions()):scenes.take(...habitatSetup(site,false))
   world?.dispose();world=next
   if(bed()){
     if(!data.planted&&params.has('picked')){
@@ -293,6 +301,9 @@ function prepare(reset=true){
   select('#habitats',!species);select('#specimens',!!species)
   $('#snippet').hidden=true
   hideGuide();labels();url()
+  const index=stops.indexOf(site)
+  if(!species&&index>=0)tour.select(index)
+  else tour.update(piece($('#title').textContent,species?'Drag to see the plant from every side.':'Choose a plant to see it up close.',null,season==='autumn'?'copper':'spring'))
   data.site=site;data.species=species??'';data.lod=species?lod:formal()?tier:'auto'
   if(!formal())for(const key of ['plantTriangles','plantBytes','plantDraws'])delete data[key]
   if(!formal()&&!forest()&&!bed())delete data.view
@@ -498,7 +509,7 @@ const handles=path.map((_,i)=>{
 })
 function project(p){
   const pos=new T.Vector3(p[0],p[1],.035).project(camera)
-  return [(1+pos.x)*.5*innerWidth,(1-pos.y)*.5*innerHeight]
+  return [(1+pos.x)*.5*innerWidth,(1-pos.y)*.5*pictureHeight()]
 }
 function arrange(){
   const {samples}=sampleClimberPath(path,.045)
@@ -538,7 +549,7 @@ for(const [i,el] of handles.entries()){
   }
   el.onpointermove=e=>{
     if(active?.id!==e.pointerId||i!==active.i)return
-    probe.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
+    probe.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/pictureHeight()*2},camera)
     if(probe.ray.intersectPlane(surface,hit))setPoint(i,hit.x,hit.y)
   }
   el.onpointerup=el.onlostpointercapture=e=>{
@@ -558,7 +569,7 @@ for(const [i,el] of handles.entries()){
 
 function pickPlant(e){
   if(!bed()||season==='winter'||!fruit||growth<.4||growing||returning)return
-  probe.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
+  probe.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/pictureHeight()*2},camera)
   const target=world.plantAt(probe.ray)
   if(!target)return
   const {name,index}=target,key=name+'.'+index
@@ -606,7 +617,7 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false})
 window.addEventListener('resize',()=>{display.resize();request(true)})
 window.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){
+  if(e.key==='Escape'&&!document.body.classList.contains('tour-open')){
     $('#snippet').hidden=true
     if(editing)$('#edit').click()
     else if(species)showSite(site)
@@ -616,4 +627,12 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){cancelAnimationFrame(frame);frame=0;data.loopRunning='false'}
   else{last=performance.now();request()}
 })
+const stops=['pasture','cottage','primeval','pond']
+const tour=bar('plants',{settings:'header,#hint,#dormant,#notice,#status,#snippet,footer',counts:'#gardenCost,#stats,#metrics',
+  views:[piece('Pasture','Watch the grass bend in the breeze.',12),
+    piece('Cottage garden','Look for flowers at different heights.',13,'summer'),
+    piece('Forest trail','Look beneath the ferns for winding roots.',3),
+    piece('Lily pond','Look for the small leaves between lilies.',29,'summer')],
+  prepare(i){if(!params.has('pause'))scenes.prime(...habitatSetup(stops[i],true))},
+  show(i){showSite(stops[i])}})
 prepare()

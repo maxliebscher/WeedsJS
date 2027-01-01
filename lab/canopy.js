@@ -1,3 +1,4 @@
+import {bar,pictureHeight} from './bar.js'
 import * as T from 'three/webgpu'
 import {mix,mx_noise_float,positionWorld,vec3} from 'three/tsl'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -26,14 +27,14 @@ async function start(){
   const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:query.has('gl'),powerPreference:'high-performance'})
   await renderer.init()
   document.body.append(renderer.domElement)
-  renderer.setSize(innerWidth,innerHeight)
+  renderer.setSize(innerWidth,pictureHeight())
   renderer.toneMapping=query.has('linear')?T.NoToneMapping:query.has('agx')?T.AgXToneMapping:T.ACESFilmicToneMapping;renderer.toneMappingExposure=num('exposure',1.25)
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
   const scene=new T.Scene(),light=lights[get('light','front')]??lights.front
   const kind=get('tree','oak'),height=num('height',18),seed=num('seed',1),distance=num('distance',30)
   scene.background=new T.Color(...light.back)
   scene.fog=new T.Fog(new T.Color(...light.back),150,1400)
-  const camera=new T.PerspectiveCamera(num('fov',54),innerWidth/innerHeight,.05,3000)
+  const camera=new T.PerspectiveCamera(num('fov',54),innerWidth/pictureHeight(),.05,3000)
   const target=new T.Vector3(0,num('look',Math.min(height*.5,1.7+distance*.42)),0)
   camera.position.set(0,num('eye',1.7),distance)
   const a=light.turn*Math.PI/180,b=light.rise*Math.PI/180
@@ -75,16 +76,17 @@ async function start(){
   const made=performance.now()-t0
   scene.add(grove.group)
   const controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(target);controls.update()
-  const wind=query.has('wind')?{x:.7,z:.25}:{x:0,z:0}
+  const wind=!location.search||query.has('wind')?{x:.7,z:.25}:{x:0,z:0}
   function draw(t){
-    const i=grove.update(camera,t,wind,innerHeight)
+    const i=grove.update(camera,t,wind,pictureHeight())
     ground?.update(camera,t)
     renderer.render(scene,camera)
     status.textContent=`${renderer.backend.isWebGPUBackend?'WebGPU':'WebGL2'} · grow ${grown.toFixed(0)} ms · set up ${made.toFixed(0)} ms`+
       (i?.triangles?` · ${i.draws} draws · ${(i.triangles/1e3).toFixed(1)} k triangles · close ${i.close} · near ${grove.near.toFixed(1)}`:'')
   }
-  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)})
+  addEventListener('resize',()=>{camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix();renderer.setSize(innerWidth,pictureHeight())})
   for(let i=0;i<3;i++){draw(num('t',0));await new Promise(r=>requestAnimationFrame(r))}
+  bar('canopy',{counts:'output'})
   document.body.dataset.ready='1'
   if(!query.has('still'))renderer.setAnimationLoop(t=>draw(t/1000))
 }

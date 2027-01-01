@@ -1,3 +1,4 @@
+import {bar,piece,pictureHeight} from './bar.js'
 import { riverbank } from './riverbank.js'
 import * as T from 'three'
 import { growPollard, growTree } from '../src/trees.js'
@@ -48,16 +49,28 @@ function select(i){
     season()
   }
 }
-buttons.forEach((button,i)=>button.onclick=()=>select(i))
 slider.oninput=season
 function resize(){
-  camera.aspect=innerWidth/innerHeight
+  camera.aspect=innerWidth/pictureHeight()
   camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth,innerHeight)
+  renderer.setSize(innerWidth,pictureHeight())
 }
 window.onresize=resize
 resize()
 select(0)
+const stops=[0,2,3,4,6]
+const tour=bar('willows',{settings:'nav',counts:'output',views:[
+  piece('River willows','Look for reflections in the water.',4,'summer'),
+  piece('Pollard','New shoots rise from a cut trunk.'),
+  piece('Winter river','Trace the bare branches against the sky.',null,'copper'),
+  piece('River breeze','Watch the long branches stream sideways.'),
+  piece('Willow bark','Follow the ridges down to the water.',26,'gold')
+],show:i=>select(stops[i])})
+buttons.forEach((button,i)=>button.onclick=()=>{
+  select(i)
+  if(stops.includes(i))tour.select(stops.indexOf(i))
+  else tour.update(piece(i===1?'Willow close up':'River bend','Watch the leaves above the water.'))
+})
 renderer.setAnimationLoop(time=>{
   grove.update(camera,time*.001,wind)
   draw(camera,time*.001,date)

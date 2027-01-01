@@ -1,3 +1,4 @@
+import {bar,piece,oneAhead} from './bar.js'
 import * as T from 'three/webgpu'
 import {bindQuality,labRatio} from './quality.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -16,8 +17,8 @@ let view=[...views].find(i=>i.dataset.view===query.get('view'))?.dataset.view??'
 const seed=Number.isSafeInteger(Number(query.get('seed')))&&query.has('seed')?Number(query.get('seed')):57
 const get=k=>Number($('#'+k).value)/100
 const age=()=>({spring:.187,summer:$('#species').value==='houseVine'?.835:.488,autumn:.879,winter:1})[$('#season').value]
-const settings=()=>({
-  species:$('#species').value,seed,...guide(site),density:get('density'),spread:get('spread'),
+const settings=(surface=site)=>({
+  species:$('#species').value,seed,...guide(surface),density:get('density'),spread:get('spread'),
   growth:get('growth'),season:$('#season').value,maturity:age(),castShadow:true,quality,
   lod:quality===2?'near':undefined
 })
@@ -104,10 +105,12 @@ function resize(){
   if(!manual)home()
   request()
 }
+const climbers=oneAhead(createWallPlant)
+const plantingKey=(surface,opts)=>[surface,opts.species,opts.density,opts.spread,opts.growth,opts.season,quality].join(':')
 function plantNow(){
   key.shadow.mapSize.setScalar(quality===2?3072:quality?2048:1024)
   clearTimeout(queued);queued=null
-  const opts=settings(),next=createWallPlant(opts)
+  const opts=settings(),next=climbers.take(plantingKey(site,opts),opts)
   plant?.dispose()
   plant=next;scene.add(plant.group)
   const {species}=opts
@@ -119,6 +122,7 @@ function plantNow(){
   canvas.dataset.species=species;canvas.dataset.site=site
   canvas.dataset.leaves=plant.outline.leaves
   canvas.dataset.rebuilds=1+Number(canvas.dataset.rebuilds||0)
+  tour.select([...supports].findIndex(b=>b.dataset.site===site))
   queryState()
   request()
 }
@@ -217,5 +221,15 @@ $('#copy').onclick=async()=>{
     clearTimeout(copied);copied=setTimeout(()=>{$('#copy').textContent='Copy JS'},1300)
   }catch{window.prompt('Copy the plant setup',js)}
 }
+const tour=bar('climbers',{settings:'header,#views,aside,#metrics,#status,footer',counts:'#stats',
+  views:[piece('Living wall','Watch the shoots find a hold.'),
+    piece('Around a corner','Look for shoots turning the corner.'),
+    piece('Window frame','Follow the stems around the opening.',null,'summer'),
+    piece('Winding stems','See how shoots wrap around a post.')],
+  prepare(i){
+    const surface=supports[i].dataset.site,opts=settings(surface)
+    climbers.prime(plantingKey(surface,opts),opts)
+  },
+  show(i){supports[i].onclick()}})
 new ResizeObserver(resize).observe(stage)
 setSite(site);values();plantNow();resize();windState()

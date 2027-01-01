@@ -11,7 +11,7 @@ const distance=process.argv.includes('--distance')
 async function pageSource(){
   if(!distance){
     await import('./build.mjs')
-    return readFile('dist/mature.html','utf8')
+    return (await readFile('dist/mature.html','utf8')).replace('<body>','<body style="--rail:0px"><style>#tour{display:none}</style>')
   }
   // Bundle just the comparison viewer, once for both backends.
   const {build}=await import('vite')
@@ -166,8 +166,8 @@ try{
       await openLab(backend,{tree,season,seed,view:'sun'})
       for(const {view,side,name} of panels){
         const id=name+'-'+backend
-        await page.locator('[name=side]').selectOption(side)
-        await page.locator('[name=view]').selectOption(view)
+        await page.locator('[name=side]').selectOption(side,{force:true})
+        await page.locator('[name=view]').selectOption(view,{force:true})
         await page.waitForFunction(([view,side])=>{
           const data=document.querySelector('output').dataset
           return data.view===view&&data.side===side

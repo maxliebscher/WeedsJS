@@ -1,3 +1,4 @@
+import {bar,piece,pictureHeight} from './bar.js'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createGrove,growLevels} from '../src/grove.js'
@@ -15,7 +16,16 @@ for(let i=0;i<420;i++)places.push({at:[(r()-.5)*420,0,-60-r()*300],tree:1+i%2,tu
 const grove=createGrove([growLevels('apple',{seed:2}),growLevels('broad',{seed:3}),growLevels('broad',{seed:9,form:{crown:[3.6,5.4,3.6],centre:8}})],places,{wood:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9}),leaves:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,side:THREE.DoubleSide}),cull:!q.has('all')})
 scene.add(grove.group,ground,sun,new THREE.HemisphereLight(0xdfeaf5,0x8f9a62,1.6))
 const camera=new THREE.PerspectiveCamera(48,1,.1,900),controls=new OrbitControls(camera,renderer.domElement);camera.position.set(6,1.9,17);controls.target.set(-2,3,0);controls.update()
-const fit=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()};addEventListener('resize',fit);fit()
+const fit=()=>{renderer.setSize(innerWidth,pictureHeight());camera.aspect=innerWidth/pictureHeight();camera.updateProjectionMatrix()};addEventListener('resize',fit);fit()
 const wind=new THREE.Vector3(1.2,0,.5),draw=ms=>{grove.update(camera,ms/1000,wind);renderer.render(scene,camera)}
 if(q.has('still'))draw(+q.get('still')||4000);else renderer.setAnimationLoop(draw)
 document.documentElement.dataset.ready='yes';window.ready=renderer.info.render
+const shots=[[6,1.9,17,-2,3,0],[3.5,1.55,2,3,3,-20],[-15,13,20,0,2,-18]]
+bar('grove',{views:[
+  piece('Apple orchard','See where the orchard meets the wood.'),
+  piece('Under the apples','Look between the trunks at eye level.'),
+  piece('Orchard rows','Follow the rows into the distance.',null,'summer')
+],show(i){
+  const [x,y,z,a,b,c]=shots[i]
+  camera.position.set(x,y,z);controls.target.set(a,b,c);controls.update();draw(4000)
+}})

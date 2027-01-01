@@ -11,7 +11,7 @@ function mownStrip(xz,progress){
 
 export function createTuning({query,rebuild,requestRender,play,collection,habitat,cropAt,initialVine}){
   const preset=i=>collection==='crops'?cropProfiles[cropAt(i)]??vineyardProfile:grass[i]
-  const panel=$('#panel'), tune=$('#tune'), clumps=$('#clumps')
+  const panel=$('#panel'), clumps=$('#clumps')
   const sliders=[...panel.querySelectorAll('input'),$('#wind')]
   let crops=collection==='crops',margin=collection==='margin',customMaturity=query.has('maturity')
   let profile=biomeProfiles[habitat],activeVine=initialVine
@@ -98,15 +98,7 @@ export function createTuning({query,rebuild,requestRender,play,collection,habita
     $('#clumpVal').textContent=value('clump')+' cm'
     $('#patch').disabled=$('#clump').disabled=!enabled
   }
-  function showPanel(open){
-    panel.hidden=!open
-    tune.setAttribute('aria-expanded',String(open))
-    if(!open)tune.focus({preventScroll:true})
-  }
-  $('#habitat').onclick=()=>{$('[data-tab=scatter]').click();showPanel(true)}
-  tune.onclick=()=>showPanel(panel.hidden)
-  $('#close').onclick=()=>showPanel(false)
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)showPanel(false)})
+  $('#habitat').onclick=()=>$('[data-tab=scatter]').click()
   for(const tab of panel.querySelectorAll('[data-tab]'))tab.onclick=()=>{
     for(const b of panel.querySelectorAll('[data-tab]'))b.ariaPressed=String(b===tab)
     for(const p of panel.querySelectorAll('[data-pane]'))p.hidden=p.dataset.pane!==tab.dataset.tab
@@ -169,7 +161,7 @@ export function createTuning({query,rebuild,requestRender,play,collection,habita
   }
   display()
   const tab=[...panel.querySelectorAll('[data-tab]')].find(button=>button.dataset.tab===query.get('tune'))
-  if(tab){tab.click();showPanel(true)}
+  if(tab)tab.click()
 
   return {
     wind,

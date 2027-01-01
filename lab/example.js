@@ -1,3 +1,4 @@
+import {bar,pictureHeight,piece,oneAhead} from './bar.js'
 import {cropSets,families} from './crop-sets.js'
 // Independent host. No lab assets, controls, terrain or lighting helpers.
 import * as T from 'three/webgpu'
@@ -102,20 +103,27 @@ function framePlot(){
   )))
   camera.updateProjectionMatrix()
 }
-function populate(){
-  sun.shadow.mapSize.setScalar(quality===2?2048:1024)
-  meadow?.dispose()
-  const name=plant.value,flowers=name==='wildflowers'
+function description(name){
+  const flowers=name==='wildflowers'
   const biome=name==='hayfield'?'meadow':name==='meadow'?null:name
   const site=biomeProfiles[biome],vine=name==='vineyard'
   const profile=vine?vineyardProfile:site??cropProfiles[name]
   const height=profile?.height??(flowers?.72:name==='lawn'?.088:.36)
-  if(!custom)document.querySelector('#maturity').value=profile?String(Math.round((profile.maturity??.6)*100)):'50'
-  meadow=flowers?createWildflowers({...options,density:.52}):
+  return {name,flowers,site,vine,biome,profile,height}
+}
+const fields=oneAhead(({name,flowers,site,vine,biome,profile,height})=>
+  flowers?createWildflowers({...options,density:.52}):
     name==='hops'?createHopYard(options):
     site?createBiome({...options,biome}):
     vine?createVineyard({...options,training:['lyre','y'].includes(query.get('training'))?query.get('training'):'arch'}):
-    profile?createCrop({...options,species:name}):createGrass({...options,style:name,height})
+    profile?createCrop({...options,species:name}):createGrass({...options,style:name,height}))
+function fieldKey(name){return name+':'+quality}
+function populate(){
+  sun.shadow.mapSize.setScalar(quality===2?2048:1024)
+  meadow?.dispose()
+  const name=plant.value,plotOptions=description(name),{profile,height}=plotOptions
+  if(!custom)document.querySelector('#maturity').value=profile?String(Math.round((profile.maturity??.6)*100)):'50'
+  meadow=fields.take(fieldKey(name),plotOptions)
   plot.add(meadow.group)
   surface.material.dispose()
   surface.material=new T.MeshStandardNodeMaterial({roughness:1})
@@ -183,10 +191,10 @@ pause.onclick=()=>{
   request()
 }
 function resize(){
-  camera.aspect=innerWidth/innerHeight
+  camera.aspect=innerWidth/pictureHeight()
   framePlot()
-  renderer.setPixelRatio(labRatio(quality,innerWidth,innerHeight,Math.min(1.5,devicePixelRatio)))
-  renderer.setSize(innerWidth,innerHeight,false)
+  renderer.setPixelRatio(labRatio(quality,innerWidth,pictureHeight(),Math.min(1.5,devicePixelRatio)))
+  renderer.setSize(innerWidth,pictureHeight(),false)
   request()
 }
 window.addEventListener('resize',resize)
@@ -197,3 +205,18 @@ document.addEventListener('visibilitychange',()=>{
 populate()
 placeSun()
 resize()
+const plots=['meadow','wildflowers','maize','vineyard']
+const tour=bar('example',{prepare:i=>fields.prime(fieldKey(plots[i]),description(plots[i])),
+  settings:'header,aside',initial:plots.indexOf(plant.value),views:[
+  piece('Wild meadow','Move the sun across the grass.',12),
+  piece('Wildflowers','Look for shadows falling on petals.',27,'summer'),
+  piece('Maize','Watch the light pass through the leaves.',8,'gold'),
+  piece('Vineyard','Look for dappled shade beneath the vines.',28)
+],show(i){plant.value=plots[i];populate()}})
+function describe(){
+  const i=plots.indexOf(plant.value)
+  if(i>=0)tour.select(i)
+  else tour.update(piece(plant.selectedOptions[0].text,'Move the sun to change the shadows.'))
+}
+plant.addEventListener('change',describe)
+describe()

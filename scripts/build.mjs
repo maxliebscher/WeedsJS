@@ -38,10 +38,11 @@ const notice = await read('NOTICE')
 const notices = '\n<!-- WeedsJS\n' + license.trim() + '\n\nThree.js\n' + threeLicense.trim() + '\n\n' + notice.trim() + '\n-->\n'
 
 await mkdir('dist', { recursive: true })
-for (const [page, entry] of [['backlight', 'backlight'], ['broadleaves', 'broadleaves'], ['mature', 'mature'], ['willows', 'willows'], ['arches', 'arches'], ['index', 'main'], ['example', 'example'], ['plants', 'plants'], ['contact', 'contact'], ['climbers', 'climbers'], ['moss', 'moss'], ['trees', 'trees'], ['turf', 'turf'], ['rows', 'rows'], ['grove', 'grove'], ['cards', 'cards'], ['coat', 'coat'], ['shrubs', 'shrubs']]) {
+const style = (await read('lab/bar.css')).replace('./previews.webp', 'data:image/webp;base64,' + (await readFile('lab/previews.webp')).toString('base64'))
+for (const [page, entry] of [['canopy', 'canopy'], ['oaks', 'oaks'], ['backlight', 'backlight'], ['broadleaves', 'broadleaves'], ['mature', 'mature'], ['willows', 'willows'], ['arches', 'arches'], ['index', 'main'], ['example', 'example'], ['plants', 'plants'], ['contact', 'contact'], ['climbers', 'climbers'], ['moss', 'moss'], ['trees', 'trees'], ['turf', 'turf'], ['rows', 'rows'], ['grove', 'grove'], ['cards', 'cards'], ['coat', 'coat'], ['shrubs', 'shrubs']]) {
   // Name pages to build just those.
   if (process.argv.length > 2 && !process.argv.includes(page)) continue
-  const html = await read('lab/' + page + '.html')
+  const html = (await read('lab/' + page + '.html')).replace('<link rel="stylesheet" href="./bar.css">', () => '<style>' + style + '</style>')
   const code = await labBundle('lab/' + entry + '.js')
   const tag = '<script type="module" src="./' + entry + '.js"></script>'
   if (!html.includes(tag)) throw new Error('Missing module tag in ' + page)

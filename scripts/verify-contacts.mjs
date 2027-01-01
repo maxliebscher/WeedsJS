@@ -1,3 +1,4 @@
+import {openSettings} from './lab-controls.mjs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {chromium} from 'playwright'
@@ -11,6 +12,7 @@ try{
     page.on('console',m=>{if(['warning','error'].includes(m.type()))errors.push(m.text().slice(0,320))})
     const root=new URL('../dist/contact.html?pause&xray&dense'+(gl?'&gl':''),import.meta.url)
     await page.goto(root.href)
+    await openSettings(page)
     const canvas=page.locator('canvas')
     await page.waitForSelector('canvas[data-backend]')
     const backend=await canvas.getAttribute('data-backend')
@@ -40,6 +42,7 @@ try{
     }
     root.searchParams.delete('dense')
     await page.goto(root.href)
+    await openSettings(page)
     await page.waitForSelector('canvas[data-backend]')
     await select('leaves','tobacco')
     const {width,height,data}=PNG.sync.read(await stage.screenshot())

@@ -1,3 +1,4 @@
+import {openSettings,clippedControls} from './lab-controls.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {plantCatalog} from 'weedsjs/geometry'
@@ -37,6 +38,7 @@ try{
     return idle()
   }
   await p.goto(base.href+'?pause'+(fallback?'&gl':''))
+  await openSettings(p)
   const first=await shot('pasture')
   await p.waitForTimeout(140)
   assert.equal((await idle()).frames,first.frames)
@@ -350,10 +352,7 @@ try{
   await p.selectOption('#habitat','formal')
   await p.selectOption('#gardenView','above')
   const fitsScreen=async()=>{
-    assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('button,select,input')].filter(e=>{
-      const b=e.getBoundingClientRect()
-      return b.width&&(b.x<-.5||b.right>innerWidth+.5||b.bottom>innerHeight+.5)
-    }).map(e=>e.id||e.textContent)),[])
+    assert.deepEqual(await p.evaluate(clippedControls),[])
   }
   await shot('narrow-formal')
   await fitsScreen()

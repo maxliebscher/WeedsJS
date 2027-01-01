@@ -1,3 +1,4 @@
+import {bar,pictureHeight,piece} from './bar.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -53,9 +54,9 @@ function build(){
   controls.update()
 }
 function resize(){
-  camera.aspect=innerWidth/innerHeight
+  camera.aspect=innerWidth/pictureHeight()
   camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth,innerHeight)
+  renderer.setSize(innerWidth,pictureHeight())
 }
 window.onresize=resize
 form.onchange=build
@@ -68,3 +69,10 @@ function render(t){
   if(!params.has('pause'))requestAnimationFrame(render)
 }
 render(0)
+const sites=choices.site
+const tour=bar('arches',{settings:'form',initial:sites.indexOf(form.elements.site.value),views:[
+  piece('Garden arch','Follow the vines over the arch.'),
+  piece('Green tunnel','Look along the path through the leaves.'),
+  piece('Pergola','Look up at the roof of leaves.',null,'summer')
+],show(i){form.elements.site.value=sites[i];build();if(params.has('pause'))render(0)}})
+form.addEventListener('change',()=>tour.select(sites.indexOf(form.elements.site.value)))

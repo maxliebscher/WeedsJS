@@ -1,3 +1,4 @@
+import {openSettings} from './lab-controls.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {createRequire} from 'node:module'
@@ -11,6 +12,7 @@ try {
   page.on('pageerror',e=>errors.push(String(e)))
   page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push(m.text())})
   await page.goto(new URL('../dist/example.html?pause&'+(gl?'gl':'bench'),import.meta.url).href)
+  await openSettings(page)
   const canvas=page.locator('canvas[data-backend]')
   await canvas.waitFor({timeout:15000})
   const backend=await canvas.getAttribute('data-backend')

@@ -1,3 +1,4 @@
+import {openSettings,clippedControls} from './lab-controls.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {createRequire} from 'node:module'
@@ -44,6 +45,7 @@ try{
     return results
   }
   await page.goto(root.href+'?pause'+(gl?'&gl':''))
+  await openSettings(page)
   const start=await state()
   assert.equal(start.backend,gl?'WebGL 2':'WebGPU')
   assert.match(start.engine,/r187/)
@@ -52,10 +54,8 @@ try{
   assert.ok(+start.tris<3800000&&+start.calls<125)
   console.log(start.backend,'first crop set',start.tris,'triangles in',start.calls,'calls')
   const base=await shot('field')
-  await page.click('#tune')
   await page.click('[data-tab=surface]')
   assert.equal(await page.inputValue('#maturity'),'60')
-  await page.click('#close')
   for(const [name,value,defaultValue] of [['wetness',100,0],['drought',100,0],['maturity',5,60],['maturity',99,60]]){
     await set(name,value)
     const result=change(base,await shot('field-'+name+value))
@@ -116,9 +116,7 @@ try{
   const replanted=change(base,await shot('rows'))
   console.log('Changed placement',replanted)
   assert.ok(replanted.every(v=>v>8))
-  await page.click('#tune')
   await page.click('#resetTune')
-  await page.click('#close')
   assert.deepEqual(change(base,await shot()),Array(6).fill(0))
   const quality=await page.inputValue('#quality')
   assert.equal(quality,gl?'1':'2')
@@ -136,9 +134,7 @@ try{
   const berryChange=change(ripeGrapes,greenGrapes,1)[0]
   console.log('Ripening grapes, RGB change',berryChange)
   assert.ok(berryChange>5)
-  await page.click('#tune')
   await page.click('#resetTune')
-  await page.click('#close')
   assert.equal(await page.inputValue('#maturity'),'88')
   await set('growth',10)
   let previous
@@ -198,7 +194,6 @@ try{
   await page.click('#habitat')
   assert.equal(await page.isVisible('#band'),true)
   assert.equal(await page.textContent('#bandVal'),'2.80 m')
-  await page.click('#close')
   const redPixels=frame=>{
     let n=0
     for(let i=width*224*4;i<width*572*4;i+=4){
@@ -231,11 +226,9 @@ try{
       await page.click('#habitat')
       assert.equal(await page.isVisible('#layout'),true)
       await page.selectOption('#layout','edge')
-      await page.click('#close')
       assert.ok(change(plot,await shot(biome+'-edge'),1)[0]>4)
       await page.click('#habitat')
       await page.selectOption('#layout','patches')
-      await page.click('#close')
       assert.deepEqual(change(plot,await shot(),1),[0])
       await page.click('[data-view=near]')
       assert.ok(change(plot,await shot(biome+'-close'),1)[0]>10)
@@ -250,7 +243,6 @@ try{
     }else if(biome==='margin')assert.deepEqual(change(strip,plot,1),[0])
     before=plot
   }
-  await page.click('#tune')
   await page.click('[data-tab=surface]')
   await set('wetness',72)
   const [study]=await Promise.all([page.waitForEvent('popup'),page.click('#study')])
@@ -262,7 +254,6 @@ try{
   await study.close()
   await page.bringToFront()
   await set('wetness',0)
-  await page.click('#close')
   await page.click('[data-set=crops]')
   // Explicit maturity follows the user between collections.
   assert.equal(await page.inputValue('#maturity'),'50')
@@ -329,7 +320,6 @@ try{
   const frozen=(await state()).time
   await page.waitForTimeout(140)
   assert.equal((await state()).time,frozen)
-  await page.click('#tune')
   await page.click('[data-tab=growth]')
   await page.click('#playGrowth')
   await page.waitForFunction(()=>Number(document.querySelector('#growth').value)>3&&Number(document.querySelector('#growth').value)<99)
@@ -339,7 +329,6 @@ try{
   await page.waitForTimeout(150)
   assert.equal(await page.inputValue('#growth'),held)
   await page.click('#playGrowth')
-  await page.click('#close')
   await set('growth',100)
   for(const [w,h,setName,plot] of [
     [390,844,'crops'],[320,640,'crops'],[850,420,'crops'],
@@ -356,12 +345,7 @@ try{
       await page.click(plot==='vine'?'[data-view=head]':'[data-view=near]')
     }
     await shot('layout-'+(plot||setName)+'-'+w)
-    const overlap=await page.evaluate(()=>{
-      const boxes=[...document.querySelectorAll('header button,header strong,#cropPage,footer select,footer button,footer label,#labels button,#training,#biomes button,#biomes select')]
-        .map(el=>el.getBoundingClientRect()).filter(r=>r.width>0)
-      return boxes.some((r,i)=>r.x<0||r.right>innerWidth+.01||r.y<0||r.bottom>innerHeight+.01||
-        boxes.some((b,j)=>j>i&&b.left<r.right&&b.right>r.left&&b.top<r.bottom&&b.bottom>r.top))
-    })
+    const overlap=(await page.evaluate(clippedControls)).length>0
     assert.equal(overlap,false,'Overlapping '+(plot||setName)+' controls at '+w+'px')
     if(plot){
       await page.click('#labels .active button')
