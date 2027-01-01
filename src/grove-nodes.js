@@ -1,11 +1,12 @@
 import {shadowClearance,canopyShadow} from './tree-projection.js'
 import {corkRamp} from './tree-skin.js'
-import {MeshSSSNodeMaterial,Vector4,DoubleSide,CustomBlending,OneFactor,ZeroFactor,OneMinusSrcAlphaFactor} from 'three/webgpu'
-import {lightShadowMatrix,Fn,If,context,attribute,uniform,uniformArray,positionLocal,screenCoordinate,vec2,vec3,sin,fract,faceDirection,frontFacing,texture,diffuseColor,uv,normalLocal,normalView,normalViewGeometry,positionView,positionViewDirection,modelViewMatrix,modelWorldMatrix,positionWorld,normalWorld,reference,lightPosition,lightTargetPosition,float,vec4} from 'three/tsl'
+import {applyLeafTransmissionNode,leafOptics} from './transmission-node.js'
+import {MeshPhysicalNodeMaterial,Vector4,DoubleSide,CustomBlending,OneFactor,ZeroFactor,OneMinusSrcAlphaFactor} from 'three/webgpu'
+import {lightShadowMatrix,Fn,If,context,attribute,uniform,uniformArray,positionLocal,screenCoordinate,vec2,vec3,sin,fract,faceDirection,frontFacing,texture,diffuseColor,uv,normalLocal,normalViewGeometry,positionView,positionViewDirection,modelViewMatrix,modelWorldMatrix,positionWorld,normalWorld,reference,lightPosition,lightTargetPosition,float,vec4} from 'three/tsl'
 
 /** Pass as the material option with WebGPURenderer, including its WebGL backend. */
 export function matureMaterial(map,wind,eye,band){
-  const m=new MeshSSSNodeMaterial({vertexColors:true,side:DoubleSide,roughness:1})
+  const m=new MeshPhysicalNodeMaterial({vertexColors:true,side:DoubleSide,roughness:1})
   const base=attribute('base','vec4'),loose=attribute('loose','float')
   const air=uniform(wind),observer=uniform(eye),limits=uniform(band)
   const h=positionLocal.y.sub(base.y).max(0),t=air.w,phase=base.xz.dot(vec2(.17,.23))
@@ -21,7 +22,7 @@ export function matureMaterial(map,wind,eye,band){
   const oak=!far&&map.userData.summerOak,leaf=rind.z.greaterThan(0)
   if(oak)m.aoNode=leaf.select(rind.w.mul(.66).add(.085),m.aoNode)
   const onlyOak=oak&&map.userData.onlyOak
-  let canopy,bladeRelief,shadeBark,mask,centre,sprayCoverage
+  let canopy,bladeRelief,shadeBark,mask,centre,sprayCoverage,vein=0
   if(far){
     // Far normals come from the depth atlas, leaving the vertex
     // normal available for signed quad extents in the shadow pass.
@@ -330,6 +331,7 @@ export function matureMaterial(map,wind,eye,band){
     const small=loose.greaterThan(0).and(lamina.not())
     const blade=(oak?small.and(leaf.not()):small).select(close,0)
     const rib=field.r.sub(.502).abs().smoothstep(.009,.036).oneMinus().mul(field.g.mul(.72).oneMinus())
+    vein=blade.mul(rib)
     const pigment=tint.mul(vec3(1.7,1.3,.52).mul(blade).mul(rib).add(1))
     const opacity=onlyOak?float(1):field.b.smoothstep(.18,.48).oneMinus().mul(blade).oneMinus()
     let colour=wood.select(vec3(ao),onlyOak?tint:pigment)
@@ -382,11 +384,11 @@ export function matureMaterial(map,wind,eye,band){
   m.colorNode=vec4(pigment,transparentTarget.select(1,coverage))
   m.roughnessNode=lamina.select(frontFacing.select(passLight.w,underside.w),1)
   m.specularIntensityNode=lamina.select(frontFacing.select(.54,.14),loose.lessThanEqual(0).or(warm).select(0,1))
-  // The same light passes through the blade from either side.
-  m.thicknessPowerNode=float(4)
-  m.thicknessDistortionNode=float(0)
+  // Recover the upper pigment from either side and the linear transmission
+  // ratio from the packed swatch. Branches have zero blade area.
   const area=far?canopy:lamina.select(1,loose.abs().mul(4).min(1))
-  m.thicknessColorNode=diffuseColor.rgb.div(tint.max(.0001)).mul(passLight.rgb).mul(area)
+  const through=diffuseColor.rgb.div(tint.max(.0001)).mul(passLight.rgb).mul(Math.PI)
+  let pass=through.mul(area).mul(rind.w.saturate())
   if(oak){
     // Use the shadowed light supplied by the renderer. The same lobes
     // and transmission term are evaluated in the classic material.
@@ -397,36 +399,24 @@ export function matureMaterial(map,wind,eye,band){
     const dry=weathered.select(bladeRelief.a.smoothstep(.35,1).mul(.13),0)
     m.roughnessNode=leaf.select(face,dry.oneMinus().mul(onlyOak?1:m.roughnessNode))
     m.specularIntensityNode=leaf.select(intensity,dry.add(onlyOak?0:m.specularIntensityNode))
-    const upper=diffuseColor.rgb.div(tint.max(.0001))
     const thickness=rind.z.mul(lamina.select(bladeRelief.b.mul(1.72).add(1),bladeRelief.b.sub(bladeRelief.a.mul(.5)).mul(.56).add(.92)))
-    const through=upper.mul(passLight.rgb).mul(vec3(1.13,1.08,.56)).div(thickness.max(.1)).toVar()
+    pass=leaf.select(through.mul(vec3(...leafOptics.oak.reliefTint)).div(thickness.max(.1)),pass)
+    vein=leaf.and(lamina).select(bladeRelief.b,vein)
+  }
+  applyLeafTransmissionNode(m,{transmittance:pass,vein})
+  if(oak){
     const setup=m.setupLightingModel
-    m.thicknessColorNode=onlyOak?null:leaf.select(vec3(0),m.thicknessColorNode)
     m.setupLightingModel=function(builder){
       const model=setup.call(this,builder),direct=model.direct
       model.direct=function(input,builder){
-        const {lightDirection:L,lightColor,reflectedLight}=input
+        const {lightDirection:L,lightColor}=input
         const ray=modelViewMatrix.transpose().mul(vec4(L,0)).xyz.normalize()
         const openSky=vec3(ray.x.greaterThan(0).select(detail.x,detail.y),rind.y,
           ray.z.greaterThan(0).select(detail.z,detail.w))
         const beam=openSky.dot(ray.mul(ray)).smoothstep(.04,.86)
-        const lit=lightColor.mul(leaf.select(beam.mul(.81).add(.36),1)).toVar()
+        const lit=lightColor.mul(leaf.select(beam,1)).toVar()
         shadeBark(L,lit)
-        const back=normalView.dot(L).negate().saturate()
-        const forward=positionViewDirection.dot(L).negate().saturate().pow(4)
-        const scatter=through.mul(back.add(forward.mul(.72))).mul(lit)
-        reflectedLight.directDiffuse.addAssign(leaf.select(scatter,vec3(0)))
         direct.call(this,{...input,lightColor:lit},builder)
-      }
-      const indirect=model.indirectDiffuse
-      model.indirectDiffuse=function(builder){
-        indirect.call(this,builder)
-        for(const node of builder.lightsNode.getLightNodes(builder)){
-          if(!node.light?.isHemisphereLight)continue
-          const sky=normalWorld.dot(node.lightDirectionNode).mul(-.5).add(.5)
-          const light=sky.mix(node.groundColorNode,node.colorNode)
-          builder.context.reflectedLight.indirectDiffuse.addAssign(leaf.select(through.mul(.74).mul(light),vec3(0)))
-        }
       }
       return model
     }

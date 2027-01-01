@@ -5,6 +5,8 @@ import {Matrix3,ShaderChunk,ShaderLib,Triangle,Vector3} from 'three'
 import {shadowClearance,canopyShadow} from '../src/tree-projection.js'
 import {comparison,framing} from '../scripts/mature-distance.mjs'
 import {corkRamp} from '../src/tree-skin.js'
+import {leafOptics} from '../src/leaf-optics.js'
+import {projectedTransmission} from '../scripts/backlight.mjs'
 
 const V=Vector3,clamp=x=>Math.min(1,Math.max(0,x))
 function smooth(x){
@@ -154,7 +156,7 @@ export function raster({scene,camera,sun:source,mesh},height,side,far,receive,sc
       const beam=oak?light.x**2*(light.x>0?detail.getX(a):detail.getY(a))+
         light.z**2*(light.z>0?detail.getZ(a):detail.getW(a))+light.y**2*rind.getY(a):0
       const sunlit=clamp((beam-.04)/.82)
-      const flux=oak?.36+.81*sunlit**2*(3-2*sunlit):1
+      const flux=oak?sunlit**2*(3-2*sunlit):1
       const abx=uv.getX(b)-uv.getX(a),aby=uv.getY(b)-uv.getY(a)
       const acx=uv.getX(c)-uv.getX(a),acy=uv.getY(c)-uv.getY(a)
       const dx=Math.hypot(abx*cy-acx*by,aby*cy-acy*by)*width/Math.abs(det)
@@ -355,9 +357,9 @@ export function raster({scene,camera,sun:source,mesh},height,side,far,receive,sc
         direction.subVectors(eye,q).normalize()
         const incidence=Math.max(0,n.dot(light)),hemi=.5+.5*n.y
         // At unit roughness GGX reduces to a broad dielectric highlight.
-        const forward=leaf?Math.max(0,-direction.dot(light))**4:0
         const thickness=(u*rind.getZ(a)+v*rind.getZ(b)+w*rind.getZ(c))*(blade?1+1.72*vein:sprayDepth)
-        const scattering=oak?(Math.max(0,-n.dot(light))+.72*forward)/thickness:forward
+        const bladeArea=far?canopy:rind.getX(a)<-1.5?1:clamp(4*(u*loose.getX(a)+v*loose.getX(b)+w*loose.getX(c)))
+        const scattering=projectedTransmission(n.dot(light),n.dot(direction),direction.dot(light),vein)
         const glossy=leaf&&rind.getX(a)>-.5||farGloss
         let specular=glossy?.02/Math.max(.0001,incidence+Math.max(0,n.dot(direction))):0
         if(oak&&incidence>0){
@@ -375,10 +377,11 @@ export function raster({scene,camera,sun:source,mesh},height,side,far,receive,sc
           const bounce=fill.intensity/Math.PI*(soil[ch]+(sky[ch]-soil[ch])*hemi)*ao
           const direct=source.intensity/Math.PI*incidence*sun[ch]*visibilityAt
           const gain=far?1+(canopyShadow[ch]-1)*canopy:1
-          const diffuse=oak?.74*ao*fill.intensity*(sky[ch]+(soil[ch]-sky[ch])*hemi)/thickness:0
-          const through=(source.intensity*sun[ch]*visibilityAt*scattering+diffuse)*pass.getComponent(ch)*(oak?(ch===0?1.13:ch===1?1.08:.56):1)
           const surface=cavity+vein*(ch===0?1.37:ch===1?.68:.39)
-          shade[ch]=base*pigment*surface*(transmission*gain*(bounce+direct)+through)+direct*specular
+          const upper=base*pigment*surface*gain,albedo=upper*transmission
+          const filter=oak?leafOptics.oak.reliefTint[ch]/Math.max(.1,thickness):bladeArea*clamp(ambient)
+          const through=Math.min(clamp(1-albedo),upper*Math.PI*pass.getComponent(ch)*filter)
+          shade[ch]=albedo*(bounce+direct)+direct*specular+source.intensity*sun[ch]*visibilityAt*scattering*through
         }
         const rgb=display(...shade)
         for(let s=0;s<samples;s++){

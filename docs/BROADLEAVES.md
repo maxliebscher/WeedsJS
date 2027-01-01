@@ -131,6 +131,65 @@ Set `season` on the canopy at any time. Leaves change through the seasons and
 fall between autumn and winter. A bare winter canopy uses branch geometry in
 place of leaves.
 
+## Close views
+
+Move the camera to the outer branches. Set a small near clipping plane
+(for example, 0.01 m) and wait for `canopy.complete` to see fine wood.
+The renderer selects stems, buds and leaf stalks by distance to the shoot.
+Inside the crown, shaded shoots are shorter and carry small lateral sprays.
+Thicker wood changes direction gradually across living forks. The nearest
+beech leaves have rounded shoulders and a fringe of fine hairs. Lime and
+hornbeam keep their teeth. The back of a blade scatters more light and
+reflects less sun than its waxy upper face. At normal scale the fine stems
+fade out at roughly four metres. In dense stands the range contracts to
+fit whole sprays.
+The shadow pass keeps using the shoot pictures.
+
+`update` returns the same counts as `canopy.info`. `close` gives the number of
+arched and flat sprays. `twigTriangles` counts the local support tubes, shoots,
+stalks, buds and short lateral sprays. Those triangles are already in
+`triangles`. Main branches and their continuous tapered ends belong to the
+wood mesh. A normal distant view has zero local twig triangles.
+
+In the single-tree lab, these cameras follow the selected species and seed.
+The distance is in metres from the target. Wind defaults to zero in both
+views. Add `&wind=0.3` to check attachment in a breeze.
+
+| Query | View |
+| --- | --- |
+| [`?view=twig`](../lab/broadleaves.html?view=twig) | Outer shoot at 0.3 m |
+| [`?view=twig&distance=1`](../lab/broadleaves.html?view=twig&distance=1) | Same shoot at 1 m |
+| [`?view=limb&kind=beech`](../lab/broadleaves.html?view=limb&kind=beech) | Lower scaffold at 3 m |
+
+Use `kind=oak`, `beech`, `lime` or `hornbeam`. The limb cameras are composed
+for the first mature preset of each species. The lab moves to the target
+when the detailed tree arrives.
+
+From a source checkout, generate a comparison sheet without a renderer.
+
+```sh
+node --max-old-space-size=2500 scripts/canopy-close.mjs test-results/shoots.png
+```
+
+Rows follow the species order above. The columns show a shoot at 0.3 m
+and 1 m, a limb with the surrounding crown at 3 m, then the shoot from
+below at 0.75 m. Append `--context` to keep neighbouring foliage in the
+shoot views. The CPU preview uses the procedural meshes, leaf relief and
+crown light volume with an approximation of the daylight material. It
+omits the landscape and sky. With `--levels`, the camera stays still while
+the columns force blade detail for 0.3, 2 and 5 m. `test/canopy-light.test.mjs`
+also samples the shoot and tree atlases, comparing mean linear RGB on leaf
+surfaces at fixed exposure (not the coverage or brightness of a whole scene).
+
+Run `node --max-old-space-size=2500 scripts/canopy-branches.mjs` to check
+the 20 mature presets. Use `--lab` for the 17 planted forms or pass
+`oak beech lime hornbeam --lab` for all 37. The check measures bend
+per metre at each thickness, changes of heading across forks, living
+reach and twig clearance from wood at least 40 mm thick. It tests the
+growth skeleton, the drawn support segments and both the curved and
+simplified shoots. The collision check uses padded capsules around the
+resting axes. It excludes wind motion and individual leaf blades.
+
 ## Light and shadows
 
 `treeLight` takes `'day'` or `'evening'`, plus optional `reach`, `shadow` and
@@ -187,6 +246,12 @@ named result with your asset pipeline. Give the same results to `plantTrees`
 through its `prepared` loader. The loader can return a result directly or a
 promise. Missing results are grown by the workers.
 
+For previously baked trees, regenerate the tree records to include fine
+support wood, lateral growth and fitted leaf positions. Refresh lime trees
+for the new blade dimensions and regenerate shoot and distant tree pictures
+for all species to pick up the interpolated blade normals. The coarse opening
+data and bark can be reused.
+
 The preparation step is synchronous. Run it outside the render loop.
 
 ```js
@@ -219,7 +284,7 @@ The display and browser can still limit the refresh rate.
 
 ## Measured frames
 
-Whole frames of the tree demo at 2560 × 1440, WebGPU, Chrome, GeForce RTX 3080
+Baseline whole frames of the tree demo before the close changes at 2560 × 1440, WebGPU, Chrome, GeForce RTX 3080
 Laptop GPU, `?uncapped`, median of five seconds. They include grass, sky and shadows.
 
 | View | Median frame | Triangles |

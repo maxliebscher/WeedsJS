@@ -2,14 +2,16 @@ import {stream,tau} from '../random.js'
 import {habits,foliage,openGrown} from './habits.js'
 import {growFrame,thicken,settle,straighten} from './growth.js'
 import {frameOf,shootVariants,mergeShoots,variantCount} from './shoots.js'
-import {flexNodes,woodMesh} from './wood.js'
+import {flexNodes,woodMesh,finishTwigs} from './wood.js'
 import {lightVolume} from './volume.js'
+import {shootRadius} from './buds.js'
+import {fitSprays} from './sprays.js'
 
 export const packetCount=10240
 // Thinnest wood in metres, and shares of the full number of sides and rings.
 // loose is how far a coarse limb may cut its bends, in metres.
 export const woodLevels=[
-  {least:.0036,fine:.0012,blades:900,litter:1300,soil:[18,96]},
+  {tips:true,least:.0036,fine:.0012,blades:900,litter:1300,soil:[18,96]},
   {least:.006,sides:.48,rings:.46,loose:.0045,litter:1500,soil:[12,56]},
   {least:.0135,sides:.32,rings:.34,loose:.015,litter:700,soil:[6,28]},
   {least:.040,sides:.16,rings:.11,loose:.08,joined:false,litter:260,soil:[3,14]}
@@ -44,7 +46,7 @@ export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habi
   taper(nodes,habit.taper)
   flexNodes(nodes,frame.height,seed)
   const shoots=shootVariants(leaf,1)
-  const {packets,count}=dress(nodes,habit,seed,height,age)
+  const {packets,count,sockets}=dress(nodes,habit,seed,height,age,kind)
   // Twigs that carry nothing would hang in the air as bare wires.
   const kept=new Uint8Array(nodes.length)
   for(let i=nodes.length-1;i>=0;i--){
@@ -96,8 +98,22 @@ export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habi
     }while(mesh.index.length>3*3400&&factor<64)
     return mesh
   }
-  if(later)for(const i of [1,0])later(()=>wood(woodLevels[i]))
-  tree.wood=woodLevels.map((level,i)=>later&&i<2?null:wood(level))
+  tree.wood=[null,null,wood(woodLevels[2]),wood(woodLevels[3])]
+  // Refine in order, even if a loader asks for level zero first. No close
+  // geometry needs to be built or transferred for the opening view.
+  let middleWood,fineWood
+  const medium=()=>middleWood??=wood(woodLevels[1])
+  const fine=()=>{
+    if(!fineWood){
+      medium()
+      finishTwigs(nodes,kind,seed,height,habit.tip)
+      fineWood=wood(woodLevels[0])
+      sockets(fineWood)
+    }
+    return fineWood
+  }
+  if(later){later(medium);later(fine)}
+  else{tree.wood[1]=medium();tree.wood[0]=fine()}
   return tree
 }
 
@@ -169,7 +185,8 @@ function cloudSizes(nodes,indices,cell){
   return i=>sizes[groups.get(name(nodes[i])).id]
 }
 
-function dress(nodes,habit,seed,height,age){
+function dress(nodes,habit,seed,height,age,kind){
+  const radii=Array.from({length:variantCount},(_,v)=>shootRadius(kind,v))
   // A small tree has fewer shoots, not smaller leaves.
   const most=Math.round(packetCount*(.35+.65*age)*(habit.full??1)),full=1+.45*(1-age),few=(habit.full??1)**2 // A narrow crown has thin limbs with few tips each.
   const r=stream(seed+5),tips=[],sides=[],grow=stream(seed+17)
@@ -274,6 +291,7 @@ function dress(nodes,habit,seed,height,age){
   const foot=habit.sprouts?sprout(nodes,habit.sprouts,seed):[],room=most-foot.length
   const stride=Math.max(1,list.length/room),chosen=foot.map(i=>[i,0]),packets=new Float32Array(packetCount*12)
   for(let k=0;k<list.length&&chosen.length<most;k+=stride)chosen.push(list[Math.floor(k)])
+  const binding=new Uint32Array(chosen.length),alongBranch=new Float64Array(chosen.length)
   let count=0
   for(const [i,turn] of chosen){
     const n=nodes[i],p=nodes[n.parent],t=turn?r.range(.1,.95):n.ahead?.92:r.range(.35,.6)
@@ -287,14 +305,23 @@ function dress(nodes,habit,seed,height,age){
     const out=Math.hypot(d[0],d[2]),lay=1.25*Math.abs(d[1])
     if(out<lay){const a=out>.05?Math.atan2(d[2],d[0]):r()*tau;d[0]=lay*Math.cos(a);d[2]=lay*Math.sin(a)}
     const q=frameOf(d,[r.range(-.35,.35),1,r.range(-.35,.35)])
+    if(n.leafy)n.many=true
     n.leafy=true
     const scale=height/18*full*r.range(.84,1.14)*Math.min(1.08,Math.sqrt(stride))*(habit.large??1)*(n.sprout?r.range(.2,.34):turn?.88:n.ahead?.72:1)
     // New growth comes in groups, a limb at a time. Negative tint marks
     // the deeply shaded shoots at the foot of an old lime.
     const group=Math.sin(n.x*1.9+seed)*Math.sin(n.y*2.3+1)*Math.sin(n.z*2.1+2)
+    const variant=Math.floor(r()*variantCount)
+    // Keep this on the growth node. A worker can already have transferred
+    // the packed shoots by the time the fine branches are ready.
+    if(!n.cut||t>n.cut)n.neck=scale*radii[variant]
     packets.set([p.x+(n.x-p.x)*t,p.y+(n.y-p.y)*t,p.z+(n.z-p.z)*t,scale,...q,
-      Math.floor(r()*variantCount),n.phase,p.flex+(n.flex-p.flex)*t,n.sprout?-1:Math.min(1,Math.max(0,.5+.42*group+r.range(-.22,.22)))],12*count)
+      variant,n.phase,p.flex+(n.flex-p.flex)*t,n.sprout?-1:Math.min(1,Math.max(0,.5+.42*group+r.range(-.22,.22)))],12*count)
+    alongBranch[count]=t
     n.cut=Math.max(n.cut??0,t);count++
   }
-  return {packets:mergeShoots(packets,count),count}
+  // A fork can carry a spray partway along the moving internode. Keep
+  // its coordinate, even after the coarse packets have left the worker.
+  const sockets=wood=>fitSprays(nodes,kind,wood,packets,binding,chosen,alongBranch,height)
+  return {packets:mergeShoots(packets,count,binding),count,sockets}
 }

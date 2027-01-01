@@ -22,6 +22,7 @@
     "tsl"
   ],
   "main": "./src/field.js",
+  "types": "./src/field.d.ts",
   "exports": {
     ".": "./src/field.js",
     "./grass": "./src/grass.js",
@@ -41,6 +42,14 @@
     "./coat": "./src/coat.js",
     "./arches": "./src/arches.js",
     "./cards": "./src/cards.js",
+    "./transmission": {
+      "types": "./src/transmission.d.ts",
+      "default": "./src/transmission.js"
+    },
+    "./transmission-node": {
+      "types": "./src/transmission-node.d.ts",
+      "default": "./src/transmission-node.js"
+    },
     "./canopy": {
       "types": "./src/canopy/index.d.ts",
       "default": "./src/canopy/index.js"

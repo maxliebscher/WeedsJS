@@ -40,6 +40,7 @@ test('the runtime entry and its types expose the same documented planting and li
     'seedsOf','oakSeeds','limeSeeds','beechSeeds','hornbeamSeeds'].sort().join(' ')
   assert.ok(Object.keys(api).sort().join(' ')===supported&&names.join(' ')===supported)
   assert.ok(!/growCanopy|createCanopy|heightAt|GrownTree/.test(types))
+  assert.ok(/twigTriangles: number/.test(types))
   assert.ok(Object.values(api.seedsOf).every(a=>a.length===5&&new Set(a).size===5))
   const profile=api.treeLight('evening')
   assert.ok(profile.sun.castShadow&&profile.sky.isHemisphereLight&&profile.exposure===api.lights.evening.exposure)
@@ -60,6 +61,8 @@ test('the package worker transfers real tree data and both fine levels into an a
     assert.ok(tree.count>0&&tree.wood[2].index.length>0&&tree.packets.byteLength>0)
     tree.wood[1]=messages[1].late;tree.wood[0]=messages[2].late
     assert.ok(tree.wood.every(w=>w.index.length>0&&w.position.length>0))
+    assert.ok(tree.wood[0].twigs instanceof Float32Array&&tree.wood[0].twigs.byteLength>0)
+    assert.ok(tree.wood[0].spurs instanceof Float32Array&&!tree.wood[1].spurs)
     receiver.onmessage({data:{id:6,job:'preview',kind}})
     const {bark,cork,pictures}=messages[3].result
     const saved=new Map([['tree '+kind+' '+seed+' 18 age '+age,tree],['bark beech',bark],['cork',cork],['pictures beech',pictures]])
@@ -72,7 +75,11 @@ test('the package worker transfers real tree data and both fine levels into an a
     camera.position.set(0,2,100);camera.lookAt(0,5,0)
     const info=stand.update(camera,0,{x:0,z:0},1440)
     assert.ok(info===stand.info&&stand.near>0)
-    assert.ok(info.draws>0&&info.triangles+info.shadowTriangles<=12000)
+    assert.ok(info.draws>0&&info.triangles+info.shadowTriangles<=12000&&info.twigTriangles===0)
+    const p=tree.packets
+    camera.position.set(p[0],p[1]+.28,p[2]+.32);camera.lookAt(p[0],p[1],p[2])
+    const close=stand.update(camera,0,{x:0,z:0},1440)
+    assert.ok(close.twigTriangles>0&&close.twigTriangles<close.triangles)
     stand.dispose()
 
     // The short-lived view has the same public controls without completion.

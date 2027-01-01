@@ -6,6 +6,7 @@ import {crownLight,sampleShoot} from './crown-light.js'
 import {frames,leafyFrame,panicle,seedBall,detailedForm,strandLength} from './mature.js'
 import {storeSlopes,oakShootColour,oakRind} from './oak-shoot.js'
 import {paintBlades} from './mature-close.js'
+import {leafOptics} from './leaf-optics.js'
 
 // Each tile carries bark in its first half and shoot projections below.
 export const tile=1024
@@ -483,6 +484,9 @@ function bake(tree,frame,pixels,stride,ox,oy,maps,light,{fill,coverage,far},midd
     groups.push(patch)
   }
   const farTint=new Color(...(woodForm.farTint??[1,1,1])).multiply(new Color(...far))
+  // The flat projection lacks summer oak's directional shoot visibility.
+  // Match its average shade now that sheltered shoots get no direct sun.
+  if(woodForm.summerOak)farTint.multiplyScalar(leafOptics.oak.summerProjection)
   // A distant canopy has no individual front or back faces. Average
   // both sides in open sky and let filtered light reach the interior.
   const exposed=new Color().fromArray(tree.surface.back).lerp(new Color(1,1,1),.5)

@@ -436,7 +436,10 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const light=animal?mix(.76,1,crown):shoulder?bulb.select(.96,access):underground?kind.greaterThan(9.5).select(.998,access):access
   const finish=shoulder?bulb.select(wet.mul(.52).add(.156),film):underground?kind.greaterThan(9.5).select(wet.mul(.52).add(.156),film):film
   const glossFade=grainFilter?max(far.mul(.68),grainFilter.mul(.81)):far.mul(.68)
-  m.surface(thin,mix(light,.86,ear),far.mul(.36),finish.mul(float(1).sub(glossFade)),skin)
+  let tissue=kind.equal(1).or(kind.equal(2)).or(kind.equal(3)).or(kind.equal(9))
+  if(maize)tissue=tissue.or(kind.equal(6))
+  m.surface(animal?0:tissue.select(thin,0),mix(light,.86,ear),far.mul(.36),finish.mul(float(1).sub(glossFade)),
+    {u,species:name,skin,petal:kind.equal(3),evergreen:profile.evergreen,vein:rib.mul(filter).mul(uv.z)})
   m.fieldNode=maps(u,gust.mul(wind),vigor,push,wet,stress,age)
   return m
 }

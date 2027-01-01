@@ -1,5 +1,8 @@
 import {stream,tau} from '../random.js'
-import {cross,unit} from './shoots.js'
+import {habits} from './habits.js'
+import {crownInterior,exposureOf} from './sprays.js'
+import {avoidWood,bendLimit,bendSpan,lengthOf,headingDot,solidWood,contact} from './clearance.js'
+import {cross,unit,frameOf,variantCount} from './shoots.js'
 
 // Sweep a round section along every branch and root, then draw the heavy ones
 // out onto one common surface, so that bark runs from the stem into limbs and
@@ -181,6 +184,7 @@ function simplify(pts,loose,joint=0){
     // Keep the rings where a limb grows out of its parent.
     let far=l>Math.max(.5,loose*90)||a.s<joint&&l>.12?loose*2:0
     for(let k=from+1;k<i&&far<=loose;k++){
+      if(pts[k].fork){far=loose*2;break}
       const e=sub(pts[k].p,a.p),t=(e[0]*d[0]+e[1]*d[1]+e[2]*d[2])/l
       far=Math.max(far,Math.sqrt(Math.max(0,e[0]*e[0]+e[1]*e[1]+e[2]*e[2]-t*t)),2*Math.abs(pts[k].r-a.r-(b.r-a.r)*t/l))
     }
@@ -200,7 +204,7 @@ function stations(nodes,line,parent,least,rings){
     for(let k=0;k<count;k++){
       const t=k/count,f=(w,x,y,z)=>.5*(2*x+(y-w)*t+(2*w-5*x+4*y-z)*t*t+(3*x-w-3*y+z)*t*t*t)
       pts.push({p:[f(a.x,b.x,c.x,d.x),f(a.y,b.y,c.y,d.y),f(a.z,b.z,c.z,d.z)],r:rb+(c.radius-rb)*t,
-        s:along+t*length,flex:b.flex+(c.flex-b.flex)*t,phase:c.phase})
+        fork:!least&&!k&&(b.spur||b.kids.length>1&&b.radius<.022),s:along+t*length,flex:b.flex+(c.flex-b.flex)*t,phase:c.phase})
     }
     along+=length
     if(i===line.length-2)pts.push({p:[c.x,c.y,c.z],r:c.radius*(c.dead?.8:.35),s:along,flex:c.flex,phase:c.phase})
@@ -255,8 +259,308 @@ function grassAt(seed,count,height,R,stem,{position,normal,uv,bough,graft,index}
   }
 }
 
-export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1,rings=1,loose=0,fine=0,joined=true,blades=0,litter=0,soil=[12,56]}={}){
+// No daughter, bud or leaf can move along the interior of a bare run.
+// A series of small turns can otherwise turn the limb all the way back
+// on itself, even when every individual joint meets the curvature limit.
+function bareRuns(nodes,line,visit,min=.43){
+  let start=0,length=0
+  for(let i=1;i<line.length;i++){
+    const a=nodes[line[i-1]],b=nodes[line[i]]
+    length+=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)
+    if(b.kids.length===1&&!b.leafy)continue
+    if(!b.dead&&length>min){
+      const p=nodes[line[start]]
+      visit(start,i,length,Math.hypot(b.x-p.x,b.y-p.y,b.z-p.z),nodes[line[start+1]].radius)
+    }
+    start=i;length=0
+  }
+}
+
+function easeHooks(nodes,line){
+  bareRuns(nodes,line,(i,j,length,chord,r)=>{
+    if(j-i<3||length<.75||r<.006||r>.036||length<=1.25*chord)return
+    const a=nodes[line[i]],b=nodes[line[j]]
+    const pull=Math.min(.68,2*(length/Math.max(.001,chord)-1.25))
+    for(let k=i+1;k<j;k++){
+      const n=nodes[line[k]],t=(k-i)/(j-i)
+      n.x+=pull*(a.x+(b.x-a.x)*t-n.x)
+      n.y+=pull*(a.y+(b.y-a.y)*t-n.y)
+      n.z+=pull*(a.z+(b.z-a.z)*t-n.z)
+    }
+  })
+}
+
+// Limit change in heading per metre. A thick limb distributes its bend
+// over many internodes. Preserve the trunk, forks on the trunk and all
+// terminal anchors. Intermediate sprays are rebound after fitting.
+function easeLimbs(nodes,kind,height){
+  const limit=bendLimit[kind]
+  for(const {line,parent} of branches(nodes)){
+    if(line.length<2||nodes[line[1]].dead||nodes[line[1]].sprout)continue
+    const n=line.length-1,at=i=>nodes[line[i]]
+    // A softened scaffold can move a fork far from its old position.
+    // Carry the change out along the daughter to avoid stretching its
+    // first internode into a long straight rod.
+    if(parent)for(let k=1;k<=n;k++){
+      const a=at(k-1),b=at(k)
+      if(b.ahead||b.dead)break
+      const length=lengthOf(a,b),cap=Math.max(.31,.41*height/18)
+      if(length<=cap)break
+      const s=cap/length
+      b.x=a.x+(b.x-a.x)*s;b.y=a.y+(b.y-a.y)*s;b.z=a.z+(b.z-a.z)*s
+    }
+    if(parent)easeHooks(nodes,line)
+    // The crown envelope lets occasional tips run ahead. Below the
+    // exposed rim, replace that allowance with a short growth unit.
+    const tip=at(n),base=at(n-1)
+    if(tip.leafy&&!tip.dead&&tip.radius<.004){
+      const target=(.13+.2*exposureOf(tip)+.05*Math.abs(tip.dx))*Math.min(1,height/12)
+      const length=lengthOf(base,tip)
+      if(length>target){
+        const trim=crownInterior(tip,height)*(1-target/length)
+        tip.x+=(base.x-tip.x)*trim;tip.y+=(base.y-tip.y)*trim;tip.z+=(base.z-tip.z)*trim
+      }
+    }
+    // Light-seeking terminal wood on a pendant branch bends up, without
+    // pulling the leafy end away from its original resting point.
+    const lift=parent&&at(1).radius>.025&&n>=7&&!at(n).dead&&Math.max(...line.map(i=>nodes[i].y))-at(n).y>.62
+    if(n===1)continue
+    if(lift){
+      const low=at(n).y
+      if(at(n-1).y>low-.02){
+        const span=Math.min(6,n-2),start=at(n-span).y
+        for(let i=1;i<span;i++){
+          const p=at(n-i)
+          const t=i/span
+          p.y=Math.max(.35,low+(start-low)*t*t-.19*Math.sin(Math.PI*t))
+        }
+      }
+    }
+    let start=0
+    while(start<n&&!at(start+1).order)start++
+    const pull=(i,a,b,t,k)=>{
+      const p=at(i)
+      p.x+=k*(a.x+(b.x-a.x)*t-p.x)
+      p.y+=k*(a.y+(b.y-a.y)*t-p.y)
+      p.z+=k*(a.z+(b.z-a.z)*t-p.z)
+      if(lift&&i===n-1)p.y=Math.min(p.y,at(n).y-.003)
+    }
+    for(let pass=0;pass<192;pass++){
+      let changed=false
+      for(let j=start+1;j<n;j++){
+        const i=pass%2?n+start-j:j,a=at(i-1),b=at(i),c=at(i+1)
+        if(c.dead)continue
+        const u=lengthOf(a,b),v=lengthOf(b,c)
+        if(u*v<1e-10)continue
+        const cos=headingDot(a,b,b,c)/(u*v),max=Math.min(.59,(u+v)*.5*limit/b.radius)
+        if(cos>=Math.cos(max))continue
+        const strength=Math.min(.92,1.26*(1-max/Math.acos(Math.max(-1,cos))))
+        pull(i,a,c,.5,strength)
+        if(strength>.0005)changed=true
+      }
+      // A sequence of small turns can make a hairpin across several
+      // living forks. Test overlapping lengths of the same continuation.
+      if(pass<12)for(let i=start;i<n-1;i++){
+        const a=at(i),b=at(i+1),u=lengthOf(a,b),span=bendSpan(b.radius)
+        let arc=u
+        for(let j=i+2;j<=n;j++){
+          const c=at(j-1),d=at(j),v=lengthOf(c,d)
+          arc+=v
+          if(arc>span||d.dead)break
+          if(arc<=1.21*lengthOf(a,d)&&headingDot(a,b,c,d)>=-.36*u*v)continue
+          for(let k=i+1;k<j;k++)pull(k,a,d,(k-i)/(j-i),.11)
+          changed=true
+          break
+        }
+      }
+      if(!changed)break
+    }
+  }
+}
+
+// The radius used during growth is a load estimate. Resolve the last few
+// millimetres after choosing all shoot positions and the coarser meshes.
+export const diameterMM={oak:[2,4],beech:[1.5,3],lime:[1.5,3],hornbeam:[1.4,2.6]}
+
+export function finishTwigs(nodes,kind,seed,height=18,baseTip=habits[kind].tip){
+  const [lo,hi]=diameterMM[kind],r=stream(seed+851),active=[0]
+  for(let i=0;i<active.length;i++){
+    const n=nodes[active[i]],p=nodes[n.parent]
+    if(n.dead&&p){
+      // A broken spur stops a few diameters outside its collar.
+      const d=Math.hypot(n.x-p.x,n.y-p.y,n.z-p.z)||1
+      const t=Math.min(1,(p.radius+n.radius*r.range(1.35,2.7))/d)
+      n.x=p.x+(n.x-p.x)*t;n.y=p.y+(n.y-p.y)*t;n.z=p.z+(n.z-p.z)*t
+      n.flex=p.flex+(n.flex-p.flex)*t;n.kids=[]
+    }else if(!n.kids.length&&p&&n.cut){
+      // Undo the display allowance on the coarse tip. Keep the same socket
+      // and the same wind weight as the last packet, even on a side shoot.
+      const t=n.cut/Math.min(1,n.cut+.03)
+      n.x=p.x+(n.x-p.x)*t;n.y=p.y+(n.y-p.y)*t;n.z=p.z+(n.z-p.z)*t
+      n.flex=p.flex+(n.flex-p.flex)*n.cut
+      const vigour=.72*r()+.28*Math.min(1,Math.max(0,n.light))
+      // The new shoot must fit the wood it grows out of. Leave a small
+      // shoulder for the annual scar, with more taper on vigorous shoots.
+      const base=Math.max(lo,2000*n.neck)
+      n.radius=(base+Math.max(0,hi-base)*vigour*.21)*.0005
+    }else for(const k of n.kids)active.push(k)
+  }
+  // Accumulate sapwood area back from the buds, with a little taper even
+  // on a straight run. Preserve the existing cross sections at major forks.
+  for(let i=active.length-1;i>0;i--){
+    const n=nodes[active[i]]
+    if(!n.kids.length||n.radius>=.012)continue
+    let area=0
+    for(const k of n.kids){
+      const c=nodes[k],l=Math.hypot(c.x-n.x,c.y-n.y,c.z-n.z)
+      area+=(c.radius+.00084*l)**2
+    }
+    const t=Math.max(0,(n.radius-.004)/.008)
+    n.radius+=(Math.min(n.radius,Math.sqrt(area))-n.radius)*(1-t*t*(3-2*t))
+  }
+  easeLimbs(nodes,kind,height)
+  // Recheck the same elastic-similarity ceiling as tree.js on the
+  // remaining live reach, after the last internode has been trimmed.
+  const reach=new Float32Array(nodes.length)
+  for(let i=active.length-1;i>0;i--){
+    const j=active[i],n=nodes[j],p=nodes[n.parent]
+    if(n.dead)continue
+    if(n.order)n.radius=Math.min(n.radius,baseTip+.0115*reach[j]**1.5)
+    reach[n.parent]=Math.max(reach[n.parent],reach[j]+lengthOf(p,n))
+  }
+  avoidWood(nodes,kind,branches(nodes))
+}
+
+// On fine supports insert the intervening buds. The axis sags between
+// its real sockets, then rises to the light. The short zigzag reverses
+// at alternate buds. Keep the unbent segment next to a solid surface.
+function internodes(nodes,line,thin,wood){
+  const first=nodes[line[1]],dynamic=first.radius<thin
+  // A basal shoot emerges from a buried root alongside the stem.
+  // Extend its first above-ground direction down into the soil. Keep
+  // every above-ground ring and leaf socket at the same place.
+  if(first.sprout&&line.length>2&&line[0]===0){
+    const b=nodes[line[2]],t=(first.y+.015)/Math.max(.01,b.y-first.y)
+    const start={...first,x:first.x+t*(first.x-b.x),y:-.015,z:first.z+t*(first.z-b.z)}
+    return [nodes.push(start)-1,...line.slice(1)]
+  }
+  if(first.dead||first.sprout)return line
+  const path=[line[0]]
+  for(let i=1;i<line.length;i++){
+    const j=line[i],a=nodes[line[i-1]],b=nodes[j],l=lengthOf(a,b)
+    const step=dynamic?.165:b.radius<thin?.26:.42
+    const fixed=b.leafy&&(b.kids.length||b.many)
+    if(!fixed&&b.radius<.019&&l>step&&!wood.fixed[j]){
+      const n=Math.min(9,Math.ceil(l/step)),dx=b.x-a.x,dz=b.z-a.z
+      const w=i===1?Math.min(a.radius,1.12*b.radius,dynamic?(thin+b.radius)*.5:Infinity):a.radius
+      const sag=dynamic?0:Math.min(.042,l*.026),stride=l/n
+      const sway=dynamic?0:Math.min(.011,stride*.042)*Math.min(1,.005/b.radius)
+      const reach=w+sag+sway
+      if(!wood.nearby(a,b,reach).some(v=>contact(a,b,v,reach))){
+        const angle=Math.atan2(dz,dx)+Math.PI*.5+.32*Math.sin(j)
+        for(let k=1;k<n;k++){
+          const t=k/n,side=(k%2?1:-1)*sway*Math.cos(j*.81)
+          const joint={x:a.x+dx*t+Math.cos(angle)*side,z:a.z+dz*t+Math.sin(angle)*side,
+            y:a.y+(b.y-a.y)*t-sag*Math.sin(Math.PI*t),phase:b.phase,flex:a.flex+(b.flex-a.flex)*t,
+            radius:w+(b.radius-w)*t,kids:[j],spur:true}
+          path.push(nodes.length)
+          nodes.push(joint)
+        }
+      }
+    }
+    path.push(j)
+  }
+  if(dynamic)bow(nodes,path,wood)
+  return path
+}
+
+// Bend a whole run under the weight of the spray. Intervening buds
+// include the original growth nodes as well as inserted rings. Only move
+// free buds between the two attachments. The parent and tip stay fixed.
+function bow(nodes,path,wood){
+  bareRuns(nodes,path,(i,end,length,chord)=>{
+    if(end-i<2||chord<.92*length)return
+    const start=nodes[path[i]],tip=nodes[path[end]],phase=path[end]*2.399
+    const d=unit([tip.x-start.x,tip.y-start.y,tip.z-start.z])
+    const side=unit(cross(d,[.37*Math.cos(phase),1,.37*Math.sin(phase)]))
+    const sag=Math.min(.048,.061*length)*(1-d[1]*d[1])
+    const next=[start]
+    let along=0
+    for(let k=i+1;k<end;k++){
+      const n=nodes[path[k]],step=lengthOf(nodes[path[k-1]],n)
+      along+=step
+      // A secondary flush can sit partway along the last segment.
+      if(k===end-1&&tip.leafy&&(tip.kids.length||tip.many)){next.push(n);continue}
+      const pitch=Math.min(.009,Math.min(step,lengthOf(n,nodes[path[k+1]]))*.065)
+      const w=((k-i)%2?1:-1)*pitch*(.85+.15*Math.sin(path[k]))
+      next.push({...n,x:n.x+side[0]*w,z:n.z+side[2]*w,
+        y:n.y+side[1]*w-sag*Math.sin(Math.PI*along/length)})
+    }
+    next.push(tip)
+    for(let k=1;k<next.length;k++){
+      const a=next[k-1],b=next[k],r=b.radius
+      for(const v of wood.nearby(a,b,r))if(contact(a,b,v,r))return
+    }
+    // Include both neighbouring internodes at a junction between runs.
+    // Use the strictest bend limit on these fine additions.
+    const at=k=>next[k-i]??nodes[path[k]]
+    for(let k=Math.max(1,i);k<=Math.min(path.length-2,end);k++){
+      const a=at(k-1),b=at(k),c=at(k+1),u=lengthOf(a,b),v=lengthOf(b,c)
+      const limit=Math.min(.59,.5*(u+v)*bendLimit.beech/b.radius)
+      if(headingDot(a,b,b,c)<Math.cos(limit)*u*v)return
+    }
+    for(let k=i+1;k<end;k++)nodes[path[k]]=next[k-i]
+  },.18)
+}
+
+// Break long bare runs with alternating side shoots, always originating
+// on an actual ring, including on an otherwise solitary upright whip.
+function laterals(nodes,line,seed,out,spacing=.43){
+  const tip=nodes[line.at(-1)]
+  if(!tip.leafy||tip.sprout||tip.dead)return
+  bareRuns(nodes,line,(i,end,length,chord,radius)=>{
+    const start=nodes[line[i]],last=nodes[line[end]],dy=last.y-start.y
+    const whip=last===tip&&chord>=.60&&dy>=.68*chord
+    if(!whip&&radius>.022)return
+    const r=stream(seed+1061+line[end]*971),n=Math.min(end-i-1,Math.floor(length/(whip?.36:spacing)))
+    let angle=whip?r()*tau:Math.atan2(last.z-start.z,last.x-start.x)+Math.PI/2
+    for(let k=1;k<=n;k++){
+      const a=nodes[line[i+Math.round((end-i)*k/(n+1))]]
+      a.spur=true
+      angle+=Math.PI+r.range(-.55,.55)
+      const q=frameOf([Math.cos(angle),r.range(.03,.54),Math.sin(angle)],[0,1,.05])
+      out.push(a.x,a.y,a.z,r.range(.64,.88),...q,variantCount,a.phase,a.flex,r())
+    }
+  },spacing)
+}
+
+// A branch drawn as bark must reach a leafy end even where the fine
+// lateral draw has faded. Finish it with a triangular section at every
+// remaining node. Only whole side twigs may be dropped as a unit.
+function takeTwigs(nodes,line,parent,thin,out,ends){
+  let i=1
+  while(i<line.length&&nodes[line[i]].radius>=thin)i++
+  if(i===line.length)return line
+  if(i>1){
+    const pts=stations(nodes,line.slice(i-1),null,0,1)
+    pts.at(-1).r=nodes[line.at(-1)].radius
+    const a=pts[0],d=unit(sub(a.p,pts[1].p))
+    a.p=a.p.map((x,j)=>x+d[j]*a.r)
+    ends.push({pts,extension:true})
+    return line.slice(0,i)
+  }
+  for(let k=1;k<line.length;k++){
+    const a=nodes[line[k-1]],b=nodes[line[k]],w=k===1&&parent?Math.min(a.radius,1.12*b.radius):a.radius
+    out.push(a.x,a.y,a.z,w,b.x,b.y,b.z,b.radius,b.phase,a.flex,b.flex,k===1?1-line.length:0)
+  }
+  return []
+}
+
+export function woodMesh({nodes,seed,flute=0,burls:knots=1},{tips=false,least=.0035,sides=1,rings=1,loose=0,fine=0,joined=true,blades=0,litter=0,soil=[12,56]}={}){
   const R=nodes[0].radius,position=[],normal=[],uv=[],bough=[],graft=[],index=[],lines=[]
+  const twigs=[],spurs=[],ends=[]
+  // Extra bud points belong to this mesh only.
+  const joints=tips?nodes.slice():nodes,wood=tips?solidWood(nodes):null
   for(const {line,parent} of branches(nodes)){
     // Twigs high up are cut a little sooner.
     const start=nodes[line[0]],child=nodes[line[1]??line[0]]
@@ -264,8 +568,13 @@ export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1
     // their stems through the middle level even when twigs aloft disappear.
     const cutoff=child.sprout&&least<.04?.0025:fine?least*(1+Math.min(.5,Math.max(0,start.y-3)*.1)):least
     const thin=parent?cutoff:Math.min(cutoff,.65*child.radius)
-    if(child.radius<thin)continue
-    let pts=stations(nodes,line,parent,thin,rings)
+    const path=tips&&line.length>1?internodes(joints,line,thin,wood):line
+    if(tips)laterals(joints,path,seed,spurs,child.radius<thin?.32:.43)
+    const run=tips?takeTwigs(joints,path,parent,thin,twigs,ends):line
+    if(child.radius<thin||run.length<2)continue
+    const broken=tips&&joints[run.at(-1)].dead
+    let pts=stations(joints,run,parent,tips?0:thin,rings)
+    if(tips)pts.at(-1).r=joints[run.at(-1)].radius*(broken?.84:1)
     if(pts.length<2)continue
     if(!parent){
       // Close rings where the stem widens into the ground.
@@ -284,8 +593,9 @@ export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1
     const low=Math.min(...pts.map(q=>q.p[1])),error=Math.max(loose,fine*Math.max(1.5,low-2))
     if(loose)pts=simplify(pts,loose*(parent?1:.4))
     else if(fine&&parent)pts=simplify(pts,error*1.7,parent.radius*1.8)
-    lines.push({pts,error,parent,trunk:!parent,heavy:pts[Math.min(2,pts.length-1)].r>.02})
+    lines.push({pts,error,parent,broken,trunk:!parent,heavy:pts[Math.min(2,pts.length-1)].r>.02})
   }
+  for(const end of ends)lines.push(end)
   const stem=y=>{
     const pts=lines[0].pts,i=Math.max(1,pts.findIndex(q=>q.p[1]>=y)),a=pts[i-1].p,b=pts[i].p
     const t=Math.max(0,Math.min(1,(y-a[1])/Math.max(1e-6,b[1]-a[1])))
@@ -322,10 +632,10 @@ export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1
     const size=root?(stemRepeat-1)/stemRepeat:1
     return {turn,uv:[turn/tau*stemRepeat*size,(a.v+(b.v-a.v)*t)/2*size]}
   }
-  lines.forEach(({pts,error=0,parent,trunk,heavy,root},id)=>{
+  lines.forEach(({pts,error=0,parent,trunk,heavy,root,broken,extension},id)=>{
     const thick=Math.max(...pts.slice(1,4).map(q=>q.r)),collar=parent?.radius??0
     const enough=error?Math.ceil(Math.PI/Math.sqrt(2*Math.min(.5,error/thick))):99
-    const n=trunk?Math.max(14,Math.round(88*sides)):Math.max(3,Math.min(enough,Math.round(Math.min(52,2.6+60*Math.sqrt(thick)*(thick>.1?1.25:.62))*sides)))
+    const n=extension?3:trunk?Math.max(14,Math.round(88*sides)):Math.max(3,Math.min(enough,Math.round(Math.min(52,2.6+60*Math.sqrt(thick)*(thick>.1?1.25:.62))*sides)))
     // Bark is coarse on the stem and finer on the limbs.
     const repeat=trunk?Math.max(2,Math.round(tau*thick*.85)):Math.max(1,Math.round(tau*thick*(root?.62:1.45))),w=n+1,first=position.length/3,solved=new Uint8Array(pts.length*w)
     const grown=!trunk&&heavy&&skin&&stemRings.length>1&&(root||lines[0].nodes?.has(parent))
@@ -339,8 +649,8 @@ export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1
       if(trunk)stemRings.push({p:q.p,T,X,Z,v})
       if(grown&&side===null)side=stemChart(pts[Math.min(3,pts.length-1)].p,null,root).turn
       const joint=skin&&heavy&&q.r>.012
-      const room=trunk||root?Infinity:collar*.62+Math.max(0,q.s)*.75
-      const swell=trunk||root||joint?1:1+.55*Math.exp(-Math.max(0,q.s-collar*.75)/(1.5*thick+.01))
+      const room=trunk||root||extension?Infinity:collar*.62+Math.max(0,q.s)*.75
+      const swell=trunk||root||joint||extension?1:1+.55*Math.exp(-Math.max(0,q.s-collar*.75)/(1.5*thick+.01))
       for(let j=0;j<=n;j++){
         const a=j/n*tau,c=Math.cos(a),s=Math.sin(a),o=[X[0]*c+Z[0]*s,X[1]*c+Z[1]*s,X[2]*c+Z[2]*s]
         let radius=Math.min(room,q.r*swell),seam=0,g=o,share=0
@@ -371,6 +681,10 @@ export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1
           }
         }
         const at=P(radius)
+        if(broken&&i===pts.length-1){
+          const chip=q.r*(.1*Math.sin(5*a+seed)+.18*Math.cos(3*a+.5))
+          for(let k=0;k<3;k++)at[k]+=T[k]*chip
+        }
         position.push(...at)
         if(grown&&share>0){
           // Level ground would stretch the chart of an upright stem.
@@ -380,7 +694,7 @@ export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1
           // the stem. Where the two meet, no pattern can repeat.
           const t=Math.max(0,Math.min(1,1.25-at[1]/(4.2*R)))
           graft.push(j/n*(repeat-1),v/2*(repeat-1)/repeat,t*t*(3-2*t))
-        }else graft.push(j/n*repeat,v/2,0)
+        }else graft.push(j/n*repeat,v/2,broken&&i?-.4:0)
         normal.push(...g);uv.push(j/n*repeat,v/2);bough.push(q.phase,q.flex,root&&q.p[1]>.05?Math.max(q.r,.25):q.r,seam)
       }
       if(i)for(let j=0;j<n;j++){
@@ -388,6 +702,16 @@ export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1
         index.push(a,b,a+1,a+1,b,b+1)
       }
     })
+    if(broken){
+      // Duplicate the rim so the fracture has a crisp edge and a flat normal.
+      const q=pts.at(-1),T=unit(sub(q.p,pts.at(-2).p)),base=position.length/3
+      for(let j=0;j<n;j++){
+        const a=3*(first+(pts.length-1)*w+j)
+        position.push(position[a],position[a+1],position[a+2]);normal.push(...T)
+        uv.push(j/n,1);graft.push(0,0,-.4);bough.push(q.phase,q.flex,q.r,0)
+        if(j>=2)index.push(base,base+j,base+j-1)
+      }
+    }
     // Smooth normals from the rings where nothing joins. The seam agrees.
     const P=(i,j)=>{const k=3*(first+i*w+((j%n)+n)%n);return [position[k],position[k+1],position[k+2]]}
     for(let i=0;i<pts.length;i++)for(let j=0;j<=n;j++){
@@ -402,6 +726,6 @@ export function woodMesh({nodes,seed,flute=0,burls:knots=1},{least=.0035,sides=1
   soilAt(R,stem,ground,...soil,{position,normal,uv,bough,graft,index})
   if(blades)grassAt(seed,blades,ground,R,stem(0),{position,normal,uv,bough,graft,index})
   if(litter)litterAt(seed,litter,nodes,stem(0),ground,{position,normal,uv,bough,graft,index})
-  return {position:new Float32Array(position),normal:new Float32Array(normal),uv:new Float32Array(uv),
+  return {...tips&&{twigs:new Float32Array(twigs),spurs:new Float32Array(spurs)},position:new Float32Array(position),normal:new Float32Array(normal),uv:new Float32Array(uv),
     bough:new Float32Array(bough),graft:new Float32Array(graft),index:new Uint32Array(index)}
 }

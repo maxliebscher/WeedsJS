@@ -274,6 +274,7 @@ function prepare(w,i){
   w.dayShade=quality>0&&(quality===2||collection==='crops'&&['vineyard','potato','beet','sunflower','maize'].includes(species[i])||
     collection==='margin'&&borderView())
   const options={heightAt,quality,seed,contacts,castShadow:w.dayShade,...tuning.placement(i)}
+  if(bench&&query.get('translucency')==='0')options.translucency=0
   if(query.has('leaves')&&collection==='crops'&&['maize','tobacco'].includes(species[i]))options.leafSeparation=true
   if(collection==='crops'&&options.cultivation==='tramlines'&&!horizonTest)options.extent=10.6
   if(horizonTest)Object.assign(options,{extent:512,distance:52})

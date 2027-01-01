@@ -1,3 +1,4 @@
+import {leafFinish} from './lamina.js'
 import {slots,leafSlots,variantCount,cross,unit} from './shoots.js'
 import {bladeShape,twigShape} from './blades.js'
 
@@ -26,7 +27,7 @@ const turn=(d,o,x,y,z)=>{
 
 /** Corners of every element of a variant in shoot space, with its normals. */
 export function shootMesh({data},leaf,variant){
-  const blade=bladeShape(leaf.outline,2),position=[],normal=[],meta=[],index=[]
+  const blade=bladeShape(leaf.outline,2,leaf.cordate),position=[],normal=[],meta=[],index=[]
   for(let i=0;i<slots;i++){
     const e=12*(variant*slots+i),stem=i>=leafSlots,s=stem?twigShape:blade,L=data[e+8],W=data[e+9],curl=stem?0:data[e+10],at=position.length/3
     if(!L)continue
@@ -34,7 +35,7 @@ export function shootMesh({data},leaf,variant){
       const x=s.p[j],y=s.p[j+1],z=s.p[j+2]
       const p=turn(data,e+4,x*W/2,y*L,z*W*.18-y*y*L*.32*curl)
       position.push(p[0]+data[e],p[1]+data[e+1],p[2]+data[e+2])
-      normal.push(...unit(turn(data,e+4,-.5*x,.64*y*curl,1)));meta.push(data[e+11],stem?1:0)
+      normal.push(...unit(turn(data,e+4,-leafFinish.slope*x,.64*y*curl,1)));meta.push(data[e+11],stem?1:0)
     }
     for(const k of s.index)index.push(k+at)
   }
@@ -102,7 +103,7 @@ export function shootPictures(shoots,leaf,{size=tile,fine=2,rows=[0,pictureRows]
   const width=columns*size,height=(rows[1]-rows[0])*size
   const a=new Uint8Array(width*height*4),b=new Uint8Array(width*height*4),n=size*fine,depth=new Float32Array(n*n),own=new Int32Array(n*n),bare=new Uint8Array(n*n)
   for(let i=0;i<a.length;i+=4)a[i]=a[i+1]=a[i+2]=128
-  const sums=new Float32Array(8)
+  const sums=new Float32Array(8),normals=new Float32Array(3*n*n)
   meshes.forEach((m,variant)=>views.forEach((v,k)=>{
     const at=variant*viewCount+k,row=Math.floor(at/columns)
     if(row<rows[0]||row>=rows[1])return
@@ -126,7 +127,11 @@ export function shootPictures(shoots,leaf,{size=tile,fine=2,rows=[0,pictureRows]
         if(s<0||t<0||s+t>1)continue
         const z=q[A+2]*(1-s-t)+q[B+2]*s+q[C+2]*t,j=y*n+x
         if(stem)bare[j]=1
-        if(z>depth[j]){depth[j]=z;own[j]=m.index[i]}
+        if(z>depth[j]){
+          depth[j]=z;own[j]=m.index[i]
+          // Using just vertex A turns a whole facet into one mirror.
+          for(let k=0;k<3;k++)normals[3*j+k]=m.normal[A+k]*(1-s-t)+m.normal[B+k]*s+m.normal[C+k]*t
+        }
       }
     }
     const ox=at%columns*size,oy=(row-rows[0])*size
@@ -136,7 +141,7 @@ export function shootPictures(shoots,leaf,{size=tile,fine=2,rows=[0,pictureRows]
         const j=(y*fine+Math.floor(f/fine))*n+x*fine+f%fine,o=own[j]
         sums[6]+=bare[j]
         if(o<0)continue
-        for(let c=0;c<3;c++)sums[c]+=m.normal[3*o+c]
+        for(let c=0;c<3;c++)sums[c]+=normals[3*j+c]
         sums[3]+=m.meta[2*o];sums[4]+=m.meta[2*o+1];sums[5]+=depth[j]*.5+.5;sums[7]++
       }
       if(!sums[7])continue

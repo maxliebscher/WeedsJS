@@ -266,6 +266,15 @@ function bladeMaterial(style, profile, u, distance){
   const nxz=mix(normalXZ,slope.negate(),smoothstep(.85,6.8,d).mul(.84)).sub(slope.mul(.26)).sub(sweepBias.mul(1.15))
   const continuous=mix(nxz,slope.mul(-.81),coverMix)
   mat.normalNode=normalize(centroid(transformNormalToView(vec3(continuous.x,.81,continuous.y))))
+  if(u.translucency){
+    // The light coming through a ribbon sees its actual inclination.
+    // Cross the width with the tangent of the bent arc. The averaged
+    // ground normal above is only for reflected canopy light.
+    const horizontal=face.mul(cos(angle))
+    const vertical=dot(face,dir).mul(sin(angle)).negate()
+    const blade=vec3(horizontal.x,vertical,horizontal.y)
+    mat.bladeNormalNode=normalize(centroid(transformNormalToView(blade)))
+  }
 
   // Per-tuft pigment and occlusion, never a baked light direction.
   const patch=info.z.add(age.mul(lawn?.045:.115)).saturate()
@@ -294,11 +303,13 @@ function bladeMaterial(style, profile, u, distance){
   const rib=float(1).sub(smoothstep(.015,.16,abs(uv.x)))
   const fold=uv.x.mul(.22).add(rib.mul(.18)).add(abs(uv.x).pow(4).mul(.12))
   // Average the fine rib and edge when they cover less than a few pixels.
-  const filtered=mix(fold,.04,smoothstep(.26,1.05,fwidth(uv.x)))
+  const blur=smoothstep(.26,1.05,fwidth(uv.x))
+  const filtered=mix(fold,.04,blur)
   mat.colorNode=centroid(albedo).mul(art?1:filtered.mul(uv.y).add(1))
   const thin=mix(t.mul(t),.46,canopy).mul(lawn?.30:art?.49:.98).mul(mix(1,.17,trimmed)).mul(mix(.92,.67,far)).add(.08)
   mat.surface(thin.mul(float(1).sub(coverMix)).mul(float(1).sub(u.stress.mul(.34))),
-    mix(openness.mul(.78).add(.22),1,coverMix),coverMix,wet.mul(float(1).sub(far.mul(.73))))
+    mix(openness.mul(.78).add(.22),1,coverMix),coverMix,wet.mul(float(1).sub(far.mul(.73))),
+    {u,species:style,vein:art?null:rib.mul(blur.oneMinus()).mul(uv.y)})
   mat.fieldNode=maps(u,gust.mul(pressure),patch,push,wet,u.stress,u.ripe)
   return mat
 }
@@ -311,7 +322,7 @@ export function createGrass(options={}){
   const {
     heightAt=()=>0, seed=713, style=0, quality=1, extent=18, densityAt=()=>1, heightScaleAt,
     windExposureAt, pigmentAt, shadeAt, growthNode, growth=1, cutHeight,
-    receiveShadow=true, density=1, windDirection=[.93,.36], distance=22
+    receiveShadow=true, castShadow=false, density=1, windDirection=[.93,.36], distance=22
   }=options
   const name=typeof style==='number'?Object.keys(grassProfiles)[style]:style
   if(!Object.hasOwn(grassProfiles,name)) throw new RangeError('Unknown grass style')
@@ -412,6 +423,7 @@ export function createGrass(options={}){
     const mesh=new T.Mesh(g,material)
     identifyPlant(mesh,name)
     mesh.receiveShadow=receiveShadow
+    mesh.castShadow=castShadow
     mesh.raycast=()=>{} // The GPU deforms a template. Pick the host terrain instead.
     mesh.visible=false
     if(!wide||level<0)group.add(mesh)

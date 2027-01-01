@@ -6,22 +6,8 @@ import {oakShootColour} from './oak-shoot.js'
 import {summerCrown} from './oak-growth.js'
 import {stemBase,oakBole} from './trunk-flare.js'
 
-// Authored sRGB swatches in upper, lower, transmitted order. Thickness
-// is a design choice in micrometres. Winter has no leaf surface to draw.
-const foliage={
-  linden:{microns:190,
-    spring:[0x799439,0x90a958,0x697510],summer:[0x445b21,0x536835,0x394609],autumn:[0xa67a27,0xb78d42,0x6e590b]},
-  horseChestnut:{microns:240,
-    spring:[0x709342,0x86a55f,0x59690e],summer:[0x425929,0x526940,0x33410f],autumn:[0xa37228,0xb38945,0x69530e]},
-  plane:{microns:210,
-    spring:[0x788e3f,0x8ca45e,0x626e0c],summer:[0x506829,0x60753f,0x46540c],autumn:[0xa8782d,0xb68b4c,0x755d11]},
-  oak:{microns:290,
-    spring:[0x788d39,0x8da358,0x4d570c],summer:[0x485d20,0x596c35,0x39450a],autumn:[0xa9732b,0xb58a45,0x5b470c]},
-  birch:{microns:130,
-    spring:[0x7b923c,0x8ca460,0x6f7c11],summer:[0x425720,0x536638,0x45500b],autumn:[0xaa8421,0xb99440,0x806e08]},
-  beech:{microns:155,
-    spring:[0x72903e,0x88a65b,0x687818],summer:[0x49612e,0x5b7044,0x424f12],autumn:[0xac762d,0xbc8b50,0x775c12]}
-}
+import {leafOptics as foliage} from './leaf-optics.js'
+import {unit} from './seed.js'
 
 // Widths sampled along one side of the midrib. Lengths in metres.
 const oval = [0,.34,.57,.72,.84,.91,.98,1,.98,.93,.84,.71,.55,.31,0]
@@ -46,8 +32,8 @@ export const matureForms=Object.fromEntries(Object.entries(presets).map(([k,v])=
 
 // Instances carry the upper albedo. Ratios preserve each shoot's tint
 // on the reverse side and in transmitted light without another vertex stream.
-function leafMaterial(profile,season,green){
-  const palette=foliage[profile]??foliage.linden
+function leafMaterial(profile,season,green,translucency){
+  const palette=foliage[profile]?.microns?foliage[profile]:foliage.linden
   const bare=season==='winter'
   const [face,back,pass]=bare?[0xffffff,0xffffff,0]:palette[season]
   const upper=new Color(face)
@@ -55,7 +41,7 @@ function leafMaterial(profile,season,green){
     const c=new Color(swatch)
     return [c.r/upper.r,c.g/upper.g,c.b/upper.b]
   }
-  const reverse=ratio(back),through=ratio(pass)
+  const reverse=ratio(back),through=ratio(pass).map(v=>v*translucency)
   // An explicit colour replaces the pigment, keeping the profile's finish.
   if(green!==undefined&&!bare)upper.setHex(green)
   const transmitted=upper.r*through[0]+upper.g*through[1]+upper.b*through[2]
@@ -619,13 +605,14 @@ function spray(f,r,season,variant){
   return {position,color,index,woodIndices:armIndices+petioles.length,blades}
 }
 
-export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(age/70),season='summer',shape='natural',wind=[0,0],neighbours=[],rootOffsets,moss=1,lift=0,form={}}={}){
+export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(age/70),season='summer',shape='natural',wind=[0,0],neighbours=[],rootOffsets,moss=1,lift=0,form={},translucency=1}={}){
+  unit(translucency,'translucency')
   const history=stream(seed)
   history() // independent of the first draw used for lean
   const registered=matureForms[kind],profile=form.profile??registered?.profile
   const base=presets[registered?.profile]
   const supplied=key=>form[key]!==undefined||registered?.[key]!==base?.[key]
-  if(profile!==undefined&&!Object.hasOwn(foliage,profile))throw new RangeError('Unknown mature profile')
+  if(profile!==undefined&&!foliage[profile]?.microns)throw new RangeError('Unknown mature profile')
   const f={history:Math.floor(5*history()),...registered,...form,profile,height,age,moss:Number(moss),rootOffsets,lift}, r=stream(seed)
   f.grainPhase=stream(seed+3191)()*27
   if(!(lift>=0&&lift<=height*.44&&f.moss>=0&&f.moss<=1)||rootOffsets&&(
@@ -647,7 +634,7 @@ export function growMatureTree(kind='linden',{seed=1,age=70,height=18*Math.sqrt(
     (f.strand!==undefined&&(f.strand<.35||f.strand>3))||f.tiers<0||f.tiers>1||
     f.floor<0||f.floor>=1||f.leader>1)throw new RangeError('Invalid growth parameters')
   const custom=supplied('green')||profile===undefined
-  const {upper,surface,energyScale}=leafMaterial(profile,season,custom?f.green:undefined)
+  const {upper,surface,energyScale}=leafMaterial(profile,season,custom?f.green:undefined,translucency)
   f.summerOak=kind==='oak'&&profile==='oak'&&season==='summer'&&f.mantle&&
     !f.strand&&!f.arms&&!f.tiers&&!(f.fingers>1)&&!supplied('outline')
   f.dense=season==='summer'&&!custom&&profile!=='horseChestnut'

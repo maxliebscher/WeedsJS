@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- See tapered shoots, petioles, buds and annual scars when you come close to a broadleaf. Leaves are folded, with raised veins and a waxy upper face. Open a shoot or limb with [the close cameras](docs/BROADLEAVES.md#close-views). `CanopyInfo.twigTriangles` reports the extra geometry.
+- Give foliage shadowed backlight in WebGL and WebGPU. Set `translucency` from 0 to 1, use the [host helpers](docs/API.md#leaf-transmission) or compare [ten plants](lab/backlight.html).
+- Fix black or missing foliage in WebGPU lab builds that loaded Three's shader nodes twice. The build now rejects duplicate copies.
 - Grow oaks, beeches, limes and hornbeams with `weedsjs/canopy`: closed crowns with real gaps, split bark, roots in raised soil, fallen leaves, any age and season. Wood resolves to single leaves near the eye and to a picture of the whole tree far away. Runs on WebGPU and its WebGL 2 backend. See [options and costs](docs/BROADLEAVES.md) and the [tree page](lab/broadleaves.html).
 - Grow six mature broadleaves with seasonal foliage, pruning, root offsets and responses to wind and neighbouring crowns. Export shared twig meshes or place trees in a WebGL2 or WebGPU grove.
 - Inspect continuous root collars, fluted trunks, branch joints and curved leaves in the [tree lab](lab/mature.html). The grove shares a bounded pool of detailed shoots within eight metres.

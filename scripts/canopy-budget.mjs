@@ -163,7 +163,7 @@ function treesIn(list,camera,options,cache,sun,fill){
   if(submitted!==info.triangles||shadow!==info.shadowTriangles)throw new Error('Draw ranges disagree with the canopy counters')
   const screens=fill?fillOf(stand,camera,data):undefined
   stand.dispose()
-  return {levels,wood,leaves,screens,covered:info.covered,cards:2*info.shoots,impostors:2*info.far,colour:info.triangles,shadow}
+  return {levels,wood,leaves,twigTriangles:info.twigTriangles,screens,covered:info.covered,cards:2*info.shoots,impostors:2*info.far,colour:info.triangles,shadow}
 }
 
 export function budget(scene,cache=new Map(),fill=false){

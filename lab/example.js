@@ -59,6 +59,7 @@ sun.shadow.bias=-.0002
 sun.shadow.autoUpdate=false
 // The only scene-specific input is terrain and a footprint mask.
 const options={
+  translucency:query.has('bench')&&query.get('translucency')==='0'?0:1,
   extent:6, seed:144, heightAt, quality,
   densityAt:(x,z)=>blocks.some(([a,b,w])=>Math.abs(x-a)<w/2&&Math.abs(z-b)<.33)?0:1
 }

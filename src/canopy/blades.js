@@ -7,38 +7,54 @@ export function outlineAt(outline,t){
 }
 // Lobes point towards the tip, by this share of the length at full width.
 export const slant=t=>.36*t*(1-t)
+// The lime midrib starts inside the outline. Below the widest part
+// one basal lobe reaches almost twice as far back as the other.
+export const sinus=.16,shortEar=.08
+export const limeY=(t,side)=>side>0?t+shortEar*(1-t)**3:t
+export const limeNotch=a=>sinus*Math.max(0,1-a/.42)**2
 // One blade: x across in half widths, y along, z lifted by the fold.
-export function bladeShape(outline,fine=1){
+export function bladeShape(outline,fine=1,cordate=false){
   const p=[],index=[],rows=fine*(outline.length-1)
   for(let i=0;i<=rows;i++){
     const t=i/rows,w=outlineAt(outline,t),y=t+slant(t)*w
-    p.push(-w,y,w, 0,t,0, w,y,w)
+    if(cordate){
+      p.push(-w,t-sinus,w, 0,t*(1-sinus),0, w,limeY(t,1)-sinus,w)
+    }else p.push(-w,y,w, 0,t,0, w,y,w)
     if(i){const a=3*i;index.push(a-3,a-2,a, a-2,a+1,a, a-2,a-1,a+1, a-1,a+2,a+1)}
+  }
+  // Fill the inside arcs, from each ear back to the petiole.
+  if(cordate)for(const side of [-1,1]){
+    let prev=side<0?0:2
+    for(let j=1;j<6;j++){
+      const a=.42*(1-j/6),i=p.length/3
+      p.push(side*a,limeNotch(a)*(side>0?.5:1)+(side>0?shortEar:0)-sinus,a)
+      index.push(1,prev,i);prev=i
+    }
   }
   return {p,index}
 }
-// The least mesh around a blade. The outline is cut from it per pixel, so
-// the lobes stay round at any distance. Rows carry the fold and the arch.
-export function hullShape(outline,rows){
-  const half=t=>{
-    let w=.1
-    for(let i=0;i<=60;i++)w=Math.max(w,outlineAt(outline,i/60)*1.04-1.35*Math.abs(i/60-t))
-    return w
-  }
+// Envelopes of the cutout for both levels, sampled across both sides,
+// seeds and the whole near fade. Half widths at eighths for the curved
+// surface, then base, shoulder height, shoulder width and tip for the flat.
+// Mixed stands share the same mesh so the bounds must fit every species.
+const envelopes={
+  oak:     [[.24,.54,.75,.95,.97,1.06,1.10,1.04,.72],[.38,.64,1.25,.66]],
+  beech:   [[.39,.82,1,1.09,1.12,1.12,.93,.61,.10],[.74,.62,1.33,.23]],
+  hornbeam:[[.34,.89,1.07,1.11,1.11,1.04,.71,.29,.08],[.89,.56,1.21,.08]],
+  lime:    [[.77,1.01,1.11,1.12,1.09,1.02,.87,.68,.12],[1.04,.64,1.12,.39]]
+}
+export function hullShape(kinds,rows){
   const p=[],index=[]
-  if(rows)for(let i=0;i<=rows;i++){
-    const t=i/rows,w=half(t)
-    p.push(-w,t,w, 0,t,0, w,t,w)
-    if(i){const a=3*i;index.push(a-3,a-2,a, a-2,a+1,a, a-2,a-1,a+1, a-1,a+2,a+1)}
-  }else{
-    let best=null
-    for(let m=.3;m<.8;m+=.02)for(let a=.05;a<1.1;a+=.05)for(let b=.1;b<.95;b+=.05){
-      let c=1.02
-      for(let i=0;i<=60;i++){const t=i/60,w=outlineAt(outline,t)*1.03;c=Math.max(c,t<m?(w-a*(1-t/m))/(t/m||1):(w-b*(t-m)/(1-m))/((1-t)/(1-m)||1e-3))}
-      const size=m*(a+c)+(1-m)*(b+c)
-      if(c<1.4&&(!best||size<best.size))best={size,m,a,b,c}
+  if(rows){
+    const bounds=kinds.map(k=>envelopes[k][0])
+    for(let i=0;i<=rows;i++){
+      const t=i/rows,j=Math.min(7,Math.floor(t*8)),u=t*8-j
+      const w=Math.max(...bounds.map(a=>a[j]+(a[j+1]-a[j])*u))
+      p.push(-w,t,w, 0,t,0, w,t,w)
+      if(i){const a=3*i;index.push(a-3,a-2,a, a-2,a+1,a, a-2,a-1,a+1, a-1,a+2,a+1)}
     }
-    const {m,a,b,c}=best
+  }else{
+    const [a,m,c,b]=kinds.length===1?envelopes[kinds[0]][1]:[1.07,.72,1.12,.67]
     p.push(-a,0,a,a,0,a,-c,m,.5,c,m,.5,-b,1,b,b,1,b);index.push(0,1,2,1,3,2,2,3,4,3,5,4)
   }
   return {p,index}

@@ -6,6 +6,7 @@ import {plantBatch} from '../src/canopy/plant.js'
 import {treeName} from '../src/canopy/prepare.js'
 import {unzip} from './packed.js'
 import {showOpening} from './opening.js'
+import {detailView,inspect} from './close-view.js'
 import {measuring,passTimes,showPasses} from './pass-times.js'
 import {createParkland,land} from './parkland.js'
 import {createRidge} from './ridge.js'
@@ -27,6 +28,8 @@ const form=document.querySelector('form'),status=document.querySelector('output'
 // A direct wood link uses the packed beech preset. An explicit species wins.
 if(query.get('scene')==='wood'&&!query.has('kind'))query.set('kind','beech')
 for(const field of form.elements)if(field.name&&query.has(field.name))field.value=query.get(field.name)
+const inspection=['twig','limb'].includes(query.get('view'))?query.get('view'):null
+if(inspection&&!query.has('wind'))form.elements.wind.value='0'
 const value=name=>form.elements[name].value,num=(k,d)=>query.has(k)?Number(query.get(k)):d
 // Only fetch the fixed seed when it can be used. Keep it compressed in the
 // demo and let a failed or unsupported decompression fall back to growth.
@@ -134,6 +137,12 @@ async function plant(){
   await next.complete
   if(mine!==turn)return
   marks.detail=performance.now()
+  if(inspection&&where==='one'){
+    const initial=inspection==='limb'?3:.3,d=num('distance',initial)
+    const distance=Number.isFinite(d)?Math.min(8,Math.max(.15,d)):initial
+    const shot=detailView(next.trees[0],inspection,list[0],distance)
+    inspect(camera,controls,shot,num('fov',shot.fov));dirty=true
+  }
   if(where==='wood'){
     const more=deeper(list);park.settle(more)
     const wood=await plantTrees(more,{...detail(where,true),prepared:key=>shared.get(key),season:Number(value('season')),stage:{renderer,scene,camera,drawFrame}})
@@ -160,6 +169,7 @@ function light(){
   horizon?.light(park.light);preview?.light(park.light)
 }
 function look(){
+  if(inspection){controls.minDistance=1.5;controls.maxPolarAngle=1.75;camera.near=.1;camera.fov=num('fov',46);camera.updateProjectionMatrix()}
   const v=value('scene')==='one'&&value('light')==='evening'?[29,1.7,17,0,7.4,0]:views[value('scene')]
   camera.position.set(num('x',v[0]),0,num('z',v[2]));controls.target.set(num('lx',v[3]),num('ly',v[4])+park.heightAt(num('lx',v[3]),num('lz',v[5])),num('lz',v[5]))
   camera.position.y=park.heightAt(camera.position.x,camera.position.z)+num('y',v[1]);controls.update()
@@ -193,6 +203,8 @@ function counts(near,background,shadow){
   }
   const grass=park.grassCounts(),bed=park.litterCounts(),redraw=shadow.autoUpdate||shadow.needsUpdate
   show('near-',near.draws,near.triangles)
+  document.getElementById('twig-counts').hidden=!near.twigTriangles&&!inspection
+  document.getElementById('twig-triangles').textContent=(near.twigTriangles??0).toLocaleString('en')
   const back=key=>(background?.[key]??0)+(horizon?.info[key]??0)
   show('far-',back('draws'),back('triangles'))
   show('grass-',grass.draws,grass.triangles)

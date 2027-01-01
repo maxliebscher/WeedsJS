@@ -7,6 +7,8 @@ import {overlap} from './grove-range.js'
 import {matureLevels,tile,coverageMips} from './mature-distance.js'
 import {oakHeight,oakAspect} from './tree-skin.js'
 import {closeSprays} from './mature-close.js'
+import {leafOptics,patchLeafShader} from './transmission.js'
+import {unit} from './seed.js'
 
 const hashGLSL=`
       float sampleAt(vec2 xy){
@@ -297,6 +299,7 @@ ${hashGLSL}      `)
           vec4 blade=textureGrad(baked,coord,dFdx(vMapUv),dFdy(vMapUv));
           float detailAt=(1.-smoothstep(3.,7.,rangeAt))*smoothstep(.75,1.,blade.a);
           float rib=(1.-smoothstep(.009,.036,abs(blade.r-.502)))*(1.-.72*blade.g);
+          weedsVein=detailAt*rib;
           diffuseColor.rgb*=1.+detailAt*rib*vec3(1.7,1.3,.52);
           diffuseColor.a*=mix(1.,smoothstep(.18,.48,blade.b),detailAt);
         }
@@ -348,12 +351,15 @@ ${rangeGLSL}
       vec4 underside=leafSwatch[slot],passLight=leafSwatch[slot+1];
       float bladeArea=vStem.w< -1.5?1.:min(1.,abs(layer)*4.);
       if(layer<0.)bladeArea*=clamp(field.a*2.-1.,0.,1.);
-      vec3 transmitted=diffuseColor.rgb*passLight.rgb*bladeArea;
+      // The atlas stores ratios divided by pi. Undo that normalization
+      // before the shared direct-light function applies it once.
+      vec3 transmitted=diffuseColor.rgb*passLight.rgb*PI*bladeArea*min(1.,vSky);
       #ifdef TREE_OAK
         bool sunLeaf=vOffset.y>0.;
         if(sunLeaf){
           float thickness=vOffset.y*(vStem.w< -1.5?1.+1.72*field.b:.92+.56*field.b);
-          transmitted=diffuseColor.rgb*passLight.rgb*vec3(1.13,1.08,.56)/thickness;
+          transmitted=diffuseColor.rgb*passLight.rgb*PI*vec3(${leafOptics.oak.reliefTint.join(',')})/max(.1,thickness);
+          if(vStem.w< -1.5)weedsVein=field.b;
         }
       #endif
       if(!gl_FrontFacing&&(layer>0.||vStem.w< -1.5))diffuseColor.rgb*=underside.rgb;`)
@@ -398,7 +404,7 @@ ${rangeGLSL}
         }
       #endif
       else if(layer<=0.||vStem.w<-.5){material.specularColor=material.specularColorBlended=vec3(0.);material.specularF90=0.;}`)
-    .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,',`
+    patchLeafShader(s,{pass:'transmitted',before:`
       #ifdef TREE_OAK
         if(vOffset.y<0.&&rangeAt<14.){
           vec3 L=directLight.direction;
@@ -410,18 +416,10 @@ ${rangeGLSL}
           vec3 ray=normalize((vec4(directLight.direction,0.)*modelViewMatrix).xyz);
           vec3 openSky=vec3(ray.x>0.?vDetail.x:vDetail.y,vOffset.x,ray.z>0.?vDetail.z:vDetail.w);
           float beam=dot(openSky,ray*ray);
-          directLight.color*=.36+.81*smoothstep(.04,.86,beam);
-          float back=saturate(-dot(normal,directLight.direction));
-          float forward=pow(saturate(-dot(geometryViewDir,directLight.direction)),4.);
-          reflectedLight.directDiffuse+=directLight.color*transmitted*(back+.72*forward);
-        }else
+          directLight.color*=smoothstep(.04,.86,beam);
+        }
       #endif
-        reflectedLight.directDiffuse+=directLight.color*transmitted*pow(saturate(-dot(geometryViewDir,directLight.direction)),4.);
-      RE_Direct( directLight,`).replace('irradiance += getHemisphereLightIrradiance',`
-      #ifdef TREE_OAK
-        if(sunLeaf)reflectedLight.indirectDiffuse+=transmitted*.74*getHemisphereLightIrradiance( hemisphereLights[ i ], -geometryNormal );
-      #endif
-      irradiance += getHemisphereLightIrradiance`))
+    `})
   }
   return m
 }
@@ -445,7 +443,8 @@ function filterSprays(tree,mipmaps,columns,i){
 
 // Static placements share one index buffer per range, across all species.
 // Only the visible index runs are recopied when a tree crosses a boundary.
-export function createMatureGrove(trees,places,{reach:fixed,material=classic,maxTextureSize=2048}={}){
+export function createMatureGrove(trees,places,{reach:fixed,material=classic,maxTextureSize=2048,translucency=1}={}){
+  unit(translucency,'translucency')
   const reach=fixed===undefined?[32,110]:fixed
   if(!trees.length||!places.length||reach.length!==2||!(reach[0]>0&&reach[1]>reach[0]))throw new RangeError('Expected trees, placements and two rising distances')
   if(!reach.every(Number.isFinite)||reach[1]>=1e9||!Number.isInteger(maxTextureSize)||maxTextureSize<2048||
@@ -511,7 +510,7 @@ export function createMatureGrove(trees,places,{reach:fixed,material=classic,max
   // blades and cards share a palette without another vertex buffer.
   far.userData.leaves=map.userData.leaves=trees.flatMap(({surface:s})=>[
     new T.Vector4(...s.back,s.backRoughness),
-    new T.Vector4(...s.through.map(channel=>channel/Math.PI),s.roughness)
+    new T.Vector4(...s.through.map(channel=>channel*translucency/Math.PI),s.roughness)
   ])
   far.userData.bare=map.userData.bare=trees.some(tree=>!tree.leafCount)
   map.userData.summerOak=trees.some(tree=>frames.get(tree).woodForm.summerOak)
