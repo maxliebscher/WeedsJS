@@ -176,7 +176,10 @@ and 1 m, a limb with the surrounding crown at 3 m, then the shoot from
 below at 0.75 m. Append `--context` to keep neighbouring foliage in the
 shoot views. The CPU preview uses the procedural meshes, leaf relief and
 crown light volume with an approximation of the daylight material. It
-omits the landscape and sky.
+omits the landscape and sky. With `--levels`, the camera stays still while
+the columns force blade detail for 0.3, 2 and 5 m. `test/canopy-light.test.mjs`
+also samples the shoot and tree atlases, comparing mean linear RGB on leaf
+surfaces at fixed exposure (not the coverage or brightness of a whole scene).
 
 Run `node --max-old-space-size=2500 scripts/canopy-branches.mjs` to check
 the 20 mature presets. Use `--lab` for the 17 planted forms or pass
@@ -244,8 +247,10 @@ through its `prepared` loader. The loader can return a result directly or a
 promise. Missing results are grown by the workers.
 
 For previously baked trees, regenerate the tree records to include fine
-support wood, lateral growth and fitted leaf positions. The coarse opening data, bark, shoot
-pictures and distant tree pictures can be reused.
+support wood, lateral growth and fitted leaf positions. Refresh lime trees
+for the new blade dimensions and regenerate shoot and distant tree pictures
+for all species to pick up the interpolated blade normals. The coarse opening
+data and bark can be reused.
 
 The preparation step is synchronous. Run it outside the render loop.
 

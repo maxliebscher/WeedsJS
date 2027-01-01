@@ -1,5 +1,5 @@
 import {stream} from '../random.js'
-import {outlineAt} from './blades.js'
+import {outlineAt,limeNotch,sinus,shortEar} from './blades.js'
 
 // Each lobe has its own centre and two unequal radii. Round its union
 // with the tapering blade so that the bays do not become saw teeth.
@@ -19,7 +19,9 @@ function oakWidth(t){
 }
 // The waxy upper face carries a highlight. On the lower face most
 // light comes through the green tissue instead of reflecting off it.
-export const leafFinish={backMix:.65,backRough:.86,backSpec:.065,faceSpec:.64,softSpec:.23,softRough:.115}
+export const leafFinish={backMix:.65,backRough:.86,backSpec:.018,faceSpec:.64,softSpec:.16,softRough:.115,
+  fresh:[.69,1.14,.55],sky:.009,rim:.04,crown:.08,baseSpec:.012,glintStart:.945,f90:.12,
+  slope:.34,blur:.06,filtered:.99,backFiltered:.97,overlap:.02}
 export const leafType={oak:0,beech:1,lime:2,hornbeam:3}
 export const closeOutline=(f,kind,t)=>kind==='oak'?oakWidth(t):outlineAt(f.outline,t)
 
@@ -44,6 +46,11 @@ export function margin(f,kind,x,y,h,refine=1){
   const teeth=1-Math.abs(2*fract(y*27+.18*Math.sin(y*61+turn)+turn)-1)
   const ripple=Math.sin(23*y+3*turn+side*2)*.034+Math.sin(39*y+turn)*.017
   const bite=h>.84&&side===(h>.92?1:-1)?Math.sqrt(Math.max(0,1-((y-.23-.56*fract(17.3*h))/.039)**2))*.171:0
+  if(kind==='lime'){
+    const shift=shortEar*smooth(x/.42)*(1-y)**3
+    const outer=outlineAt(f.outline,y-shift)*(1+ripple-teeth*tooth)-a-bite
+    return Math.min(outer,(y-shift-limeNotch(a))*2)
+  }
   const blade=width*(1+ripple-teeth*tooth)
   if(kind==='oak'||!refine)return blade-bite-a
   // Round off the root and tip of serrated blades without dulling the teeth.
@@ -121,8 +128,8 @@ export function veinChart(kind){
         const [to,,a,b]=lobes[k]
         reach=a+b;rise=Math.min(.18,.033+.20*to);base=to-rise+.075*reach
       }else if(kind==='lime'){
-        base=[.01,.018,.036,.19,.405,.627][k]
-        rise=[.15,.33,.52,.52,.42,.33][k]
+        base=sinus+[.00,.012,.032,.184,.38,.56][k]
+        rise=[-.05,.12,.32,.36,.32,.28][k]
       }
       base+=r.range(-.012,.012)
       const curve=r.range(-.027,.023),point=t=>[side*reach*t,base+rise*(.72*t+.28*t*t)+Math.sin(Math.PI*t)*curve]
@@ -139,7 +146,8 @@ export function veinChart(kind){
       }
     }
   }
-  for(let i=0;i<24;i++)line([0,i/24],[0,(i+1)/24],2.96-.087*i,1-.012*i)
+  const start=kind==='lime'?sinus:0,at=i=>start+(1-start)*i/24
+  for(let i=0;i<24;i++)line([0,at(i)],[0,at(i+1)],2.96-.087*i,1-.012*i)
   // A few faded haloes and brown pinpricks. A second coordinate in the
   // shader moves these between leaves without shifting the veins.
   for(let j=0;j<28;j++){
@@ -161,4 +169,22 @@ export function veinChart(kind){
   const bytes=new Uint8Array(data.buffer)
   charts.set(kind,bytes)
   return bytes
+}
+
+// Mean over blade tissue (not the whole rectangular chart). Sample the
+// moving pigment at the same offset as the shader. No new atlas or mip.
+const means=new Map()
+export function meanTissue(f,kind){
+  if(means.has(kind))return means.get(kind)
+  const map=veinChart(kind),W=leafWidth,H=leafHeight
+  let rib=0,stain=0,count=0
+  for(let y=1;y<H;y+=3)for(let x=1;x<W;x+=3){
+    const h=fract(x*.618+y*.431),u=(x+.5)*2/W-1,v=(y+.5)/H
+    if(margin(f,kind,u,v,h)<0)continue
+    const i=Math.floor((u*.344+.354+h*.289)*W),j=Math.floor((v*.72+fract(h*3.127)*.28)*H)
+    stain+=map[4*(i+W*j)+3];rib+=map[4*(x+W*y)+2];count++
+  }
+  const result={stain:stain/(255*count),rib:rib/(255*count)}
+  means.set(kind,result)
+  return result
 }

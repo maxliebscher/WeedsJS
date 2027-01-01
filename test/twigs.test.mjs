@@ -20,7 +20,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {shootDetail,organ} from '../src/canopy/buds.js'
 import {shootVariants,shootPaths,shootPoint,variantCount,slots,shootBounds} from '../src/canopy/shoots.js'
 import {margin,fringe,bladePoint,veinChart,leafWidth,leafHeight} from '../src/canopy/lamina.js'
-import {outlineAt,hullShape} from '../src/canopy/blades.js'
+import {outlineAt,hullShape,sinus} from '../src/canopy/blades.js'
 import {foliage} from '../src/canopy/habits.js'
 
 test('inspection cameras follow placement and hold the requested world distances',()=>{
@@ -165,7 +165,7 @@ test('backs stay green and highlights broaden behind the nearest shoot',()=>{
     const a=bladeFinish(.3,true,1,f.gloss,.4),b=bladeFinish(1.6,true,1,f.gloss,.4)
     assert.ok(a.strength>2*b.strength&&a.rough+.1<b.rough)
     const far=bladeFinish(5,true,1,f.gloss,.4)
-    assert.ok(far.rough===f.gloss&&far.strength===.9)
+    assert.ok(far.rough===f.gloss&&far.strength<=b.strength&&far.strength>0)
   }
 })
 
@@ -475,7 +475,7 @@ test('nearest blades close at the petiole and point, with a round beech shoulder
     for(const x of [-.01,.01])for(const y of [0,1])assert.ok(margin(f,kind,x,y,.3)<0)
     for(const side of [-1,1])for(let i=1;i<=128;i++){
       const y=i/128
-      assert.ok(margin(f,kind,0,y,.27)>=0)
+      assert.equal(margin(f,kind,0,y,.27)>=0,!f.cordate||y>=sinus)
       if(kind!=='beech')continue
       const hair=fringe(side,y,.27)
       assert.ok(hair>=0&&hair<.03)
@@ -496,7 +496,7 @@ test('the midrib and forks have relief, attenuate transmission and leave clear b
     let thick=0,clear=0,left=0,right=0,spots=0,lit=0
     for(let i=0;i<map.length;i+=4){
       const x=(i/4)%W,dx=map[i]-128,rib=map[i+2]/255
-      if(x===W/2)assert.ok(rib>.37&&1-.78*rib<.72)
+      if(x===W/2&&(!foliage[kind].cordate||Math.floor(i/4/W)/H>=sinus))assert.ok(rib>.37&&1-.78*rib<.72)
       if(Math.abs(x-W/2)>4&&rib>.25)thick++
       if(dx>20)left++
       if(dx< -20)right++

@@ -3,6 +3,7 @@ import {Fn,attribute,instanceIndex,int,bool,ivec2,float,vec2,vec3,vec4,textureLo
   If,Loop,Break,Discard,modelViewMatrix,positionView,positionWorld,positionViewDirection,normalView,modelWorldMatrixInverse,transformNormalToView,
   varying,frontFacing,fract,sin,context,uv,lightPosition,lightTargetPosition,mix,dot,cross,
   specularColor,specularColorBlended,specularF90,cameraViewMatrix,normalWorld,pmremTexture,materialEnvIntensity} from 'three/tsl'
+import {sinus,shortEar} from './blades.js'
 import {leafFinish} from './lamina.js'
 import {slots,variantCount} from './shoots.js'
 import {packetCount} from './tree.js'
@@ -74,11 +75,11 @@ export function sharedNodes(tables){
 
 // Seen edge on, a rough surface mirrors far more light than leaves do, which
 // hide each other at that angle. Without this the crown turns grey.
-function dull(m,share){
+function dull(m,share,rim=1){
   const setup=m.setupSpecular
   m.setupSpecular=function(){
     setup.call(this)
-    specularColor.mulAssign(share);specularColorBlended.mulAssign(share);specularF90.mulAssign(share)
+    specularColor.mulAssign(share);specularColorBlended.mulAssign(share);specularF90.mulAssign(float(share).mul(rim))
   }
 }
 
@@ -296,23 +297,25 @@ export function leafMaterial(tables,shared,{detail=false}={}){
     const W=stem.select(s.y.mul(size).max(size.greaterThan(0).select(distance.mul(tables.pixel).mul(.14).div(root.w),0)).mul(link.z.oneMinus()),s.y.mul(size).mul(growth)).toVar()
     // Ease both meshes towards the same plane before exchanging them.
     // The stalk stays put. Flexible edges rise and turn around the midrib.
-    const curl=s.z.mul(stem.select(0,1)),x=corner.x,y=corner.y,w=x.abs(),turn=flavour.mul(6.2832)
+    const lime=box1.w.equal(2).and(stem.not())
+    const curl=s.z.mul(stem.select(0,1)),x=corner.x,y=corner.y.sub(lime.select(sinus,0)),w=x.abs(),turn=flavour.mul(6.2832)
     const rise=detail?from.div(tables.arched.mul(root.w.min(1)).max(.001)).smoothstep(.72,1).oneMinus().toVar():float(0)
     const z=corner.z.mul(W).mul(.18).sub(y.mul(y).mul(L).mul(.32).mul(curl))
     const arch=y.mul(L).mul(curl).mul(.30)
-    let lift=arch.negate(),slope=vec2(0,curl.mul(.30))
+    const flat=vec2(x.mul(-leafFinish.slope),curl.mul(y).mul(.64))
+    let lift=arch.negate(),slope=flat
     if(detail){
       const phase=y.mul(16).add(turn).add(x.mul(1.3)),across=y.mul(6).add(turn),twist=y.mul(4).add(turn)
       const fold=sin(across).mul(.027).add(.092).add(sin(phase).mul(.041)),roll=sin(twist).mul(.045)
       lift=w.mul(fold).add(x.mul(roll)).mul(rise).mul(W).sub(arch.mul(mix(float(1),y,rise)))
-      const dx=x.sign().mul(fold).add(roll).add(w.mul(.0533).mul(phase.cos())).mul(-2).mul(rise)
+      const dx=x.sign().mul(fold).add(roll).add(w.mul(.0533).mul(phase.cos())).mul(-2)
       const dy=w.mul(across.cos().mul(.162).add(phase.cos().mul(.656))).add(x.mul(.18).mul(twist.cos()))
-      slope=vec2(dx,curl.mul(.30).mul(mix(float(1),y.mul(2),rise)).sub(rise.mul(s.y).div(s.x.max(.001)).mul(dy)))
+      slope=mix(flat,vec2(dx,curl.mul(.60).mul(y).sub(s.y.div(s.x.max(.001)).mul(dy))),rise)
     }
     const lean=turn.cos().mul(.078).mul(y)
     const p=vec3(x.mul(.5).add(lean.mul(y).mul(near)).mul(W),y.mul(L),mix(z,lift,near))
-    const adjusted=vec2(slope.x,slope.y.sub(lean.mul(2).mul(slope.x).mul(s.y).div(s.x.max(.001))))
-    const n=vec3(mix(vec2(x.mul(-.5),y.mul(.64).mul(curl)),adjusted,near),1)
+    const adjusted=vec2(slope.x,slope.y.sub(lean.mul(2).mul(slope.x).mul(s.y).div(s.x.max(.001)).mul(rise)))
+    const n=vec3(adjusted,1)
     const local=rotate(r,p).toVar()
     // A flat fallback twig follows the same two ends as the round one.
     const tip=shootPoint(e.xyz.add(local.div(a.w.max(.0001))),cut).sub(socket).mul(a.w)
@@ -390,7 +393,14 @@ export function leafMaterial(tables,shared,{detail=false}={}){
       const hair=gap.mul(-7).add(1).max(0).mul(sin(s.mul(4.8)).mul(.009).add(.019)).mul(w.mul(24).smoothstep(0,1))
       refined.y.assign(beech.select(hair.mul(v.blade.y.smoothstep(.36,.68).oneMinus()),0))
     })
-    return vec2(mix(old,refined.x.sub(bite),v.blade.w).sub(a),refined.y)
+    // The lower edge folds back on either side of the petiole. Keep
+    // the sinus and the short point through the flat mesh handover.
+    const shift=x.smoothstep(0,.42).mul(shortEar).mul(y.oneMinus().pow(3))
+    const root=a.div(.42).oneMinus().max(0)
+    const heart=read(y.sub(shift)).r.mul(ripple.add(1).sub(teeth.mul(tooth))).sub(a).sub(bite)
+      .min(y.sub(shift).sub(root.mul(root).mul(sinus)).mul(2))
+    const lime=type.greaterThan(1.5).and(type.lessThan(2.5))
+    return vec2(lime.select(heart,mix(old,refined.x.sub(bite),v.blade.w).sub(a)),refined.y)
   })().toVar()
   const pixel=edge.x.fwidth().max(1e-4),hair=edge.y.mul(pixel.smoothstep(.012,.036).oneMinus())
   const fringe=stem.select(0,hair.mul(86).saturate().mul(edge.x.smoothstep(-.003,.009).oneMinus()))
@@ -561,8 +571,8 @@ function dressLeaf(m,tables,shared,v,{upper,twig,h:number,ball,relief,far,fringe
   // A vein can perturb a grazing normal past the eye. Use the actual
   // side of a close triangle to decide which cuticle is visible.
   const facingEye=upper.dot(positionViewDirection)
-  const close=relief?v.blade.y.smoothstep(3.55,4.8).oneMinus():null
-  const top=relief?close.greaterThan(0).select(frontFacing,facingEye.greaterThan(0)):facingEye.greaterThan(0)
+  const detail=relief?v.blade.w:float(0)
+  const top=relief?detail.greaterThan(0).select(frontFacing,facingEye.greaterThan(0)):facingEye.greaterThan(0)
   const crownNormal=transformNormalToView(v.out.xyz).normalize()
   // How much of its own shoot lies between a leaf and the light. The volume
   // knows the mean, this adds the difference between its near and far side.
@@ -571,10 +581,14 @@ function dressLeaf(m,tables,shared,v,{upper,twig,h:number,ball,relief,far,fringe
     return b.mul(b).sub(c).max(0).sqrt().sub(b).max(0).sub(1).mul(-1.15).exp()
   }
   // Size of a pixel at the leaf, which also holds for long lenses.
-  const grain=v.blade.y.mul(tables.pixel)
-  // Leaf normal for the sparkle, crown normal for the form.
-  const soft=grain.smoothstep(.004,.05).mul(.34).add(.22)
-  m.normalNode=mix(top.select(upper,upper.negate()),crownNormal,relief?soft.mul(v.blade.w.mul(-.65).add(1)):soft).normalize()
+  const grain=v.blade.y.mul(tables.pixel),coarse=grain.smoothstep(.004,.05)
+  // Don't turn all the blades in one picture towards the same half-vector.
+  m.normalNode=mix(top.select(upper,upper.negate()),crownNormal,leafFinish.crown).normalize()
+  // Fall back to the mean optical thickness and stain, not a colourless
+  // cuticle. The two spare alpha channels travel with the species palette.
+  const meanRib=pigment(1,kind).a,meanStain=pigment(2,kind).a
+  const rib=relief?mix(meanRib,relief.z,detail):meanRib
+  const stain=relief?mix(meanStain,relief.a,detail):meanStain
   // Colour: species, then tree, shoot and leaf. Sun leaves are lighter and
   // yellower, shade leaves deeper and cooler.
   const tint=Fn(()=>{
@@ -587,19 +601,19 @@ function dressLeaf(m,tables,shared,v,{upper,twig,h:number,ball,relief,far,fringe
     // Tiny foot shoots see the open sky in the coarse light volume even
     // though the stem shades them. Suppress the yellow sun-leaf tint.
     c.mulAssign(v.meta.z.lessThan(0).select(vec3(.48,.73,.76),vec3(1)))
-    // From afar one sees light that has met several leaves, which deepens it.
-    c.mulAssign(mix(vec3(1),vec3(.83,.88,.82),grain.smoothstep(.003,.05)))
+    const fresh=tables.year.y.smoothstep(.10,.59).oneMinus()
+    const base=mix(vec3(1),vec3(...leafFinish.fresh),fresh)
+    const g=stain.clamp(.22,.78).sub(.5)
+    let colour=base.mul(g.mul(.82).add(1)).mul(vec3(g.mul(.79).add(1),1,g.mul(.55).add(1)))
     if(relief){
-      const a=relief.a,grain=a.clamp(.22,.78).sub(.5),vein=relief.z
-      const fresh=tables.year.y.smoothstep(.10,.59).oneMinus()
-      const pigment=mix(vec3(1),vec3(.69,1.14,.55),fresh)
-      const colour=pigment.mul(grain.mul(.82).add(1)).mul(vec3(grain.mul(.79).add(1),1,grain.mul(.55).add(1)))
-      const fleck=a.smoothstep(.73,.97),rust=a.smoothstep(.10,.25).oneMinus()
-      const speck=mix(mix(colour,vec3(2.42,1.63,.43),fleck),vec3(.89,.38,.28),rust)
-      const green=mix(speck,vec3(1.76,1.62,.76),vein.mul(.85))
-      c.mulAssign(mix(vec3(1),green,v.blade.w))
+      const fleck=stain.smoothstep(.73,.97),rust=stain.smoothstep(.10,.25).oneMinus()
+      colour=mix(mix(colour,vec3(2.42,1.63,.43),fleck),vec3(.89,.38,.28),rust)
     }
-    return c
+    // Small loss of projected light in folds no longer resolved by the
+    // averaged blade, stronger on the transmitting side.
+    const folds=mix(top.select(leafFinish.filtered,leafFinish.backFiltered),1,detail)
+    const overlap=coarse.mul(leafFinish.overlap).oneMinus()
+    return c.mul(mix(colour,vec3(1.76,1.62,.76),rib.mul(.85))).mul(folds).mul(overlap)
   })().toVar()
   // Autumn takes a crown limb by limb and leaf by leaf, the lit ones first:
   // green, then the yellow and at last the brown of the species. Young leaves
@@ -611,40 +625,25 @@ function dressLeaf(m,tables,shared,v,{upper,twig,h:number,ball,relief,far,fringe
     .sub(v.crown.z.oneMinus().mul(.45).sub(.12)).sub(sky.smoothstep(.06,.6).oneMinus().mul(.25)).toVar()
   const aged=(green,share)=>mix(mix(green.mul(mix(vec3(1),vec3(1.42,1.30,.80),year.x)),pigment(5,kind).rgb.mul(share),late.smoothstep(0,.45)),pigment(6,kind).rgb.mul(share),late.smoothstep(.5,1.15))
   const upside=aged(pigment(0,kind).rgb,1).toVar(),inner=aged(pigment(2,kind).rgb,vec3(1.05,.95,.7)).toVar()
-  // An underside in the sun is rare: leaves lie flat, and what one sees from
-  // below stands in the shade of its own blade. Pictures of shoots only know a
-  // mean normal, and would paint whole patches with the pale colour.
-  const face=mix(upside,aged(pigment(1,kind).rgb,vec3(.95,1,1.5)),top.select(0,grain.smoothstep(.001,.006).oneMinus().mul(relief?close.mul(leafFinish.backMix-.55).add(.55):.55)))
+  const face=mix(upside,aged(pigment(1,kind).rgb,vec3(.95,1,1.5)),top.select(0,leafFinish.backMix))
   const skin=mix(face.mul(tint),far?far.bark:pigment(4,kind).rgb,twig)
   m.colorNode=vec4(fringe?mix(skin,vec3(.38,.43,.22),fringe):skin,1)
-  const gloss=pigment(0,kind).w
-  let wax=gloss,back=.72,strength=mix(.9,.2,grain.smoothstep(.002,.03))
-  if(relief){
-    // Several nearly parallel leaves behind the twig can all reflect
-    // the sun. Broaden the lobe as detail recedes. Retain the sky glint
-    // on the nearest waxy faces, with much less neutral light on backs.
-    const blur=v.blade.y.smoothstep(.48,1.42)
-    wax=mix(gloss,relief.a.mul(.118).add(.31),v.blade.w).add(blur.mul(leafFinish.softRough).mul(close))
-    back=mix(.72,leafFinish.backRough,close)
-    const glint=mix(leafFinish.faceSpec,leafFinish.softSpec,blur).mul(facingEye.smoothstep(.04,.44).mul(.7).add(.3))
-    strength=mix(strength,top.select(glint,leafFinish.backSpec),close)
-  }
-  m.roughnessNode=mix(top.select(wax,back).add(grain.smoothstep(.004,.05).mul(.3)),.9,twig)
-  dull(m,mix(strength,.2,twig))
-  // Leaves pass on as much light as they mirror, so it is handed from blade
-  // to blade and reaches far deeper than the sun itself.
-  m.aoNode=sky.pow(1.05).mul(behind(vec3(0,1,0)).min(1.3)).mul(.86).add(.14).min(1)
-  let through=inner.mul(tint).mul(twig.oneMinus()),glaze
-  if(relief){
-    // Waxy cuticle reflects the bright part of a hemisphere even without
-    // an environment map. The denser rib blocks more transmitted light.
-    const facing=upper.dot(positionViewDirection).saturate()
-    const ray=upper.mul(facing.mul(2)).sub(positionViewDirection)
-    const skyward=ray.dot(cameraViewMatrix.mul(vec4(0,1,0,0)).xyz).saturate().pow(3)
-    glaze=top.select(facing.oneMinus().pow(4).mul(.10).add(.017).mul(skyward).mul(v.blade.w),0)
-    through=through.mul(relief.z.mul(v.blade.w).mul(-.78).add(1))
-    m.aoNode=m.aoNode.add(m.aoNode.oneMinus().mul(v.blade.w).mul(.22))
-  }
+  // Preserve the sun spark on individual waxy leaves. Averaged normals
+  // and leaf numbers must not resurrect full dielectric F0 and F90.
+  const gloss=pigment(0,kind).w,blur=v.blade.y.smoothstep(.48,1.42)
+  const wax=mix(gloss,stain.mul(.118).add(.31).add(blur.mul(leafFinish.softRough)),detail)
+  const peak=mix(leafFinish.faceSpec,leafFinish.softSpec,blur)
+  const strength=mix(leafFinish.baseSpec,peak,number.smoothstep(leafFinish.glintStart,1))
+  const incidence=m.normalNode.dot(positionViewDirection).saturate()
+  m.roughnessNode=mix(top.select(wax,leafFinish.backRough).add(coarse.mul(leafFinish.blur)),.9,twig)
+  dull(m,mix(top.select(strength,leafFinish.backSpec),.1,twig).mul(incidence),leafFinish.f90)
+  const open=sky.pow(1.05).mul(behind(vec3(0,1,0)).min(1.3)).mul(.86).add(.14).min(1)
+  m.aoNode=open.add(open.oneMinus().mul(.22).mul(twig.oneMinus()))
+  const through=inner.mul(tint).mul(twig.oneMinus()).mul(rib.mul(-.78).add(1))
+  // Mirror sky irradiance through the same AO on meshes and cards.
+  const facing=facingEye.saturate(),ray=upper.mul(facing.mul(2)).sub(positionViewDirection)
+  const skyward=ray.dot(cameraViewMatrix.mul(vec4(0,1,0,0)).xyz).saturate().pow(3)
+  const glaze=top.select(facing.oneMinus().pow(4).mul(leafFinish.rim).add(leafFinish.sky).mul(skyward).mul(twig.oneMinus()),0)
   const suns=new Map()
   function sunAt(light){
     if(!suns.has(light)){

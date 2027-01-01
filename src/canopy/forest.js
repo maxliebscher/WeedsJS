@@ -1,7 +1,7 @@
 import {Box3,BufferAttribute,Data3DTexture,DataArrayTexture,DataTexture,FloatType,Frustum,Group,InstancedBufferAttribute,InstancedBufferGeometry,
   LinearFilter,LinearMipmapLinearFilter,Matrix4,Mesh,NearestFilter,RGBAFormat,RGFormat,RepeatWrapping,Sphere,Vector2,Vector3,Vector4} from 'three/webgpu'
 import {uniform,uniformArray} from 'three/tsl'
-import {closeOutline,leafType,veinChart,leafWidth,leafHeight} from './lamina.js'
+import {closeOutline,leafType,meanTissue,veinChart,leafWidth,leafHeight} from './lamina.js'
 import {shootColour,twigRatio} from './buds.js'
 import {placeSpray,socketSize,fitAmount} from './sprays.js'
 import {twigBatch} from './twigs.js'
@@ -162,7 +162,8 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
   const pigments=new Float32Array(11*4*kinds.length)
   kinds.forEach((k,i)=>{
     const f=foliage[k]
-    pigments.set([...f.face,f.gloss,...f.back,1,...f.through,1,...f.young,1,...f.stem,1,...f.gold,1,...f.rust,1],44*i)
+    const {rib,stain}=opening?{rib:0,stain:.5}:meanTissue(f,k)
+    pigments.set([...f.face,f.gloss,...f.back,rib,...f.through,stain,...f.young,1,...f.stem,1,...f.gold,1,...f.rust,1],44*i)
     shootColour[k].forEach((colour,j)=>pigments.set([...colour,k==='lime'?1:0],44*i+28+4*j))
   })
   const taken=kinds.map(k=>baked[k]?.pictures??shootPictures(trees.find(t=>t.kind===k).shoots,foliage[k])),{width,height}=taken[0]

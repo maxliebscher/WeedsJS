@@ -98,9 +98,9 @@ export const foliage={
     cover:[1.00,1.34,1.80,2.40],
     gold:[.400,.290,.045],rust:[.270,.160,.050],
     young:[1.3,1.18,.95],gloss:.44,stem:[.068,.054,.040],bark:[.168,.160,.132],grain:.5},
-  // Heart-shaped: widest close to the stalk, with a drawn out tip.
-  lime:{length:[.054,.086],width:.92,area:.66,shoot:.76,arms:10,spray:true,
-    outline:[.30,.78,.97,1,.97,.90,.80,.67,.52,.36,.19,.08,.02],veins:6,
+  // Cordate: two unequal ears behind the stalk and a short terminal point.
+  lime:{length:[.060,.090],width:1,area:.69,cordate:true,shoot:.76,arms:10,spray:true,
+    outline:[.42,.72,.86,.94,.98,1,.998,.98,.94,.89,.82,.75,.66,.55,.42,.115,0],veins:6,
     face:[.067,.094,.052],back:[.112,.144,.098],through:[.079,.112,.035],
     level:.60,clumping:.62,above:.86,beside:.30,
     cover:[1.00,1.30,1.70,2.23],

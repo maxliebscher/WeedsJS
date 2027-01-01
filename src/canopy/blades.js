@@ -7,13 +7,29 @@ export function outlineAt(outline,t){
 }
 // Lobes point towards the tip, by this share of the length at full width.
 export const slant=t=>.36*t*(1-t)
+// The lime midrib starts inside the outline. Below the widest part
+// one basal lobe reaches almost twice as far back as the other.
+export const sinus=.16,shortEar=.08
+export const limeY=(t,side)=>side>0?t+shortEar*(1-t)**3:t
+export const limeNotch=a=>sinus*Math.max(0,1-a/.42)**2
 // One blade: x across in half widths, y along, z lifted by the fold.
-export function bladeShape(outline,fine=1){
+export function bladeShape(outline,fine=1,cordate=false){
   const p=[],index=[],rows=fine*(outline.length-1)
   for(let i=0;i<=rows;i++){
     const t=i/rows,w=outlineAt(outline,t),y=t+slant(t)*w
-    p.push(-w,y,w, 0,t,0, w,y,w)
+    if(cordate){
+      p.push(-w,t-sinus,w, 0,t*(1-sinus),0, w,limeY(t,1)-sinus,w)
+    }else p.push(-w,y,w, 0,t,0, w,y,w)
     if(i){const a=3*i;index.push(a-3,a-2,a, a-2,a+1,a, a-2,a-1,a+1, a-1,a+2,a+1)}
+  }
+  // Fill the inside arcs, from each ear back to the petiole.
+  if(cordate)for(const side of [-1,1]){
+    let prev=side<0?0:2
+    for(let j=1;j<6;j++){
+      const a=.42*(1-j/6),i=p.length/3
+      p.push(side*a,limeNotch(a)*(side>0?.5:1)+(side>0?shortEar:0)-sinus,a)
+      index.push(1,prev,i);prev=i
+    }
   }
   return {p,index}
 }
@@ -25,7 +41,7 @@ const envelopes={
   oak:     [[.24,.54,.75,.95,.97,1.06,1.10,1.04,.72],[.38,.64,1.25,.66]],
   beech:   [[.39,.82,1,1.09,1.12,1.12,.93,.61,.10],[.74,.62,1.33,.23]],
   hornbeam:[[.34,.89,1.07,1.11,1.11,1.04,.71,.29,.08],[.89,.56,1.21,.08]],
-  lime:    [[.43,.98,1.11,1.12,1.07,.90,.55,.21,.08],[.87,.44,1.25,.07]]
+  lime:    [[.77,1.01,1.11,1.12,1.09,1.02,.87,.68,.12],[1.04,.64,1.12,.39]]
 }
 export function hullShape(kinds,rows){
   const p=[],index=[]

@@ -13,8 +13,8 @@ import {growCanopy} from '../src/canopy/tree.js'
 import {seedsOf} from '../src/canopy/oaks.js'
 import {foliage} from '../src/canopy/habits.js'
 import {leafSlots,slots,shootPoint,spurBlades,spurLeaves} from '../src/canopy/shoots.js'
-import {hullShape,outlineAt,twigShape} from '../src/canopy/blades.js'
-import {leafFinish,margin,fringe,bladePoint,veinChart,leafWidth,leafHeight} from '../src/canopy/lamina.js'
+import {hullShape,outlineAt,twigShape,sinus} from '../src/canopy/blades.js'
+import {leafFinish,meanTissue,margin,fringe,bladePoint,veinChart,leafWidth,leafHeight} from '../src/canopy/lamina.js'
 import {shootDetail,organ,shootColour,twigRatio} from '../src/canopy/buds.js'
 import {tubeSides,twigWeight,nearbySpurs} from '../src/canopy/twigs.js'
 import {cells} from '../src/canopy/volume.js'
@@ -84,31 +84,34 @@ function read(map,u,v,k){
 const X=new Vector3(),Y=new Vector3()
 // Mirror the material's distance fade and dielectric response. The
 // rasterizer supplies triangle winding independently of normal relief.
-export function bladeFinish(d,up,facing,gloss,stain){
-  const close=1-smooth(3.55,4.8,d),blur=smooth(.48,1.42,d)
-  const wax=mix(gloss,.31+.118*stain,1-smooth(2.4,4,d))+blur*leafFinish.softRough*close
-  const glint=mix(leafFinish.faceSpec,leafFinish.softSpec,blur)*(.3+.7*smooth(.04,.44,facing))
-  return {back:mix(.55,leafFinish.backMix,close),rough:up?wax:mix(.72,leafFinish.backRough,close),
-    strength:mix(.9,up?glint:leafFinish.backSpec,close)}
+export function bladeFinish(d,up,facing,gloss,stain,number=1,grain=0){
+  const blur=smooth(.48,1.42,d)
+  const wax=mix(gloss,.31+.118*stain+blur*leafFinish.softRough,1-smooth(2.4,4,d))
+  const peak=mix(leafFinish.faceSpec,leafFinish.softSpec,blur)
+  const glint=mix(leafFinish.baseSpec,peak,smooth(leafFinish.glintStart,1,number))
+  return {back:leafFinish.backMix,rough:Math.min(1,(up?wax:leafFinish.backRough)+leafFinish.blur*smooth(.004,.05,grain)),
+    strength:clamp(facing)*(up?glint:leafFinish.backSpec)}
 }
 
-function shade(m,P,N,V,x,y,shadow,front){
-  const {f,sky,direct,tint}=m
-  let rib=0,stain=.5,shine=0
+const crown=new Vector3(0,1,0)
+export function shade(m,P,N,V,x,y,shadow,front,L=sun){
+  const {f,sky,direct,tint}=m,leaf=!m.wood&&!m.stem
+  const mean=leaf?meanTissue(f,m.kind):null
+  let rib=mean?.rib,stain=mean?.stain,shine=0,green
   if(m.near>0){
     const t=y+Math.sin(y*11+m.h*6.2832)*x*.017,u=x*.5+.5,chart=m.chart
     const a=read(chart,u,t,0),b=read(chart,u,t,1)
-    rib=read(chart,u,t,2)
+    rib=mix(rib,read(chart,u,t,2),m.near)
     const marks=read(chart,x*.344+.354+m.h*.289,y*.72+fract(m.h*3.127)*.28,3)
-    stain=mix(Math.max(.27,Math.min(.71,marks)),marks,smooth(.66,.93,fract(9.3*m.h)))
+    stain=mix(stain,mix(Math.max(.27,Math.min(.71,marks)),marks,smooth(.66,.93,fract(9.3*m.h))),m.near)
     Y.crossVectors(N,m.across).normalize();X.crossVectors(Y,N)
     N.addScaledVector(X,(a*2-1)*.64*m.near).addScaledVector(Y,(b*2-1)*.64*m.near).normalize()
-    const c=N.dot(V)
-    if(front&&c>0)shine=((1-c)**4*.10+.017)*clamp(2*c*N.y-V.y)**3*m.near
   }
-  const cosine=N.dot(V),up=m.distance<4.8?front:cosine>0
+  const c=N.dot(V),up=m.near>0?front:c>0
+  if(leaf&&up)shine=((1-clamp(c))**4*leafFinish.rim+leafFinish.sky)*clamp(2*clamp(c)*N.y-V.y)**3
   if(!up)N.negate()
-  const finish=m.distance!==undefined?bladeFinish(m.distance,up,cosine,f.gloss,stain):null
+  if(leaf)N.lerp(crown,leafFinish.crown).normalize()
+  const finish=leaf?bladeFinish(m.distance,up,N.dot(V),f.gloss,stain,m.number,m.grain):null
   let pigment=m.snapped?[.21,.194,.166]:m.wood?f.bark:m.stem?f.stem:up?f.face:mix3(f.face,f.back,finish.back)
   let ao=m.wood?Math.max(.32,.17+.83*sky**.9):.14+.86*sky**1.05
   let rough=finish?.rough??.9
@@ -128,24 +131,27 @@ function shade(m,P,N,V,x,y,shadow,front){
     ao=Math.max(ao*mix(1,surface[i+2]/255,age),t*.51);tone=1
     rough=surface[i+3]/255
   }
-  if(m.near>0){
+  if(leaf){
     const g=Math.min(.78,Math.max(.22,stain))-.5
-    const fresh=[.69*(1+.79*g),1.14,.55*(1+.55*g)].map(v=>v*(1+.82*g))
+    const fresh=leafFinish.fresh.map((v,i)=>v*(1+[.79,0,.55][i]*g)*(1+.82*g))
     const spots=mix3(mix3(fresh,[2.42,1.63,.43],smooth(.73,.97,stain)),[.89,.38,.28],1-smooth(.10,.25,stain))
-    const green=mix3(spots,[1.76,1.62,.76],rib*.85)
-    pigment=pigment.map((v,i)=>v*mix(1,green[i],m.near))
+    const folds=mix(up?leafFinish.filtered:leafFinish.backFiltered,1,m.near)
+    const overlap=1-leafFinish.overlap*smooth(.004,.05,m.grain??0)
+    green=mix3(spots,[1.76,1.62,.76],rib*.85).map(v=>v*folds*overlap)
+    pigment=pigment.map((v,i)=>v*green[i])
     if(m.hairs){
       const hair=fringe(x,y,m.h)*m.hairs
       if(hair) pigment=mix3(pigment,[.38,.43,.22],clamp(86*hair)*(1-smooth(-.003,.009,margin(f,m.kind,x,y,m.h))))
     }
-    ao+=(1-ao)*m.near*.22
-    through=1-rib*.78*m.near
+    ao+=(1-ao)*.22
+    through=1-rib*.78
   }
-  const facing=N.dot(sun),light=Math.max(0,facing),skySide=N.y*.5+.5
-  half.copy(V).add(sun).normalize()
+  const facing=N.dot(L),light=Math.max(0,facing),skySide=N.y*.5+.5
+  half.copy(V).add(L).normalize()
   // GGX highlight with a Schlick dielectric Fresnel term.
   const a2=rough**4,noH=clamp(N.dot(half)),noV=clamp(N.dot(V))
-  const D=a2/(1+(a2-1)*noH*noH)**2,F=.04+.96*(1-clamp(V.dot(half)))**5
+  const D=a2/(1+(a2-1)*noH*noH)**2,voH=clamp(V.dot(half))
+  const F=.04+((leaf?leafFinish.f90:1)-.04)*2**((-5.55473*voH-6.98316)*voH)
   const G=.5/Math.max(.0001,noV*Math.hypot(light*Math.sqrt(1-a2),rough*rough)+light*Math.hypot(noV*Math.sqrt(1-a2),rough*rough))
   const gloss=light*D*G*F*(finish?.strength??1)
   const bounce=.08+.92*Math.pow(direct,.3)*(1-.8*direct)
@@ -153,9 +159,16 @@ function shade(m,P,N,V,x,y,shadow,front){
   for(let j=0;j<3;j++){
     const above=colours.sky[j],below=colours.ground[j],key=colours.sun[j]
     const lit=key*direct*shadow,ambient=mix(below,above,skySide)
-    const back=through*f.through[j]*(lit*Math.max(0,-facing)+.55*ao*mix(above,below,skySide))
-    const scatter=key*bounce*ao*(m.wood?.16:m.stem?[.32,.43,.22][j]:.45)+(m.stem?below*((1-N.y)*.16+.08):0)
-    rgb.push(((ambient*ao+light*lit+scatter)*pigment[j]*tone+back+gloss*lit+ambient*ao*shine)/Math.PI)
+    if(leaf){
+      const dye=green[j]*tone,body=(f.face[j]+f.through[j])*dye
+      const back=through*f.through[j]*dye*(lit*(Math.max(0,-facing)+.35*clamp(-V.dot(L))**5)+.55*ao*mix(above,below,skySide))
+      const scatter=body*(key*bounce*ao*.45+below*(.26*Math.exp(-2.5)+sky*.06))
+      const diffuse=(ambient*ao+light*lit*(1-F*finish.strength))*pigment[j]*tone
+      rgb.push((diffuse+scatter+back+gloss*lit+ambient*ao*shine)/Math.PI)
+    }else{
+      const scatter=key*bounce*ao*(m.wood?.16:[.32,.43,.22][j])+(m.stem?below*((1-N.y)*.16+.08):0)
+      rgb.push(((ambient*ao+light*lit+scatter)*pigment[j]*tone+gloss*lit)/Math.PI)
+    }
   }
   return rgb
 }
@@ -196,6 +209,7 @@ function spray(draw,tree,i,range=0,lateral=false,amount=1){
   const scale=p[k+3],anchor=xyz(p,k)
   if(!shape.has(f))shape.set(f,[hullShape([kind],0),hullShape([kind],8)])
   const distant=range>5?exposure(tree,anchor):null
+  range=draw.level??range
   const arched=range<1.7||lateral,rise=1-smooth(.72,1,range/1.7),seed=packetSeed(lateral?-i-1:i)
   if(!templates.has(kind))templates.set(kind,[])
   const v=p[k+8],detail=templates.get(kind)[v]??=shootDetail(kind,v)
@@ -223,35 +237,35 @@ function spray(draw,tree,i,range=0,lateral=false,amount=1){
     const centre=shootPoint(xyz(data,j),cut).applyQuaternion(Q).multiplyScalar(scale).add(anchor)
     const q=Q.clone().multiply(new Quaternion().fromArray(data,j+4))
     if(!stem)centre.add(new Vector3(0,L*detail.extension*stalk,0).applyQuaternion(q))
-    const curl=stem?0:data[j+10],h=fract(data[j+11]+seed),d=centre.distanceTo(draw.eye)*1.08
+    const curl=stem?0:data[j+10],h=fract(data[j+11]+seed),d=draw.level??centre.distanceTo(draw.eye)*1.08
     const near=stem?0:1-smooth(2.4,4,d),refine=1-smooth(.72,1.48,d)
     const growth=amount*(1+.18*near*(h-.5))
-    const m={f,kind,stem,h,near,distance:stem?undefined:d,ratio:W/L,tint:.8+.4*h,...(distant??exposure(tree,centre))}
+    const m={f,kind,stem,h,number:data[j+11],near,distance:stem?undefined:d,ratio:W/L,tint:.8+.4*h,...(distant??exposure(tree,centre))}
     if(near){
       if(kind==='beech')m.hairs=1-smooth(.36,.68,d)
       m.chart=veinChart(kind)
       m.across=new Vector3(1,0,0).applyQuaternion(q)
     }
     if(!stem)m.cut=(x,y)=>{
-      if(near===1)return margin(f,kind,x,y,h,refine)+(m.hairs?fringe(x,y,h)*m.hairs:0)<0
+      if(near===1||f.cordate)return margin(f,kind,x,y,h,refine)+(m.hairs?fringe(x,y,h)*m.hairs:0)<0
       const old=outlineAt(f.outline,y+(.09*x-.36*Math.abs(x))*y*(1-y))-Math.abs(x)
       return (near?mix(old,margin(f,kind,x,y,h,refine),near):old)<0
     }
     const g=stem?twigShape:shape.get(f)[+arched],v=[]
     for(let n=0;n<g.p.length;n+=3){
-      const x=g.p[n],t=g.p[n+1],z=g.p[n+2]
-      const point=new Vector3(x*W*.5,t*L,z*W*.18-t*t*L*.32*curl),normal=new Vector3(-.5*x,.64*t*curl,1)
+      const x=g.p[n],t=g.p[n+1]-(f.cordate&&!stem?sinus:0),z=g.p[n+2]
+      const point=new Vector3(x*W*.5,t*L,z*W*.18-t*t*L*.32*curl),normal=new Vector3(-leafFinish.slope*x,.64*t*curl,1)
       if(near>0){
         const p=bladePoint(x,t,L,W,curl,h,rise)
         point.x=mix(point.x,p.x,near);point.z=mix(point.z,p.z,near)
-        normal.x=mix(normal.x,p.dx,near);normal.y=mix(normal.y,p.dy,near)
+        if(arched){normal.x=mix(normal.x,p.dx,rise);normal.y=mix(normal.y,p.dy,rise)}
       }
       if(stem&&cut){
         const local=point.divideScalar(scale).applyQuaternion(new Quaternion().fromArray(data,j+4)).add(xyz(data,j))
         point.copy(shootPoint(local,cut)).multiplyScalar(scale).applyQuaternion(Q).add(anchor)
       }else point.multiplyScalar(growth).applyQuaternion(q).add(centre)
       normal.applyQuaternion(q).normalize()
-      v.push(draw.vertex(point,normal,x,t))
+      v.push(draw.vertex(point,normal,x,g.p[n+1]))
     }
     for(let n=0;n<g.index.length;n+=3)draw.face(v[g.index[n]],v[g.index[n+1]],v[g.index[n+2]],m)
   }
@@ -322,6 +336,9 @@ function bough(draw,tree,camera,aspect){
 }
 
 export function preview(tree,distance,w,h,aa=2,context=false){
+  // An explicit level holds the lens and shoot still across the handover.
+  const level=distance.level
+  distance=distance.distance??distance
   const limb=distance===3,below=distance==='below'
   const camera=detailView(tree,limb?'limb':'twig',{},below?.75:distance)
   if(below){
@@ -331,7 +348,7 @@ export function preview(tree,distance,w,h,aa=2,context=false){
   const weights=selected(tree,camera,w/h)
   camera.target.divideScalar(1.08);camera.eye.divideScalar(1.08)
   const draw=raster(w,h,camera,sun,shade,aa)
-  draw.weights=weights;draw.eye=camera.eye
+  draw.level=level;draw.weights=weights;draw.eye=camera.eye
   if(limb||context)bough(draw,tree,camera,w/h)
   else spray(draw,tree,camera.packet,xyz(tree.packets,camera.packet*12).distanceTo(camera.eye)*1.08)
   return draw.finish()
@@ -353,6 +370,7 @@ export function sheet(file,read,options={}){
   png(file,W,H,out)
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  const args=process.argv.slice(2),file=args.find(a=>a!=='--context')??'test-results/shoots.png'
-  sheet(file,kind=>growCanopy(kind,{seed:seedsOf[kind][0]}),{context:args.includes('--context')})
+  const args=process.argv.slice(2),file=args.find(a=>!a.startsWith('--'))??'test-results/shoots.png'
+  const pair=args.includes('--levels')?{width:456,height:252,views:[.3,2,5].map(level=>({distance:.52,level}))}:{}
+  sheet(file,kind=>growCanopy(kind,{seed:seedsOf[kind][0]}),{...pair,context:args.includes('--context')})
 }
