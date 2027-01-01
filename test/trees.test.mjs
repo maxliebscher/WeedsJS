@@ -83,7 +83,7 @@ test('fruit hangs in the crown and joins the leaf geometry',()=>{
     for(let i=count*3;i<p.length;i+=9){const u=[p[i+3]-p[i],p[i+4]-p[i+1],p[i+5]-p[i+2]],v=[p[i+6]-p[i],p[i+7]-p[i+1],p[i+8]-p[i+2]];all++;if((u[1]*v[2]-u[2]*v[1])*n[i+3]+(u[2]*v[0]-u[0]*v[2])*n[i+4]+(u[0]*v[1]-u[1]*v[0])*n[i+5]>0)out++}
     assert.ok(out/all>.95,form+' '+out/all)
   }
-  assert.throws(()=>growTree('poplar',{fruit:.2}),/bears no fruit/);assert.throws(()=>growTree('apple',{fruit:-1}),RangeError)
+  assert.throws(()=>growTree('poplar',{fruit:.2}),/bears no fruit/);assert.throws(()=>growTree('willow',{fruit:.2}),/bears no fruit/);assert.throws(()=>growTree('apple',{fruit:-1}),RangeError)
 })
 test('a pollard is a sheaf of rods on a short trunk',()=>{
   const of=o=>growPollard({seed:3,height:4.4,trunk:1.7,...o}),full=of(),far=of({detail:'far'}),bare=of({density:0})
@@ -94,6 +94,8 @@ test('a pollard is a sheaf of rods on a short trunk',()=>{
   assert.ok(triangles(far)<900&&triangles(far)<triangles(full)*.08,'far '+triangles(far)+' full '+triangles(full))
   assert.deepEqual(of().leaves.attributes.position.array,full.leaves.attributes.position.array)
   assert.throws(()=>of({trunk:9}),RangeError);assert.throws(()=>of({detail:'none'}),RangeError);assert.throws(()=>of({rods:0}),RangeError)
+  for(const spread of [0,1])for(const g of [of({spread}).wood,of({spread}).leaves])for(const a of Object.values(g.attributes))assert.ok(a.array.every(Number.isFinite))
+  for(const spread of [-.1,1.1,Infinity,NaN])assert.throws(()=>of({spread}),RangeError)
 })
 test('a plane tree has lobed leaves and patchy bark',()=>{
   const plane=growTree('plane',{seed:2,detail:'mid'}),plain=growTree('plane',{seed:2,detail:'mid',form:{lobes:0,flakes:undefined}})
