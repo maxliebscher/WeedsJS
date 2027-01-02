@@ -1564,7 +1564,7 @@ Additional field crops are grouped by use below. Read `cropProfiles[name]` for h
 | Specialty crops | `hops`, `tobacco`, `jerusalemArtichoke` |
 | Arable wildflowers and residue | `corncockle`, `charlock`, `stubble` |
 
-The read-only `cropProfiles` export contains the art-directed defaults. API distances use meters. `species` defaults to `'wheat'`. Positive `density` divides the in-row spacing. `jitter` from 0 to 1 loosens the planting lattice, with more variation along a row than across it. `heightVariation` defaults to 0.16. Both the local stand and the individual stalk influence height and ripening.
+The read-only `cropProfiles` export contains the art-directed defaults. API distances use meters. `species` defaults to `'wheat'`. Positive `density` divides the in-row spacing. `jitter` from 0 to 1 loosens the planting lattice, with more variation along a row than across it. `heightVariation` defaults to 0.16. Both the local stand and the individual stalk influence height and ripening. Dense fields keep fewer plants far away. A plant that drops out shrinks into the ground as a whole, and tall or widely spaced plants do so farther from the camera. Set `thinning: 0` for small or open plantings to keep every plant up to `distance`.
 
 Crops share `extent`, `seed`, `quality`, `distance`, `height`, `growth`, `receiveShadow`, `windDirection`, the terrain and placement callbacks, `group`, `groundColorNode`, `update`, `setHeight`, `setGrowth`, `setConditions` and `dispose` with grass. `setGrowth(0)` hides all crop geometry. At positive progress, leaves and reproductive structures unfold from their attachment points. The cut height and local mowing callback apply only to grass. Recreate a field to change the species, spacing, masks or density.
 

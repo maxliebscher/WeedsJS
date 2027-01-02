@@ -40,6 +40,8 @@ export interface FieldOptions extends LeafOptions,Conditions {
   growth?: number
   density?: number
   distance?: number
+  /** How far crops and wild plants thin out with distance, from 0 to 1. At 0 every plant stays up to `distance`. Default 1 */
+  thinning?: number
   contacts?: PlantContacts
   /** Plants closer to the camera than this, in metres, dissolve. Default 0 */
   lens?: number

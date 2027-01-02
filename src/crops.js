@@ -39,7 +39,7 @@ function surge(root,u,f){
   return wave.mul(.72).add(eddy.mul(.29)).mul(u.gusts).add(.34)
 }
 
-function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,standAt,band,underground,fixedDistance,pattern,contactBounds,separate){
+function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,standAt,band,underground,fixedDistance,pattern,contactBounds,separate,taper){
   const animal=profile.kingdom==='Animalia',rigid=animal&&!profile.flex
   const shoulder=profile.kitchen&&profile.harvest==='lift'
   const pick=profile.harvest==='pick',head=profile.harvest==='head'
@@ -66,7 +66,9 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   // channel for individual harvests without adding a vertex attribute.
   const end=fixedDistance?float(fixedDistance):zone.y
   const remaining=fixedDistance?u.fruit.mul(zone.y):u.fruit
-  const keep=smoothstep(0,1.35,end.sub(screen))
+  // A thinned plant grows out of its root as a whole. It never stands there
+  // at full height with its leaves folded to the stem.
+  const keep=smoothstep(0,taper,end.sub(screen))
   const extra=float(1).sub(smoothstep(detail*.53,detail,range))
   const middle=float(1).sub(smoothstep(mid*.63,mid,range))
   // A sea star's raised knobs and the skin beneath them must stay together.
@@ -205,7 +207,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   // A stake and its old wood never shrink. Only the shoots follow the clock.
   const height=profile.stake?size:size.mul(stage).mul(float(1).sub(stress.mul(.09)))
   const open=profile.stake?float(1):mix(.25,1,smoothstep(0,.64,stage))
-  const baseWidth=keep.mul(size).mul(open)
+  const baseWidth=size.mul(open)
   let width=baseWidth.mul(individual.mul(.35).add(1))
     .mul(far.mul(profile.spread??(maize||sunflower?.20:reeds?.37:flowers?.52:hay?.79:rape?.82:1.3)).add(1))
   // A second falloff beyond the normal field envelope lets sparse,
@@ -264,8 +266,7 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
     radial=radial.add(axis.mul(y.mul(pull).mul(tip)))
     up=up.sub(dot(rotated,axis).mul(pull).mul(1.7))
   }
-  const footprint=keep.mul(float(2).sub(keep))
-  let xz=p.add(radial).add(bend.mul(y.mul(f).mul(footprint)))
+  let xz=p.add(radial).add(bend.mul(y.mul(f)))
   if(profile.drift){
     const glide=sin(u.time.mul(.49).add(habit.w.mul(6.28))).mul(profile.drift).mul(wind.clamp(-1,1))
     xz=xz.add(u.direction.mul(glide))
@@ -282,7 +283,8 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
   const m=new LeafMaterial({side:T.DoubleSide})
   m.positionNode=vec3(xz.x,root.y.add(vertical),xz.y)
   if(separate)m.positionNode=turnLeaves(m.positionNode,root,range,u.eye,leaf,t,detail)
-  if(contactBounds)m.positionNode=contactPose(u.contacts,m.positionNode,root,onSlope?zone.zw:null,size,contactBounds)
+  m.positionNode=mix(root.xyz,m.positionNode,keep)
+  if(contactBounds)m.positionNode=contactPose(u.contacts,m.positionNode,root,onSlope?zone.zw:null,size.mul(keep).max(.02),contactBounds)
 
   const slope=bend.mul(f.mul(1.45))
   let n=rotated.add(slope.mul(up))
@@ -532,7 +534,7 @@ function createStand(species,profile,options){
   const lift=profile.harvest==='lift'
   const vigorAt=options.vigorAt
   const {
-    seed=713,extent=18,distance=22,quality=1,density=1,
+    seed=713,extent=18,distance=22,quality=1,density=1,thinning=1,
     heightAt,densityAt,heightScaleAt,windExposureAt,windDirection=[.93,.36],
     heightVariation=.16,jitter=.6,receiveShadow=true,castShadow=false,growth=1
   }=options
@@ -567,6 +569,7 @@ function createStand(species,profile,options){
   positive(distance,'distance')
   unit(jitter,'jitter')
   unit(heightVariation,'heightVariation')
+  unit(thinning,'thinning')
   unit(growth,'growth')
   for(const [key,fn] of Object.entries({heightAt,densityAt,heightScaleAt,windExposureAt,mixAt,cattailAt,vigorAt})){
     if(fn!=null&&typeof fn!=='function')throw new TypeError(key+' must be a function')
@@ -611,8 +614,14 @@ function createStand(species,profile,options){
   const cols=Math.ceil(side/row)+1,rows=Math.ceil(side/pitch)+1
   const area=fixed?0:cols*rows
   const retention=quality?1:profile.retention??(maize||sunflower?.87:.65)
-  const floor=profile.floor??(maize||sunflower?.43:reeds?.36:flowers?.44:hay?.21:rape?.27:.185)
+  // The share that stays at any distance. Without thinning it is every plant.
+  const sparse=profile.floor??(maize||sunflower?.43:reeds?.36:flowers?.44:hay?.21:rape?.27:.185)
+  const floor=sparse+(1-sparse)*(1-thinning)
   const thin=profile.thin??(maize||sunflower?.060:reeds?.084:flowers?.046:hay?.13:rape?.146:.173)
+  // Tall plants and open stands show each plant on its own. They start to
+  // thin farther away and change size over a longer walk.
+  const near=2.3+T.MathUtils.clamp(Math.max(12*(Math.sqrt(row*pitch)-.3),3*(profile.height-1)),0,6.7)
+  const taper=Math.min(1.35+.25*(near-2.3),Math.max(1.35,distance*.25))
   const scatter=new Float32Array(area*stride),order=[]
   const colors=species==='hollyhock'
   const families=mixAt||reeds||colors?new Uint8Array(area):null
@@ -647,7 +656,7 @@ function createStand(species,profile,options){
     {radius,top,bottom,reach:Math.hypot(radius,Math.max(top,-bottom))}:null
   const separate=options.leafSeparation===true&&profile.kingdom!=='Animalia'&&!profile.cereal&&!profile.floating&&!windrow&&!tied&&!reeds&&!hay&&!flowers
   const shade=pairs=>cropMaterial(species,profile,u,detail,mid,close,wide,options.prefilter!==false,
-    onSlope,reduced?standAt:0,band,underground,amounts&&!lift?distance:0,pattern,contactBounds,pairs)
+    onSlope,reduced?standAt:0,band,underground,amounts&&!lift?distance:0,pattern,contactBounds,pairs,taper)
   const material=shade(false),closeMaterial=separate?shade(true):null
 
   // Gather visible stalks in fixed pages per silhouette and detail tier.
@@ -799,7 +808,7 @@ function createStand(species,profile,options){
     // Invert the two extinction curves once per tile. Reject seeds
     // before visiting terrain and habitat functions, including on an
     // inward crossing where nearer members of this tile become visible.
-    const delta=Math.max(0,ring-2.3)
+    const delta=Math.max(0,ring-near)
     let limit=floor+(1-floor)/(1+delta*delta*thin)
     if(wide&&ring>14)limit=Math.min(limit,81*floor/((ring-14)**2))
     const keepRank=retention*limit
@@ -867,7 +876,7 @@ function createStand(species,profile,options){
       // An ordered prefix survives at long range. The last members taper
       // to zero on the GPU before we shorten the draw on the CPU.
       const q=rank/retention
-      let end=q<=floor?distance:Math.min(distance,2.3+Math.sqrt((1-q)/((q-floor)*thin)))
+      let end=q<=floor?distance:Math.min(distance,near+Math.sqrt((1-q)/((q-floor)*thin)))
       if(wide)end=Math.min(end,14+9*Math.sqrt(floor/q))
       const k=order.length*stride
       scatter[k]=a;scatter[k+1]=y;scatter[k+2]=b;scatter[k+3]=scale
