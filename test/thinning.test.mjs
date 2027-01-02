@@ -16,7 +16,7 @@ const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const binary={'+':(a,b)=>a+b,'-':(a,b)=>a-b,'*':(a,b)=>a*b,'/':(a,b)=>a/b,'%':(a,b)=>a%b,'>':(a,b)=>a>b,'<':(a,b)=>a<b,
   '>=':(a,b)=>a>=b,'<=':(a,b)=>a<=b,'==':(a,b)=>a===b,'!=':(a,b)=>a!==b,'&&':(a,b)=>a&&b,'||':(a,b)=>a||b}
 const math={min:Math.min,max:Math.max,sin:Math.sin,cos:Math.cos,abs:Math.abs,sqrt:Math.sqrt,floor:Math.floor,exp:Math.exp,
-  negate:x=>-x,oneMinus:x=>1-x,fract:x=>x-Math.floor(x),sign:Math.sign,pow:Math.pow,saturate:x=>clamp(x,0,1),clamp,
+  negate:x=>-x,oneMinus:x=>1-x,fract:x=>x-Math.floor(x),sign:Math.sign,step:(a,x)=>x<a?0:1,pow:Math.pow,saturate:x=>clamp(x,0,1),clamp,
   mix:(a,b,t)=>a+(b-a)*t,smoothstep:(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}}
 function evaluate(root,read){
   const known=new Map()
@@ -105,4 +105,41 @@ test('without thinning every plant of a small planting stays',t=>{
   const all=count(0),thinned=count(1)
   assert.ok(all>=70&&thinned<all*.8,thinned+' of '+all)
   assert.throws(()=>createWildPlant({species:'woodFern',thinning:2}),/thinning/)
+})
+
+test('leaves keep their shape while the distant model takes over',t=>{
+  for(const [species,standAt] of [['hazel',13],['redCurrant',10.6],['calendula',6.5]]){
+    const camera=new PerspectiveCamera(60,1,.01,100),band=Math.min(1.45,standAt*.2)
+    const make=standAt=>{
+      const field=createWildPlant({species,roots:[{x:0,z:0,variant:1}],distance:30,standAt,castShadow:false})
+      t.after(()=>field.dispose())
+      return field
+    }
+    const changing=make(standAt),whole=make(false)
+    let both=0,between=0
+    for(let d=standAt+band;d>=standAt-band;d-=band/12){
+      camera.position.set(0,.6,d);camera.lookAt(0,.5,0);camera.updateMatrixWorld()
+      for(const field of [changing,whole])field.update(camera,0,0)
+      const shown=changing.group.children.filter(m=>m.isMesh&&m.visible)
+      if(shown.length>1)both++
+      const plain=whole.group.children.find(m=>m.isMesh&&m.visible),real=shown.find(m=>m.geometry.getAttribute('hinge').getW(0)>=0)
+      if(!real)continue
+      const {index,drawRange}=real.geometry,kind=real.geometry.getAttribute('organ')
+      const at=(mesh,i)=>evaluate(mesh.material.positionNode,name=>{
+        const a=mesh.geometry.getAttribute(name)
+        return Array.from({length:a.itemSize},(_,k)=>a.getComponent(a.isInstancedBufferAttribute||a.data?.isInstancedInterleavedBuffer?0:i,k))
+      })
+      for(let n=0;n<20;n++){
+        const i=drawRange.start+3*Math.floor(drawRange.count/3*(n+.5)/20),a=index.getX(i),b=index.getX(i+1)
+        if(kind.getX(a)!==1)continue
+        const [now,then]=[real,plain].map(mesh=>{const p=at(mesh,a),q=at(mesh,b);return p.map((v,k)=>q[k]-v)})
+        const long=Math.hypot(...then),scale=Math.hypot(...now)/long
+        assert.ok(scale<1.02,species+' leaf does not grow')
+        if(scale>.02&&scale<.98)between++
+        // A leaf may become smaller, never slimmer.
+        for(let k=0;k<3;k++)assert.ok(Math.abs(now[k]-then[k]*scale)<long*.05,`${species} at ${d.toFixed(2)} m, axis ${k}`)
+      }
+    }
+    assert.ok(both>4&&between>4,`${species} changes step by step ${both} ${between}`)
+  }
 })

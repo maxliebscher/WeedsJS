@@ -5,7 +5,7 @@ import {reefPixels} from './reef-skin.js'
 export {plantTaxa}
 import {finite,positive,unit} from './seed.js'
 import {placedRoots,fruitAmounts,fitCanopy} from './surface.js'
-import {standShape} from './distance.js'
+import {standShape,ownStand} from './distance.js'
 import {seasonName,inSeason,seasonalDrying,winterLeaves,winterFruit,undergroundEnabled} from './seasons.js'
 export {createObstacleMask} from './surface.js'
 export {createSurfaceField,surfaceProfiles} from './surface-field.js'
@@ -170,7 +170,7 @@ export function getPlantTemplate(species,options={}){
   // Inspectable animals use a separately sampled shell. Normal field
   // templates never allocate those vertices, even at their closest tier.
   const macro=info.kingdom==='Animalia'&&selectionData.lod==='macro'
-  const shape=stand&&(info.profile.harvest||info.profile.submerged)?null:blossom?plantShape('wildflowers',flowers[species],seed+variant):
+  const shape=stand&&ownStand(species,info.profile)?null:blossom?plantShape('wildflowers',flowers[species],seed+variant):
     plantShape(species,variant,seed,false,selectionData.underground,false,macro)
   if(stand){
     const reduced=standShape(species,info.profile,shape,variant,seed,selectionData.underground)
