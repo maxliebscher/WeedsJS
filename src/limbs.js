@@ -280,6 +280,22 @@ function prepareBody(b){
 }
 const axes=[['loX','hiX','x','ux','dx'],['loY','hiY','y','uy','dy'],['loZ','hiZ','z','uz','dz']]
 
+// Sprays in loose cells, and which limbs carry others. Most of a tree is out of
+// reach at any time, and a few boxes tell which part is not.
+const layouts=new WeakMap()
+function layoutOf(rig){
+  let l=layouts.get(rig);if(l)return l
+  const {shoots,tipReach,paths}=rig,n=shoots.length/H,cells=new Map(),carries=new Uint8Array(paths.length/P)
+  for(let p=0;p<paths.length;p+=P)if(paths[p+3]>=0)carries[paths[p+3]]=1
+  for(let k=0;k<n;k++){
+    const x=shoots[H*k],y=shoots[H*k+1],z=shoots[H*k+2],r=tipReach[k]+.05,key=floor(x/.6)+','+floor(y/.6)+','+floor(z/.6)
+    let c=cells.get(key);if(!c)cells.set(key,c={list:[],box:[1e9,1e9,1e9,-1e9,-1e9,-1e9]})
+    c.list.push(k);const b=c.box
+    b[0]=min(b[0],x-r);b[1]=min(b[1],y-r);b[2]=min(b[2],z-r);b[3]=max(b[3],x+r);b[4]=max(b[4],y+r);b[5]=max(b[5],z+r)
+  }
+  l={cells:[...cells.values()],carries};layouts.set(rig,l);return l
+}
+
 /**
  * Moves the limbs of the few plants that somebody touches.
  * rigs: the rigs of growLimbs. capacity: how many plants can move at once.
@@ -292,8 +308,10 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
   const poses=new Float32Array(capacity*joints*8)
   const slots=Array.from({length:capacity},(_,i)=>({index:i,first:i*joints,plant:null,rig:null,live:false,near:false,
     turn:new Float32Array(pathCount*3),velocity:new Float32Array(pathCount*3),target:new Float32Array(pathCount*3),choice:new Int8Array(pathCount),
-    awake:new Uint8Array(pathCount),process:new Uint8Array(pathCount),tip:new Float32Array(shootCount*3),tipVelocity:new Float32Array(shootCount*3)}))
+    awake:new Uint8Array(pathCount),process:new Uint8Array(pathCount),tip:new Float32Array(shootCount*3),tipVelocity:new Float32Array(shootCount*3),tipAwake:new Uint8Array(shootCount),tipNear:new Uint8Array(shootCount),settled:false,version:0}))
   const world=Array.from({length:most},body),last=Array.from({length:most},body),local=Array.from({length:most},body),close=new Array(most).fill(null)
+  // The resting samples of one limb, carried along with its parent.
+  const carried=new Float32Array(3*big(r=>{let m=0;for(let p=6;p<r.paths.length;p+=P)m=max(m,r.paths[p]);return m}))
   const wanted=Array.from({length:most*4},()=>({plant:null,distance:0}))
   const state={contacts:0,bent:0,angle:0}
   let count=0,before=0,remainder=0,started=false
@@ -302,7 +320,7 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
   function clear(s){
     const {rig,first}=s
     for(const a of [s.turn,s.velocity,s.target,s.tip,s.tipVelocity])a.fill(0)
-    s.awake.fill(0);s.process.fill(0);s.choice.fill(-1)
+    s.awake.fill(0);s.process.fill(0);s.choice.fill(-1);s.tipAwake.fill(0);s.settled=false;s.version++
     poses.fill(0,8*first,8*(first+joints))
     for(let i=first;i<first+(rig?.joints??1);i++)poses[8*i+3]=1
     s.live=false
@@ -344,14 +362,17 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
     s.target[t]=s.target[t+1]=s.target[t+2]=0
     carry(base,0,bounds[b0+4],bounds[b0+5],bounds[b0+6],at)
     const mx=at[0],my=at[1],mz=at[2]
-    let contacts=0
+    let contacts=0,ready3=false
     for(let j=0;j<n;j++){
       const b=local[j],r=bounds[b0+7]+b.radius+.055
       if(swept(b,mx,my,mz,b.lead)>r*r)continue
-      for(let i=first;i<first+many;i++){
-        const o=S*i;carry(base,0,samples[o],samples[o+1],samples[o+2],at)
-        const q=b.radius+samples[o+3]+.055
-        if(swept(b,at[0],at[1],at[2],b.lead)<q*q)contacts++
+      if(!ready3){
+        ready3=true
+        for(let i=0;i<many;i++){const o=S*(first+i);carry(base,0,samples[o],samples[o+1],samples[o+2],at);carried[3*i]=at[0];carried[3*i+1]=at[1];carried[3*i+2]=at[2]}
+      }
+      for(let i=0;i<many;i++){
+        const q=b.radius+samples[S*(first+i)+3]+.055
+        if(swept(b,carried[3*i],carried[3*i+1],carried[3*i+2],b.lead)<q*q)contacts++
       }
     }
     if(!contacts)return 0
@@ -383,7 +404,7 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
     let amount=0
     for(let i=0;i<many&&amount<.999;i++){
       const o=S*(first+i),e=own+3*(win*many+i)
-      carry(base,0,samples[o],samples[o+1],samples[o+2],at);const x=at[0],y=at[1],z=at[2]
+      const x=carried[3*i],y=carried[3*i+1],z=carried[3*i+2]
       carry(base,0,ready[e],ready[e+1],ready[e+2],at);const a=at[0]-x,g=at[1]-y,c=at[2]-z
       if(a*a+g*g+c*c<1e-6)continue
       for(let j=0;j<m;j++){
@@ -440,22 +461,26 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
     }
     const going=swing(tip,tipVelocity,t,wx,wy,wz,46,23,12*pace)
     const x=tip[t],y=tip[t+1],z=tip[t+2],size=sqrt(x*x+y*y+z*z),q=8*(s.first+rig.shootLimb[shoots[o+5]])
+    s.tipAwake[k]=going||size?1:0
     if(!size){for(let j=0;j<7;j++)poses[q+j]=base[j];return going?2:0}
     carry(base,0,rx,ry,rz,at);const px=at[0],py=at[1],pz=at[2],f=sin(size/2)/size
     multiply(base,x*f,y*f,z*f,cos(size/2),0,poses,q)
     rotate(poses,q,rx,ry,rz,at)
     poses[q+4]=px-at[0];poses[q+5]=py-at[1];poses[q+6]=pz-at[2]
-    return 2
+    return going?2:1
   }
   function parentOf(s,k){
     const r=R*s.rig.paths[P*k]
     between(poses,s.first,s.rig.bounds[B*k],s.rig.rings[r],s.rig.rings[r+1],s.rig.rings[r+2],base)
   }
   function advance(s,n){
-    const {rig,turn,target}=s,{paths,bounds}=rig,many=paths.length/P
-    let speed=0,live=false
+    const {rig,turn,target}=s,{paths,bounds}=rig,many=paths.length/P,{cells,carries}=layoutOf(rig)
+    let speed=0,live=false,busy=false
     for(let j=0;j<n;j++)speed=max(speed,min(4.5,local[j].speed/recovery))
+    // Nobody moves and every spring has come to rest: keep the pose.
+    if(s.settled&&speed===0&&n===s.met){state.bent+=s.bent;state.angle=max(state.angle,s.angle);return}
     const pace=.5+.36*speed,ahead=clamp(1.13-.16*speed,.38,1)
+    s.met=n;s.bent=0;s.angle=0;s.version++
     for(let k=0;k<many;k++){
       const p=P*k,t=3*k,up=paths[p+3],inherited=up>=0&&s.awake[up]===1
       s.process[k]=s.awake[k]||inherited||touched(rig,B*k,n)?1:0
@@ -465,15 +490,28 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
       state.contacts+=paths[p+6]?choose(s,k,n):0
       const going=swing(turn,s.velocity,t,target[t],target[t+1],target[t+2],bounds[B*k+2],bounds[B*k+2]*.5,(up<0?6:1.65)*pace/(bounds[B*k+3]+.2))
       const size=turn[t]**2+turn[t+1]**2+turn[t+2]**2
-      if(going||size>0){awake=live=true;state.bent++;state.angle=max(state.angle,sqrt(size))}else s.choice[k]=-1
+      if(going)busy=true
+      if(going||size>0){awake=live=true;s.bent++;s.angle=max(s.angle,sqrt(size))}else s.choice[k]=-1
+      s.awake[k]=awake?1:0
+      if(!carries[k])continue
       // Children meet the body from where the parent is about to be.
       const a=turn[t]+(target[t]-turn[t])*ahead,b=turn[t+1]+(target[t+1]-turn[t+1])*ahead,c=turn[t+2]+(target[t+2]-turn[t+2])*ahead
       posePath(rig,k,poses,s.first,base,a,b,c)
-      s.awake[k]=awake?1:0
     }
+    state.bent+=s.bent;state.angle=max(state.angle,s.angle)
     for(let k=0;k<many;k++)if(s.process[k]){parentOf(s,k);posePath(rig,k,poses,s.first,base,turn[3*k],turn[3*k+1],turn[3*k+2])}
-    for(let k=0;k<rig.shoots.length/H;k++)if(tipStep(s,k,n,pace))live=true
-    s.live=live
+    for(const {list,box} of cells){
+      let near=0
+      for(let j=0;j<n&&!near;j++){const b=local[j];if(b.hiX>box[0]&&b.loX<box[3]&&b.hiY>box[1]&&b.loY<box[4]&&b.hiZ>box[2]&&b.loZ<box[5])near=1}
+      for(let i=0;i<list.length;i++)s.tipNear[list[i]]=near
+    }
+    for(let k=0,o=4;o<rig.shoots.length;k++,o+=H){
+      if(!s.tipNear[k]&&!s.tipAwake[k]&&!(rig.shoots[o]>=0&&s.process[rig.shoots[o]]))continue
+      const moved=tipStep(s,k,n,pace)
+      if(moved)live=true
+      if(moved===2)busy=true
+    }
+    s.live=live;s.settled=!busy
   }
   // A body in the space of one plant. matrix is its inverse placement, column
   // major, with one scale for the ground and one for the height.
@@ -485,17 +523,18 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
     b.ux=u/l;b.uy=v/l;b.uz=w/l;b.length=a.length*l;b.radius=a.radius*sqrt(m[0]*m[0]+m[1]*m[1]+m[2]*m[2])
     prepareBody(b)
   }
+  // Distance of the foot of a plant, or Infinity where the body cannot touch it.
+  function beside({rig:{box},inverse:m},a,pad){
+    const s=sqrt(m[0]*m[0]+m[1]*m[1]+m[2]*m[2]),v=m[5]
+    const ex=a.x+a.ux*a.length*.5,ey=a.y+a.uy*a.length*.5,ez=a.z+a.uz*a.length*.5
+    const x=ex*m[0]+ey*m[4]+ez*m[8]+m[12],y=ex*m[1]+ey*m[5]+ez*m[9]+m[13],z=ex*m[2]+ey*m[6]+ez*m[10]+m[14]
+    const r=(a.radius+a.length*.5+pad+a.speed*1.2)*s
+    if(x+r<box[0]||x-r>box[3]||z+r<box[2]||z-r>box[5]||y+r*max(1,v/s)<box[1]||y-r*max(1,v/s)>box[4])return Infinity
+    return Math.hypot(x,z)/s
+  }
   function inside(plant,n,pad){
-    const {box}=plant.rig,m=plant.inverse
     let best=Infinity
-    for(let j=0;j<n;j++){
-      const a=world[j],s=sqrt(m[0]*m[0]+m[1]*m[1]+m[2]*m[2]),v=m[5]
-      const ex=a.x+a.ux*a.length*.5,ey=a.y+a.uy*a.length*.5,ez=a.z+a.uz*a.length*.5
-      const x=ex*m[0]+ey*m[4]+ez*m[8]+m[12],y=ex*m[1]+ey*m[5]+ez*m[9]+m[13],z=ex*m[2]+ey*m[6]+ez*m[10]+m[14]
-      const r=(a.radius+a.length*.5+pad+a.speed*1.2)*s
-      if(x+r<box[0]||x-r>box[3]||z+r<box[2]||z-r>box[5]||y+r*max(1,v/s)<box[1]||y-r*max(1,v/s)>box[4])continue
-      best=min(best,Math.hypot(x,z)/s)
-    }
+    for(let j=0;j<n;j++)best=min(best,beside(plant,world[j],pad))
     return best
   }
   function assign(plants,n){
@@ -563,8 +602,10 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
         if(prev&&a.speed>0){a.x=prev.x+(a.x-prev.x)*f;a.y=prev.y+(a.y-prev.y)*f;a.z=prev.z+(a.z-prev.z)*f}
       }
       for(const s of slots)if(s.plant){
-        for(let i=0;i<n;i++)toLocal(world[i],local[i],s.plant.inverse)
-        advance(s,s.near?n:0)
+        // Only bodies within reach of this plant take part.
+        let close=0
+        if(s.near)for(let i=0;i<n;i++)if(beside(s.plant,world[i],.5)<Infinity)toLocal(world[i],local[close++],s.plant.inverse)
+        advance(s,close)
       }
       for(let i=0;i<n;i++){const a=world[i];a.x=a.sx;a.y=a.sy;a.z=a.sz}
     }

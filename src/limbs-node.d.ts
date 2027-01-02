@@ -1,4 +1,4 @@
-import type {DataTexture} from 'three'
+import type {DataArrayTexture} from 'three'
 import type {Node} from 'three/webgpu'
 import type {LimbMotion} from './limbs.js'
 
@@ -8,12 +8,12 @@ export interface LimbPose {
   turn(direction: Node): Node
 }
 export function limbNodes(motion: LimbMotion): {
-  map: DataTexture
+  map: DataArrayTexture
   /** `first` is `slots[plant.slot].first`, or -1 while the plant rests. */
   pose(first: Node, limb: Node): LimbPose
   /** Bends TSL variables in place. Use the same call for the shadow position. */
   bend(first: Node, limb: Node, target: {position: Node, normal?: Node, rotation?: Node}): void
-  /** Call after an update that returned true. */
+  /** Call after an update that returned true. Sends only the plants that moved. */
   upload(): void
   dispose(): void
 }

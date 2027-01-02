@@ -63,7 +63,7 @@ export interface LimbMotion {
   readonly poses: Float32Array
   readonly joints: number
   readonly capacity: number
-  readonly slots: readonly {readonly index: number, readonly first: number, readonly plant: LimbPlant | null}[]
+  readonly slots: readonly {readonly index: number, readonly first: number, readonly plant: LimbPlant | null, /** Grows with every new pose. */ readonly version: number}[]
   readonly state: Readonly<LimbState>
   readonly moving: boolean
   /** Returns false while nobody is near and everything rests. */

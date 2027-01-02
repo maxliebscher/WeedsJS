@@ -1,4 +1,4 @@
-import {DataTexture,FloatType,NearestFilter,RGBAFormat,Vector4} from 'three'
+import {DataArrayTexture,FloatType,NearestFilter,RGBAFormat,Vector4} from 'three'
 import {If,cross,dot,float,int,ivec2,mix,normalize,textureLoad,uniform,vec3,vec4} from 'three/tsl'
 import {limbLayout} from './limbs.js'
 
@@ -11,9 +11,12 @@ const multiply=(a,b)=>vec4(a.xyz.mul(b.w).add(b.xyz.mul(a.w)).add(cross(a.xyz,b.
  * limb is the number that bindLimbs gave a point.
  */
 export function limbNodes(motion){
-  const {row}=limbLayout,map=new DataTexture(motion.poses,2*row,motion.poses.length/8/row,RGBAFormat,FloatType)
+  // One layer for each plant that can move, so a still one costs no upload.
+  const {row}=limbLayout,{joints,slots}=motion,map=new DataArrayTexture(motion.poses,2*row,joints/row,slots.length)
+  const sent=slots.map(s=>s.version)
+  map.format=RGBAFormat;map.type=FloatType
   map.minFilter=map.magFilter=NearestFilter;map.generateMipmaps=false;map.needsUpdate=true
-  const joint=(i,k)=>textureLoad(map,ivec2(i.mod(row).mul(2).add(k),i.div(row)))
+  const joint=(i,k)=>{const j=i.mod(joints);return textureLoad(map,ivec2(j.mod(row).mul(2).add(k),j.div(row))).depth(i.div(joints))}
   function pose(first,limb){
     const i=int(limb).add(first).toVar(),f=limb.fract().toVar()
     const a=joint(i,0).toVar(),s=joint(i,1).toVar(),b=joint(i.add(1),0).toVar(),t=joint(i.add(1),1).toVar()
@@ -30,7 +33,10 @@ export function limbNodes(motion){
         rotation?.assign(multiply(p.q,rotation))
       })
     },
-    upload(){map.needsUpdate=true},
+    /** Send the plants that have moved since the last call. */
+    upload(){
+      for(const s of slots)if(s.version!==sent[s.index]){sent[s.index]=s.version;map.addLayerUpdate(s.index);map.needsUpdate=true}
+    },
     dispose(){map.dispose()}}
 }
 

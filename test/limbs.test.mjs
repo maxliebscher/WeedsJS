@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {Matrix4} from 'three'
 import {growLimbs,bindLimbs,createLimbMotion} from 'weedsjs/limbs'
 import {limbNodes,bodyNodes} from 'weedsjs/limbs-node'
 import {createPlantContacts,contactSlots} from '../src/contacts.js'
@@ -94,7 +95,10 @@ test('a grown tree yields limbs only below the reach and a rig that can be clone
 test('the shader side shares the pose memory and frees it',()=>{
   const rig=growLimbs(bush()),motion=createLimbMotion([rig]),nodes=limbNodes(motion),bodies=bodyNodes(2)
   assert.ok(nodes.map.image.data===motion.poses)
-  const version=nodes.map.version;nodes.upload();assert.ok(nodes.map.version>version)
+  // Only a plant that has moved goes to the graphics card, in its own layer.
+  const version=nodes.map.version,plant={rig,slot:-1,inverse:new Matrix4().elements};nodes.upload();assert.equal(nodes.map.version,version)
+  motion.update(1/60,[{id:1,x:.5,y:0,z:0,radius:.28,height:1.76}],[plant]);nodes.upload()
+  assert.ok(plant.slot===0&&nodes.map.version>version&&nodes.map.layerUpdates.has(0))
   bodies.set(0,0,1,0,0,1,0,1,.3);bodies.clear();nodes.dispose()
 })
 
@@ -111,4 +115,16 @@ test('plants behind a body swing for a while, also after it has gone',()=>{
   for(let i=0;i<30;i++)plain.advance(1/60,[{id:'a',x:0,y:0,z:-i*.02}])
   assert.ok(contactSlots(plain)[0].wake.w===0)
   assert.throws(()=>createPlantContacts({swing:-1}),RangeError)
+})
+
+test('limbs sleep while the body stands still and wake when it moves on',()=>{
+  const rig=growLimbs(bush()),motion=createLimbMotion([rig]),plant={rig,slot:-1,inverse:identity()}
+  for(let f=0;f<60;f++)motion.update(1/60,[walker(1,-.6+f*.01)],[plant])
+  for(let f=0;f<400;f++)motion.update(1/60,[walker(1,0)],[plant])
+  const [slot]=motion.slots,version=slot.version,bent=motion.state.bent
+  assert.ok(bent>0)
+  for(let f=0;f<20;f++)motion.update(1/60,[walker(1,0)],[plant])
+  assert.equal(slot.version,version);assert.equal(motion.state.bent,bent)
+  motion.update(1/60,[walker(1,.02)],[plant])
+  assert.ok(slot.version>version)
 })
