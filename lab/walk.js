@@ -180,7 +180,7 @@ canvas.addEventListener('pointermove',e=>{
 })
 document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Resume':'Pause'}
 resize()
-trees=await plantTrees(places,{contacts:given,limbs:{trees:3,reach:2.3},far:false,near:9,lens,castShadow:true,grass:0,soil:0,litter:0})
+trees=await plantTrees(places,{contacts:given,limbs:{trees:3,reach:2.3},far:false,near:14,lens,castShadow:true,grass:0,soil:0,litter:0})
 scene.add(trees.group)
 await trees.complete
 document.querySelector('#status').hidden=true
