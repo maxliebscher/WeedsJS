@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import {
   uniform, vec2, vec3, vec4, float, dot, sin, length, max, abs, fwidth, mix, varying,
-  normalView, positionViewDirection, diffuseColor, roughness
+  normalView, positionView, positionViewDirection, diffuseColor, roughness, screenCoordinate, bool
 } from 'three/tsl'
 
 import {random,finite,positive,unit} from './seed.js'
@@ -58,12 +58,12 @@ export function createGrassWind(x=0,z=0){
 
 // World weather is shared, but every plot owns its local transform and uniforms.
 export function fieldState(group,windDirection,height,conditions={}){
-  const {translucency=1}=conditions
+  const {translucency=1,lens=0}=conditions
   const direction=new T.Vector2(...windDirection)
   positive(direction.length(),'windDirection length')
   direction.normalize()
   const u={
-    translucency:unit(translucency,'translucency'),
+    translucency:unit(translucency,'translucency'),lens:finite(lens,'lens'),
     time:uniform(0),wind:uniform(.65),direction:uniform(direction),eye:uniform(new T.Vector3()),
     flowX:uniform(new T.Vector4()),flowZ:uniform(new T.Vector4()),drift:uniform(new T.Vector2()),
     height:uniform(height),growth:uniform(1),gusts:uniform(1),
@@ -224,6 +224,12 @@ export class LeafMaterial extends T.MeshStandardNodeMaterial {
   }
   surface(thin,exposure,cover,wet,{u,species,petal,evergreen,skin,vein}={}){
     const enabled=thin!==0&&u.translucency>0
+    // Whatever comes this close to the camera dissolves, pixel by pixel.
+    if(u?.lens>0){
+      const grain=dot(screenCoordinate.xy.floor(),vec2(.06711056,.00583715)).fract().mul(52.9829189).fract()
+      this.maskNode=positionView.length().smoothstep(u.lens*.55,u.lens).greaterThan(grain.mul(.998).add(.001))
+      this.maskShadowNode=bool(true)
+    }
     // Keep the four existing optics components. The sign of thinness
     // distinguishes petals without sending another colour per vertex.
     const amount=enabled&&petal?petal.select(thin.negate(),thin):thin

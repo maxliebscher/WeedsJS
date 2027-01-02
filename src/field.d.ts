@@ -41,6 +41,8 @@ export interface FieldOptions extends LeafOptions,Conditions {
   density?: number
   distance?: number
   contacts?: PlantContacts
+  /** Plants closer to the camera than this, in metres, dissolve. Default 0 */
+  lens?: number
   castShadow?: boolean
   receiveShadow?: boolean
   heightAt?: Sample

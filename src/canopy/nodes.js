@@ -201,7 +201,7 @@ const shootPoint=(p,cut)=>vec3(p.x.mul(cut.mul(-.55).add(1)),p.y.mul(cut.oneMinu
 // Support wood uses the actual endpoint weights. Sharing the wind field
 // keeps the last ring on the first internode of the shoot as the tree sways.
 export function twigMaterial(tables,shared){
-  const {treeAt,boxAt,sway,field,air,sunlight,sprung}=shared
+  const {treeAt,boxAt,sway,field,air,sunlight,sprung,eye}=shared
   const m=new MeshStandardNodeMaterial({roughness:.72})
   const base=attribute('baseEnd','vec4'),tip=attribute('tipEnd','vec4'),wind=attribute('growth','vec4')
   const link=attribute('link','vec4'),corner=attribute('position','vec3')
@@ -232,6 +232,10 @@ export function twigMaterial(tables,shared){
       const bend=p=>p.add(offset).add(vec3(0,1,0).mul(p.sub(anchor.xyz).length().mul(nod)))
       a.assign(bend(u));b.assign(bend(v))
     })
+    if(shared.lens>0){
+      const from=spin(mix(a,b,corner.y).mul(vec3(1,pose.z,1)),pose.x,pose.y).mul(root.w).add(root.xyz).sub(eye).length()
+      size.mulAssign(from.smoothstep(shared.lens*.6,shared.lens))
+    }
     const axis=b.sub(a).normalize().toVar()
     const x=cross(axis.y.abs().greaterThan(.9).select(vec3(0,0,1),vec3(0,1,0)),axis).normalize().toVar()
     const radial=x.mul(corner.x).add(cross(x,axis).mul(corner.z)).toVar()
@@ -311,6 +315,8 @@ export function leafMaterial(tables,shared,{detail=false}={}){
     const near=distance.smoothstep(2.4,4).oneMinus().mul(stem.select(0,1)).toVar()
     const flavour=s.w.add(seed).fract().toVar()
     const growth=near.mul(flavour.sub(.5)).mul(.18).add(1).toVar()
+    // A blade right in front of the camera draws back to its stalk.
+    if(shared.lens>0)growth.mulAssign(distance.smoothstep(shared.lens*.6,shared.lens))
     const L=s.x.mul(size).mul(growth).toVar()
     // Multisampling catches its share of twigs thinner than a pixel. A small
     // floor only keeps them from flickering.

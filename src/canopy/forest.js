@@ -137,7 +137,7 @@ export function autumnShift(season,spread,to=new Vector2()){
 // Share of the ground under a tree that its fallen leaves cover.
 const fallenOf=(season,litter)=>litter*Math.min(1,Math.max(0,(season-1.4)/1.2))*(season>2.6?1-.35*Math.min(1,(season-2.6)/.4):1)
 
-export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8,grass=1,soil=1,litter=1,ground=null,season=1,autumnSpread=0,contacts=null,limbs=null,castShadow=true,shadowLayer=0,far=true,farAt=1,budget=900000,bark:baked={},farSheet:sheetSize=farSize}={},opening=null){
+export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8,grass=1,soil=1,litter=1,ground=null,season=1,autumnSpread=0,contacts=null,limbs=null,lens=0,castShadow=true,shadowLayer=0,far=true,farAt=1,budget=900000,bark:baked={},farSheet:sheetSize=farSize}={},opening=null){
   if(!trees.length||!places.length)throw new RangeError('Expected trees and placements')
   const kinds=[...new Set(trees.map(t=>t.kind))],group=new Group(),first=foliage[kinds[0]]
   const packets=new Float32Array(tableWidth*Math.ceil(trees.length*packetCount/512)*4)
@@ -241,7 +241,7 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
   if(sprung)tables.sprung=sprung.nodes
   // The offline draw counter can inspect the same rows the shader reads.
   yield table
-  const shared=sharedNodes(tables),shapes=[]
+  const shared={...sharedNodes(tables),lens},shapes=[]
   for(const tree of trees){shapes.push(crownOf(tree));if(trees.length>1)yield}
   const rows=[]
   for(const {at,tree=0,turn=0,scale=1,tall=1,tone=1,warm=0} of places){
@@ -503,8 +503,10 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
         }
         // Project stem diameter, not height. A forest beech can be twice as
         // high as an open oak yet need half as many pixels across the trunk.
-        const width=row.diameter*(frustum.intersectsBox(b.bole)?1:.34)/(Math.max(1,eye.distanceTo(row.root))*Math.min(pixel,.0008))*(1+.8*tables.year.value.z)
-        row.inspect=row.nearby&&b.bases.distanceToPoint(eye)<4.8
+        // A single low bough shows its twigs from further away than a crown does.
+        const low=!!row.plant?.rig?.paths.length
+        const width=row.diameter*(frustum.intersectsBox(b.bole)?1:.34)/(Math.max(1,eye.distanceTo(row.root))*Math.min(pixel,.0008))*(1+.8*tables.year.value.z)*(low?2.4:1)
+        row.inspect=row.nearby&&b.bases.distanceToPoint(eye)<(low?7:4.8)
         row.level=!seen||metres>=90?3:width>200&&t.wood[0]?0:width>90&&t.wood[1]?1:width>31?2:3
         row.behind=behind;stems.push(row)
       }

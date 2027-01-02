@@ -58,6 +58,8 @@ export interface CanopyOptions {
   threads?: number
   /** Bodies that push low boughs aside. Without them no limb data is made. */
   contacts?: PlantContacts | null
+  /** Leaves and twigs closer to the camera than this, in metres, draw back. Default 0 */
+  lens?: number
   limbs?: {
     /** Trees that can move at once. Defaults to 4. */
     trees?: number
