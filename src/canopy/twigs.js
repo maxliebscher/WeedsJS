@@ -1,4 +1,4 @@
-import {BufferAttribute,InstancedBufferGeometry,InstancedInterleavedBuffer,InterleavedBufferAttribute,Sphere,Vector3} from 'three/webgpu'
+import {BufferAttribute,InstancedBufferAttribute,InstancedBufferGeometry,InstancedInterleavedBuffer,InterleavedBufferAttribute,Sphere,Vector3} from 'three/webgpu'
 
 import {variantCount} from './shoots.js'
 import {shootDetail,organ} from './buds.js'
@@ -29,7 +29,7 @@ export function nearbySpurs(parts,row,eye,frustum,gust,cap=48){
     sphere.center.set((x*cos+z*sin)*scale,parts[i+1]*tall*scale,(z*cos-x*sin)*scale).add(root)
     const d=eye.distanceTo(sphere.center)
     if(d>=4.2)continue
-    sphere.radius=row.bounds.wind*gust+(.48+.05*gust)*scale*Math.max(1,tall)*parts[i+3]
+    sphere.radius=(row.loose??0)+row.bounds.wind*gust+(.48+.05*gust)*scale*Math.max(1,tall)*parts[i+3]
     if(frustum.intersectsSphere(sphere))list.push({i,d})
   }
   list.sort((a,b)=>a.d-b.d)
@@ -41,7 +41,7 @@ export function nearbySpurs(parts,row,eye,frustum,gust,cap=48){
   }
   return list
 }
-export function twigBatch(make,material){
+export function twigBatch(make,material,sprung=false){
   const g=new InstancedBufferGeometry(),p=[],index=[],n=tubeSides
   for(let i=0;i<n;i++){
     const a=2*Math.PI*i/n,x=Math.cos(a),z=Math.sin(a),j=2*i,k=2*((i+1)%n)
@@ -54,11 +54,14 @@ export function twigBatch(make,material){
   for(const [i,name] of ['baseEnd','tipEnd','growth','link'].entries())
     g.setAttribute(name,new InterleavedBufferAttribute(data,4,i*4))
   g.setAttribute('socket',new InterleavedBufferAttribute(data,2,16))
+  const joints=sprung?new InstancedBufferAttribute(new Float32Array(2*capacity),2):null
+  if(joints)g.setAttribute('joint',joints)
   const mesh=make(g,material,false),sphere=new Sphere(),local=new Vector3()
   g.instanceCount=0;mesh.visible=false
   const templates=new Map()
   let used=0
-  function put(parts,i,slot,amount,packet=-1,h=0,socket=0,cut=0){
+  function put(parts,i,slot,amount,packet=-1,h=0,socket=0,cut=0,from=0,to=from){
+    if(joints)joints.setXY(used,from,to)
     const j=stride*used++
     for(let k=0;k<12;k++)array[j+k]=parts[i+k]
     array[j+12]=slot;array[j+13]=packet;array[j+14]=amount;array[j+15]=h
@@ -66,7 +69,7 @@ export function twigBatch(make,material){
   }
   return {
     mesh,
-    spray(kind,v,slot,packet,axis,stalk,bud,socket=0,cut=0){
+    spray(kind,v,slot,packet,axis,stalk,bud,socket=0,cut=0,limb=0){
       if(!templates.has(kind))templates.set(kind,[])
       const t=templates.get(kind)[v]??=shootDetail(kind,v)
       const add=(parts,w)=>{
@@ -74,24 +77,25 @@ export function twigBatch(make,material){
         let leaf=0
         for(let i=0;i<parts.length;i+=12){
           const h=parts[i+11]===organ.stalk?t.numbers[leaf++]:0
-          put(parts,i,slot,w,packet,h,socket,cut)
+          put(parts,i,slot,w,packet,h,socket,cut,limb)
         }
       }
       add(t.axes,axis);add(t.stalks,stalk);add(t.buds,bud)
       return t.extension*stalk
     },
-    laterals(parts,row,slot,eye,frustum,kind,leaves,table,gust){
+    laterals(parts,row,slot,eye,frustum,kind,leaves,table,gust,limbs=null){
       for(const {i,d,weight} of nearbySpurs(parts,row,eye,frustum,gust,leaves.cap-leaves.count)){
         const k=leaves.count++,target=table.image.data
         target.set(parts.subarray(i,i+12),k*12)
         // Fade at the fitted position. Shrinking a curved shoot towards
         // its root can sweep a bud or a twig through an adjacent branch.
         const bud=weight*Math.min(1,Math.max(0,2.1-d))
-        const extra=this.spray(kind,variantCount,slot,-k-1,weight,weight,bud)
+        const extra=this.spray(kind,variantCount,slot,-k-1,weight,weight,bud,0,0,limbs?.[i/12]??0)
+        leaves.joint?.setX(k,limbs?.[i/12]??0)
         leaves.link.setXYZW(k,slot,-k-1,weight,extra)
       }
     },
-    wood(parts,row,slot,eye,frustum,gust,remaining){
+    wood(parts,row,slot,eye,frustum,gust,remaining,limbs=null){
       if(!parts)return
       const {scale,tall,cos,sin,root}=row
       local.copy(eye).sub(root).divideScalar(scale)
@@ -103,8 +107,8 @@ export function twigBatch(make,material){
         if(weight)for(let k=i;k<end;k+=12){
           const x=(parts[k]+parts[k+4])*.5,y=(parts[k+1]+parts[k+5])*.5,z=(parts[k+2]+parts[k+6])*.5
           sphere.center.set((x*cos+z*sin)*scale,y*tall*scale,(z*cos-x*sin)*scale).add(root)
-          sphere.radius=row.bounds.wind*gust+scale*(.05+Math.hypot(x-parts[k],(y-parts[k+1])*tall,z-parts[k+2]))
-          if(frustum.intersectsSphere(sphere))put(parts,k,slot,weight)
+          sphere.radius=(row.loose??0)+row.bounds.wind*gust+scale*(.05+Math.hypot(x-parts[k],(y-parts[k+1])*tall,z-parts[k+2]))
+          if(frustum.intersectsSphere(sphere))put(parts,k,slot,weight,-1,0,0,0,limbs?.[k/6]??0,limbs?.[k/6+1]??0)
         }
         i=end
       }
@@ -114,6 +118,7 @@ export function twigBatch(make,material){
       if(n){
         data.clearUpdateRanges();data.addUpdateRange(0,stride*n)
         data.needsUpdate=true
+        if(joints){joints.clearUpdateRanges();joints.addUpdateRange(0,2*n);joints.needsUpdate=true}
       }
       used=0
       return n

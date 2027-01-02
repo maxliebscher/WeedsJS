@@ -9,7 +9,7 @@ export const seedsOf={oak:oakSeeds,beech:beechSeeds,lime:limeSeeds,hornbeam:horn
 // and distances track the live stand as the camera moves.
 function canopyHandle(stand){
   const {group,update,warm,dispose,complete}=stand
-  return {group,update,warm,dispose,...complete&&{complete},
+  return {group,update,warm,dispose,...complete&&{complete},...stand.limbs&&{limbs:stand.limbs},
     get info(){return stand.info},
     get near(){return stand.near},
     get season(){return stand.season},

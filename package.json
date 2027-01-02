@@ -45,6 +45,14 @@
     "./coat": "./src/coat.js",
     "./arches": "./src/arches.js",
     "./cards": "./src/cards.js",
+    "./limbs": {
+      "types": "./src/limbs.d.ts",
+      "default": "./src/limbs.js"
+    },
+    "./limbs-node": {
+      "types": "./src/limbs-node.d.ts",
+      "default": "./src/limbs-node.js"
+    },
     "./transmission": {
       "types": "./src/transmission.d.ts",
       "default": "./src/transmission.js"

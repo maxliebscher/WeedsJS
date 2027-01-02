@@ -141,8 +141,15 @@ export async function plantBatch(places,{height=18,threads,worker,prepared,stage
   const pictured=kind=>options.far!==false&&(!Array.isArray(options.far)||options.far.includes(kind))
   const size=Math.max(1,Math.min(jobs,threads??Math.max(1,Math.min(8,(navigator.hardwareConcurrency??4)-1))))
   const team=crew(make,size,!worker)
+  // Each tree needs limbs up to the height a body reaches in the smallest copy.
+  const limbsOf=options.contacts?list.map((_,i)=>{
+    const scale=Math.min(...rows.filter(r=>r.tree===i).map(r=>(r.scale??1)*Math.min(1,r.tall??1)))
+    return {reach:(options.limbs?.reach??2.6)/scale,solid:(options.limbs?.solid??.05)/scale}
+  }):null
   const ready=async(name,task)=>{
-    const result=await prepared?.(name)??await task()
+    let result=await prepared?.(name)
+    // A tree from a file without limbs stays stiff. Grow it again instead.
+    if(!result||limbsOf&&result.packets&&!result.limbs)result=await task()
     keep?.set(name,result)
     return result
   }
@@ -166,7 +173,7 @@ export async function plantBatch(places,{height=18,threads,worker,prepared,stage
   try{
     const small=first&&team.run({job:'preview',kind:list[0].kind})
     // The trees take longest, so they go first.
-    const grown=Promise.all(list.map(({kind,seed,age,habit})=>ready(treeName('tree',kind,seed,height,habit,age),()=>team.run({job:'tree',kind,options:{seed,height:heightAt(age,height),age,habit}}))))
+    const grown=Promise.all(list.map(({kind,seed,age,habit},i)=>ready(treeName('tree',kind,seed,height,habit,age),()=>team.run({job:'tree',kind,options:{seed,height:heightAt(age,height),age,habit,limbs:limbsOf?.[i]}}))))
     grown.catch(()=>{})
     const cork=ready('cork',()=>team.run({job:'cork'})),bark={}
     const drawn=Object.fromEntries(kinds.map(kind=>[kind,ready('pictures '+kind,async()=>team.run({job:'joinPictures',parts:await Promise.all(pictureParts.map(rows=>team.run({job:'picture',kind,rows})))}))]))
@@ -192,7 +199,7 @@ export async function plantBatch(places,{height=18,threads,worker,prepared,stage
     // are grown here, behind the scenes.
     trees.forEach((t,i)=>{
       if(t.wood[0]||t.later)return
-      const {kind,seed,age,habit}=list[i],full=team.run({job:'tree',kind,options:{seed,height:heightAt(age,height),age,habit}})
+      const {kind,seed,age,habit}=list[i],full=team.run({job:'tree',kind,options:{seed,height:heightAt(age,height),age,habit,limbs:limbsOf?.[i]}})
       t.later=[0,1].map(async k=>(await full).later[k]);for(const p of t.later)p.catch(()=>{})
     })
     await Promise.all(barks)

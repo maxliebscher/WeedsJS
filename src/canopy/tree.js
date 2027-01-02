@@ -6,6 +6,7 @@ import {flexNodes,woodMesh,finishTwigs} from './wood.js'
 import {lightVolume} from './volume.js'
 import {shootRadius} from './buds.js'
 import {fitSprays} from './sprays.js'
+import {rigTree,limbWood} from './sprung.js'
 
 export const packetCount=10240
 // Thinnest wood in metres, and shares of the full number of sides and rings.
@@ -27,7 +28,7 @@ function younger(habit,age){
 }
 
 /** Grow one tree. Returns plain arrays, so the call can move to a worker. */
-export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habit:own,later=null}={}){
+export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habit:own,limbs=null,later=null}={}){
   if(!Object.hasOwn(habits,kind))throw new RangeError('Unknown species '+kind)
   if(!(height>0&&Number.isFinite(height)&&Number.isFinite(seed)&&age>0&&age<=1))throw new RangeError('Check seed, height and age')
   // Keep the established juvenile and planted forms. The wider dome,
@@ -84,11 +85,13 @@ export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habi
     n.x=p.x+(n.x-p.x)*t;n.y=p.y+(n.y-p.y)*t;n.z=p.z+(n.z-p.z)*t
   }
   const tree={kind,seed,height:frame.height,size:height,diameter:2*nodes[0].radius,nodes,packets,count,shoots,volume:lightVolume(packets,count,shoots.area,height,leaf)}
+  // Before the finest twigs move, all levels share one set of limbs.
+  if(limbs)tree.limbs=rigTree(nodes,packets,count,shoots,limbs)
   // The two finer levels of the wood take longer than all the rest. They can
   // come later, the coarser one first. Until then their places stay empty.
   const wood=level=>{
     const shape={nodes,seed,flute:habit.flute,burls:habit.burls}
-    if(level!==woodLevels[3])return woodMesh(shape,level)
+    if(level!==woodLevels[3])return limbWood(tree.limbs,woodMesh(shape,level))
     // Keep an unusually tall or vigorous tree within the same 100 m
     // envelope as the standard 18 m tree. Leave room for 1,280 cards.
     let factor=Math.max(1,height/18),mesh
@@ -96,7 +99,7 @@ export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habi
       mesh=woodMesh(shape,{...level,least:level.least*factor,sides:level.sides/factor})
       factor*=1.25
     }while(mesh.index.length>3*3400&&factor<64)
-    return mesh
+    return limbWood(tree.limbs,mesh)
   }
   tree.wood=[null,null,wood(woodLevels[2]),wood(woodLevels[3])]
   // Refine in order, even if a loader asks for level zero first. No close
