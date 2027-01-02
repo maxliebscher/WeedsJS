@@ -1,12 +1,12 @@
 import {Vector3} from 'three'
-import {Fn,If,uniform,vec3,vec4,mat3,float,dot,cross,smoothstep,max,min,normalize,clamp,modelWorldMatrix} from 'three/tsl'
+import {Fn,If,cos,exp,sqrt,uniform,vec3,vec4,mat3,float,dot,cross,smoothstep,max,min,normalize,clamp,modelWorldMatrix} from 'three/tsl'
 import {contactSlots} from './contacts.js'
 
 // Keep the controller in world metres. The field already computes this inverse
 // for the camera, so all of its draws can share it, including the shadow pass.
 export function contactUniforms(controller,inverse){
-  const actors=contactSlots(controller).map(({base,path,shape,up})=>({
-    base:uniform(base),path:uniform(path),shape:uniform(shape),up:uniform(up),
+  const actors=contactSlots(controller).map(({base,path,shape,up,wake,size})=>({
+    base:uniform(base),path:uniform(path),shape:uniform(shape),up:uniform(up),wake:uniform(wake),size:uniform(size),
     projection:uniform(new Vector3(1,0,0))
   }))
   // Project the local height, radial disk and world trail onto each
@@ -48,6 +48,26 @@ function bodyPlane(d,r,stem,up,axial){
   const away=d.sub(up.mul(clamp(axial,0,stem)))
   const n=normalize(dot(away,away).greaterThan(1e-10).select(away,up.negate()))
   return vec4(n,max(0,dot(away,n).sub(r)))
+}
+
+// A plant leans the way the body went and out of its way, then swings back
+// through its rest and a little past it. The place along the wake is the time
+// since the body came by, so no plant needs a memory of its own.
+function swingBack(offset,d,wake,radius,ground,span,rise,stiff){
+  const way=wake.xyz.sub(ground.mul(dot(wake.xyz,ground)))
+  const long=max(.000001,dot(way,way)),back=clamp(dot(d,way).negate().div(long),0,1)
+  const across=d.sub(ground.mul(dot(d,ground))).add(way.mul(back)).toVar()
+  const gap=sqrt(dot(across,across)),outer=radius.add(.10).add(min(.30,span.mul(.16)))
+  const over=dot(d,ground).negate().sub(radius).max(0)
+  const near=smoothstep(radius.mul(.55),outer,gap).oneMinus().mul(smoothstep(span.mul(.3),span.mul(.9).add(.02),over).oneMinus())
+  const swing=exp(back.mul(-1.2)).mul(cos(back.mul(4.1))).mul(back.mul(back).oneMinus())
+  // Nothing bends far ahead of the body.
+  const ahead=smoothstep(0,radius.add(.06),dot(d,way).div(sqrt(long))).oneMinus()
+  const towards=way.div(sqrt(long)).mul(.62).add(across.div(max(gap,radius.mul(.6))).mul(.8))
+  const high=clamp(rise.div(span),0,1)
+  const lean=near.mul(ahead).mul(swing).mul(wake.w).mul(stiff).mul(max(0,rise)).mul(high.mul(.65).add(.35))
+  const size=sqrt(dot(offset,offset)).toVar(),moved=offset.add(towards.mul(lean))
+  return vec4(moved.mul(size.div(max(.00001,sqrt(dot(moved,moved))))),near.mul(wake.w))
 }
 
 function resolvePlanes(offset,planes,ground,floor){
@@ -95,6 +115,14 @@ export function contactPose(contacts,pose,root,slope,size,bounds){
     const pad=clamp(rise.mul(.17),0,.042)
     const touched=float(0).toVar()
     const planes=[]
+    for(const {base,wake,size:girth} of actors){
+      const d=anchor.sub(base.xyz),far=span.add(girth.x).add(.4)
+      const foot=d.add(wake.xyz.mul(clamp(dot(d,wake.xyz).negate().div(max(.000001,dot(wake.xyz,wake.xyz))),0,1)))
+      If(wake.w.greaterThan(0).and(dot(foot,foot).lessThan(far.mul(far))),()=>{
+        const bent=swingBack(offset,d,wake,girth.x,ground,span,rise,bounds?1.1:2.4)
+        offset.assign(bent.xyz);touched.addAssign(bent.w)
+      })
+    }
     for(const {base,path,shape,up,projection} of actors){
       const d=anchor.sub(base.xyz)
       const axial=dot(d,up),lateral=d.sub(up.mul(axial))
