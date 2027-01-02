@@ -76,10 +76,161 @@ function measure(points,kind){
   return {mat,box,area,birth:birth/area,center:center.divideScalar(area)}
 }
 
+// The connected pieces of the far mesh: one stem, leaf or flower each.
+function pieces(source,end){
+  const {organ,hinge,position,normal,tint,ripeTint}=source.attributes,refs=source.index.array,owner=new Map()
+  const find=i=>{while(owner.get(i)!==i){owner.set(i,owner.get(owner.get(i)));i=owner.get(i)}return i}
+  for(let i=0;i<end;i++)if(!owner.has(refs[i]))owner.set(refs[i],refs[i])
+  for(let i=0;i<end;i+=3){const a=find(refs[i]);owner.set(find(refs[i+1]),a);owner.set(find(refs[i+2]),a)}
+  const found=new Map(),at=i=>V().fromBufferAttribute(position,i),u=V(),v=V()
+  for(let i=0;i<end;i+=3){
+    const key=find(refs[i]),corners=[refs[i],refs[i+1],refs[i+2]]
+    let piece=found.get(key)
+    if(!piece)found.set(key,piece={kind:organ.getX(key),birth:organ.getW(key),base:V().fromBufferAttribute(hinge,key),
+      area:0,center:V(),n:V(),ids:new Set(),fresh:new Color(0),ripe:new Color(0),thin:0})
+    const [a,b,c]=corners.map(at),area=u.subVectors(b,a).cross(v.subVectors(c,a)).length()*.5
+    piece.area+=area
+    for(const j of corners){
+      piece.ids.add(j)
+      piece.center.addScaledVector(at(j),area/3)
+      piece.n.addScaledVector(u.fromBufferAttribute(normal,j),area)
+      for(const [sum,from] of [[piece.fresh,tint],[piece.ripe,ripeTint]]){
+        sum.r+=from.getX(j)*area/3;sum.g+=from.getY(j)*area/3;sum.b+=from.getZ(j)*area/3
+      }
+      piece.thin+=tint.getW(j)*area/3
+    }
+  }
+  return [...found.values()].filter(p=>p.area>1e-12).map(p=>{
+    for(const k of ['fresh','ripe','center'])p[k].multiplyScalar(1/p.area)
+    p.n.normalize()
+    p.mat={a:p.fresh,b:p.ripe,kind:p.kind,thin:p.thin/p.area}
+    return p
+  })
+}
+
+// The centre line of a stem or a long leaf with its half width, reduced to
+// the joints that shape it.
+function centreLine(source,piece,most,tolerance){
+  const {position,organ}=source.attributes,rings=new Map()
+  for(const i of piece.ids){
+    const t=organ.getY(i)
+    if(!rings.has(t))rings.set(t,[])
+    rings.get(t).push(V().fromBufferAttribute(position,i))
+  }
+  const path=[...rings].sort((a,b)=>a[0]-b[0]).map(([t,ring])=>{
+    const p=ring.reduce((a,q)=>a.add(q),V()).divideScalar(ring.length)
+    return {t,p,r:ring.reduce((a,q)=>Math.max(a,q.distanceTo(p)),0)}
+  })
+  let keep=path.length>1?[0,path.length-1]:[0]
+  while(keep.length>1&&keep.length<most){
+    let best,worst=tolerance
+    for(let j=1;j<keep.length;j++)for(let i=keep[j-1]+1;i<keep[j];i++){
+      const a=path[keep[j-1]].p,d=path[keep[j]].p.clone().sub(a),q=path[i].p.clone().sub(a)
+      const off=q.addScaledVector(d,-clamp(q.dot(d)/Math.max(1e-12,d.lengthSq()),0,1)).length()
+      if(off>worst){worst=off;best=i}
+    }
+    if(best===undefined)break
+    keep=[...keep,best].sort((a,b)=>a-b)
+  }
+  return keep.map(i=>path[i])
+}
+
+// One folded quad stands for a leaf, at its place, with its area, turn and
+// pigment. When leaves have to go, the others spread over their share.
+function foldedLeaves(b,source,leaves,limit,{fill=1,fold=0,slender=3}={}){
+  const {position}=source.attributes,total=leaves.reduce((sum,p)=>sum+p.area,0),n=Math.min(limit,leaves.length),share=total/n
+  let sum=0,next=0
+  for(const leaf of leaves){
+    sum+=leaf.area
+    if(n<leaves.length&&sum<(next+.5)*share)continue
+    next++
+    const points=[...leaf.ids].map(i=>V().fromBufferAttribute(position,i))
+    const farthest=q=>points.reduce((a,p)=>p.distanceToSquared(q)>a.distanceToSquared(q)?p:a)
+    const tip=farthest(leaf.base),foot=farthest(tip),length=foot.distanceTo(tip)
+    if(length<1e-6)continue
+    const axis=tip.clone().sub(foot).divideScalar(length),side=V().crossVectors(leaf.n,axis)
+    if(side.lengthSq()<1e-6)side.set(-axis.z,0,axis.x)
+    side.normalize()
+    const grow=Math.sqrt(fill)*(n<leaves.length?Math.min(2.4,Math.sqrt(share/leaf.area)):1)
+    // An arched blade keeps its bend and its length and only becomes wider.
+    const line=length*length>leaf.area*(slender)&&centreLine(source,leaf,4,length*.05)
+    if(line&&line.length>2){
+      let area=0,k
+      for(let j=1;j<line.length;j++)area+=line[j].p.distanceTo(line[j-1].p)*(line[j].r+line[j-1].r)
+      const wide=area>0?Math.min(4,leaf.area*grow*grow/area):0
+      if(wide){
+        for(const [j,{p,r,t}] of line.entries()){
+          const way=line[Math.min(j+1,line.length-1)].p.clone().sub(line[Math.max(0,j-1)].p).normalize()
+          const across=V().crossVectors(leaf.n,way)
+          if(across.lengthSq()<1e-4)across.copy(side)
+          across.normalize()
+          const face=V().crossVectors(way,across)
+          for(const s of [-1,1]){
+            const id=b.point(p.clone().addScaledVector(across,s*r*wide),face.clone().addScaledVector(across,s*.3).normalize(),
+              leaf.mat,t,s,.94+.11*t,leaf.base,0,leaf.birth)
+            if(s<0)k=id
+          }
+          if(j)b.strip(k,2,0)
+        }
+        continue
+      }
+    }
+    // A round leaf becomes as broad as its area.
+    const half=leaf.area/(foot.distanceTo(leaf.center)+leaf.center.distanceTo(tip))*grow
+    const place=p=>p.clone().sub(leaf.center).multiplyScalar(grow).add(leaf.center)
+    const k=b.point(place(foot),leaf.n,leaf.mat,0,0,.94,leaf.base,0,leaf.birth)
+    for(const s of [-1,1]){
+      const p=leaf.center.clone().addScaledVector(side,half*s).addScaledVector(leaf.n,half*fold)
+      b.point(p,leaf.n.clone().addScaledVector(side,.3*s).normalize(),leaf.mat,.5,s,1,leaf.base,0,leaf.birth)
+    }
+    b.point(place(tip),leaf.n,leaf.mat,1,0,1.05,leaf.base,0,leaf.birth)
+    b.triangle(k,k+1,k+3,0);b.triangle(k,k+3,k+2,0)
+  }
+}
+
+// The real stems with fewer joints, as crossed or single ribbons. The largest
+// come first, so a small budget still holds the whole scaffold.
+function ribbons(b,source,stems,height,budget){
+  const list=[]
+  for(const stem of stems){
+    const line=centreLine(source,stem,4,height*.016);let size=0
+    if(line.length<2)continue
+    for(let j=1;j<line.length;j++)size+=line[j].p.distanceTo(line[j-1].p)*(line[j].r+line[j-1].r)
+    list.push({stem,line,size})
+  }
+  list.sort((a,b)=>b.size-a.size)
+  for(const [i,{stem,line}] of list.entries()){
+    const planes=i<(list.length>12?12:3)?2:1,cost=2*planes*(line.length-1)
+    if(budget<cost)continue
+    budget-=cost
+    const way=line.at(-1).p.clone().sub(line[0].p).normalize()
+    const side=V(-way.z,0,way.x);if(side.lengthSq()<.02)side.set(Math.cos(i*2.4),0,Math.sin(i*2.4));side.normalize()
+    for(let k=0;k<planes;k++){
+      const n=V().crossVectors(way,side);n.y+=.21;n.normalize()
+      for(const [j,{p,r,t}] of line.entries()){
+        let q
+        // The joints lie on the centre line, so a hidden ribbon has no width.
+        for(const s of [-1,1]){
+          const id=b.point(p.clone().addScaledVector(side,s*r),n,stem.mat,t,s,1,p,0,stem.birth)
+          if(s<0)q=id
+        }
+        if(j)b.strip(q,2,0)
+      }
+      side.cross(way).normalize()
+    }
+  }
+}
+
 // Opaque folded masses, in model space. Keeping the same organ IDs makes the
 // reduced mesh respond to the same cut, growth, fruit and dormancy controls.
+// Herbs with finely cut leaves are read from the far mesh like wild plants.
+const herbs=new Set(['dill','parsley','lovage','chervil','caraway','coriander'])
+
+// These species bring a distant model of their own and need no source mesh.
+export const ownStand=(name,profile)=>!herbs.has(name)&&!!(profile.pads||profile.submerged||profile.habitat==='primeval'||profile.harvest)
+
 export function standShape(name,profile,source,variant,seed=0,underground=false){
-  if(profile.pads||profile.submerged||profile.habitat==='primeval'||profile.habitat==='scrub'||profile.harvest){
+  if(ownStand(name,profile)){
     // Preserve the seams in a lily pad, the arches of each frond and the
     // positions of leaves that define the outer edge of a crown.
     const simple=plantShape(name,variant,seed,true,underground)
@@ -111,12 +262,16 @@ export function standShape(name,profile,source,variant,seed=0,underground=false)
   const broad=profile.woody||profile.hanging||name==='woodFern'
   const hedge=profile.woody||profile.hanging||name==='uprightGeranium'
   const spikes={grapeHyacinth:1,purpleLoosestrife:[3,4,2][variant],lavender:10,mullein:1,cattail:2,teasel:3,greatBurnet:4}[name]
+  // Cut herbs change so close by that their middle detail is still in view.
+  const organs=pieces(source,source.ranges[herbs.has(name)?1:0]),leaves=organs.filter(p=>p.kind===1||p.kind===9)
+  const scrub=profile.habitat==='scrub'
+  foldedLeaves(b,source,leaves,scrub?260:herbs.has(name)?84:hedge?52:broad||name==='duckweed'||profile.habitat==='bedding'?24:12,
+    // Shrubs hold most leaves level. A cupped fold stays visible from the side.
+    // The leaves of the blackthorn also stand for the twigs left out.
+    {fill:name==='blackthorn'?1.14:1,fold:scrub?.35:0,slender:scrub||name==='arrowhead'?9:name==='wildGarlic'?2.2:3})
   const stems=parts.get(0)
   const wood=stems&&measure(stems,0)
   const root=V(0,Math.min(0,wood?.box.min.y??0),0)
-  const high=stems?.reduce((a,b)=>a.p.y>b.p.y?a:b).p
-  const fork=high&&root.clone().lerp(high,broad?.19:.51)
-  const limbs=[]
   function cane(start,tip,r,angle){
     const side=V(Math.cos(angle),0,Math.sin(angle))
     for(let i=0;i<2;i++){
@@ -139,26 +294,10 @@ export function standShape(name,profile,source,variant,seed=0,underground=false)
     b.triangle(k,k+1,k+3,0);b.triangle(k,k+3,k+2,0)
   }
   for(const [kind,points] of parts){
-    if(!kind||kind===2&&profile.woody)continue
-    const leaf=kind===1||kind===9
-    // A single simple leaf is already cheaper than a fitted cluster.
-    // Keep its triangles intact instead of fitting a shape to each ring.
-    if(leaf&&points.length<=28){
-      const ids=new Map(),{normal,hinge}=source.attributes
-      for(const {i,p,birth,fresh,ripe,thin} of points){
-        const mat={a:fresh,b:ripe,thin,kind}
-        const base=V().fromBufferAttribute(hinge,i)
-        ids.set(i,b.point(p,V().fromBufferAttribute(normal,i),mat,organ.getY(i),organ.getZ(i),1,base,0,birth))
-      }
-      for(let j=0;j<source.ranges[0];j+=3){
-        if(ids.has(refs[j]))b.triangle(ids.get(refs[j]),ids.get(refs[j+1]),ids.get(refs[j+2]),0)
-      }
-      continue
-    }
-    const spike=!leaf&&spikes&&kind!==4
-    const limit=leaf?(hedge?26:broad?10:profile.floating?8:6):
-      spike?spikes:kind===4?4:name==='meadowsweet'?8:broad?6:4
-    const tolerance=profile.floating?.044:leaf?h*.075:spike?h*.043:h*.095
+    if(!kind||kind===1||kind===9||kind===2&&profile.woody)continue
+    const spike=spikes&&kind!==4
+    const limit=spike?spikes:kind===4?4:name==='meadowsweet'||herbs.has(name)?8:name==='threadleafCoreopsis'?16:broad?6:4
+    const tolerance=profile.floating?.044:spike?h*.043:herbs.has(name)||name==='threadleafCoreopsis'?h*.05:h*.095
     let clusters
     if(kind===4&&name==='redCurrant'){
       // Keep each fruit clock intact. A pick must remove the same raceme
@@ -173,89 +312,54 @@ export function standShape(name,profile,source,variant,seed=0,underground=false)
     for(const [j,lobe] of clusters.entries()){
       const {mat,box,area,birth,center}=measure(lobe,kind)
       const size=box.getSize(V()),mid=box.getCenter(V()).lerp(center,.28)
-      let angle=Math.hypot(mid.x,mid.z)>.006?Math.atan2(mid.z,mid.x):phase+j*2.4
-      if(leaf&&hedge)angle+=1.03*Math.sin(phase+j*2.4)
+      const angle=Math.hypot(mid.x,mid.z)>.006?Math.atan2(mid.z,mid.x):phase+j*2.4
       const axis=V(Math.cos(angle),0,Math.sin(angle)),side=V(-axis.z,0,axis.x)
       const radius=.5*Math.max(size.x,size.z,.001)
-      const base=leaf?V(mid.x*.48,box.min.y,mid.z*.48):center
-      if(leaf){
-        // A patch of leaves forms a shallow fold. Include both real extreme
-        // samples to retain the height of the canopy and its outside contour.
-        let lo=Infinity,hi=-Infinity
-        for(const {p} of lobe){
-          const q=axis.dot(p)
-          lo=Math.min(lo,q);hi=Math.max(hi,q)
+      // Side-on spikes read as two intersecting folds. A flat corolla
+      // keeps a tilted top face so its colour survives an overhead view.
+      if(spike&&size.y>.002){
+        // Fit an inclined axis to the flower positions. A long raceme
+        // remains narrow even when its tip leans over another stem.
+        let xx=0,zz=0,yy=0
+        for(const {p,area:w} of lobe){
+          const dy=p.y-center.y
+          xx+=(p.x-center.x)*dy*w;zz+=(p.z-center.z)*dy*w;yy+=dy*dy*w
         }
-        const foot=mid.clone().addScaledVector(axis,lo-axis.dot(mid))
-        const tip=mid.clone().addScaledVector(axis,hi-axis.dot(mid))
-        foot.y=box.min.y;tip.y=box.max.y
-        if(hedge&&j%3===0){foot.y=box.max.y;tip.y=box.min.y}
-        if(foot.distanceToSquared(tip)<1e-12)continue
-        const rise=profile.floating?0:Math.min(radius*.38,size.y*.18)
-        const fill=hedge?(name==='nasturtium'?.87:.71):
-          name==='wildGarlic'||name==='whiteClover'||name==='daisy'?1.31:
-          name==='redClover'?1.18:name==='purpleLoosestrife'?.84:.96
-        const half=clamp(area/foot.distanceTo(tip),radius*.24,radius*1.14)*fill
-        const normal=up.clone().addScaledVector(axis,-.37).normalize()
-        mid.y+=rise
-        kite(foot,tip,mid,side,half,normal,mat,base,birth)
-        if(broad||size.y>radius*1.3){
-          if(hedge){
-            mid.addScaledVector(side,half*.55)
-            mid.y-=size.y*.27
-            mat.a.multiplyScalar(j%2?.86:1.04)
-          }
-          kite(foot,tip,mid,axis,half*.74,normal,mat,base,birth)
-        }
-      }else{
-        // Side-on spikes read as two intersecting folds. A flat corolla
-        // keeps a tilted top face so its colour survives an overhead view.
-        if(spike&&size.y>.002){
-          // Fit an inclined axis to the flower positions. A long raceme
-          // remains narrow even when its tip leans over another stem.
-          let xx=0,zz=0,yy=0
-          for(const {p,area:w} of lobe){
-            const dy=p.y-center.y
-            xx+=(p.x-center.x)*dy*w;zz+=(p.z-center.z)*dy*w;yy+=dy*dy*w
-          }
-          const slope=V(clamp(xx/yy,-.92,.92),1,clamp(zz/yy,-.92,.92))
-          const foot=center.clone().addScaledVector(slope,box.min.y-center.y)
-          const tip=center.clone().addScaledVector(slope,box.max.y-center.y)
-          const r=name==='purpleLoosestrife'?.0126*h:name==='lavender'?Math.min(.014*h,radius):
-            clamp(area/(size.y*5.4),radius*.43,radius*.98)
-          for(const d of [side,axis]){
-            const face=V(-d.z,.41,d.x).normalize()
-            const rings=name==='lavender'?[[0,.44],[.51,1.16],[1,.32]]:[[0,.22],[.24,.93],[.67,1],[1,.14]]
-            for(const [t,w] of rings){
-              const p=foot.clone().lerp(tip,t)
-              let k
-              for(const s of [-1,1]){
-                const id=b.point(p.clone().addScaledVector(d,r*w*s),face,mat,t,s,.8+.26*t,center,0,birth)
-                if(s===-1)k=id
-              }
-              if(t)b.strip(k,2,0)
+        const slope=V(clamp(xx/yy,-.92,.92),1,clamp(zz/yy,-.92,.92))
+        const foot=center.clone().addScaledVector(slope,box.min.y-center.y)
+        const tip=center.clone().addScaledVector(slope,box.max.y-center.y)
+        const r=name==='purpleLoosestrife'?.0126*h:name==='lavender'?Math.min(.014*h,radius):
+          clamp(area/(size.y*5.4),radius*.43,radius*.98)
+        for(const d of [side,axis]){
+          const face=V(-d.z,.41,d.x).normalize()
+          const rings=name==='lavender'?[[0,.44],[.51,1.16],[1,.32]]:[[0,.22],[.24,.93],[.67,1],[1,.14]]
+          for(const [t,w] of rings){
+            const p=foot.clone().lerp(tip,t)
+            let k
+            for(const s of [-1,1]){
+              const id=b.point(p.clone().addScaledVector(d,r*w*s),face,mat,t,s,.8+.26*t,center,0,birth)
+              if(s===-1)k=id
             }
+            if(t)b.strip(k,2,0)
           }
-          if(wood&&foot.y>fork.y)limbs.push(foot)
-          continue
         }
-        const tall=size.y>radius*1.08
-        const weight=name==='meadowsweet'?.83:name==='bugloss'||name==='sage'?.62:
-          name==='redCurrant'?.74:name==='shrubRose'&&kind===4?.36:name==='thistle'?.88:
-          name==='redClover'||name==='woodAnemone'||name==='shrubRose'?1.15:1
-        const half=clamp(Math.sqrt(area*.34),radius*.46,radius*1.06)*weight
-        const rise=Math.max(size.y*.5,radius*.33)*Math.sqrt(weight)
-        const bottom=V(mid.x,mid.y-rise,mid.z),top=V(mid.x,mid.y+rise,mid.z)
-        const n=axis.clone().addScaledVector(up,.42).normalize()
-        kite(bottom,top,mid,side,half,n,mat,base,birth)
-        if(tall)kite(bottom,top,mid,axis,half,side.clone().addScaledVector(up,.42).normalize(),mat,base,birth)
-        else{
-          const start=mid.clone().addScaledVector(axis,-half)
-          const end=mid.clone().addScaledVector(axis,half)
-          start.y-=rise*.53;end.y+=rise*.53
-          kite(start,end,mid,side,half,up,mat,base,birth)
-        }
-        if(wood&&(kind!==4||broad)&&mid.y>fork.y&&high.distanceTo(mid)>h*.064)limbs.push(mid)
+        continue
+      }
+      const tall=size.y>radius*1.08
+      const weight=name==='meadowsweet'?.83:name==='bugloss'||name==='sage'?.62:
+        name==='redCurrant'?.74:name==='shrubRose'&&kind===4?.36:name==='thistle'?.88:
+        name==='redClover'||name==='woodAnemone'||name==='shrubRose'?1.15:1
+      const half=clamp(Math.sqrt(area*.34),radius*.46,radius*1.06)*weight
+      const rise=Math.max(size.y*.5,radius*.33)*Math.sqrt(weight)
+      const bottom=V(mid.x,mid.y-rise,mid.z),top=V(mid.x,mid.y+rise,mid.z)
+      const n=axis.clone().addScaledVector(up,.42).normalize()
+      kite(bottom,top,mid,side,half,n,mat,center,birth)
+      if(tall)kite(bottom,top,mid,axis,half,side.clone().addScaledVector(up,.42).normalize(),mat,center,birth)
+      else{
+        const start=mid.clone().addScaledVector(axis,-half)
+        const end=mid.clone().addScaledVector(axis,half)
+        start.y-=rise*.53;end.y+=rise*.53
+        kite(start,end,mid,side,half,up,mat,center,birth)
       }
     }
   }
@@ -276,23 +380,7 @@ export function standShape(name,profile,source,variant,seed=0,underground=false)
       cane(previous,path[i],.0067-.0027*i/path.length,phase)
       previous=path[i]
     }
-  }else if(wood){
-    const r=clamp(wood.area/(h*19),h*.0048,h*(hedge?.011:broad?.019:.012))
-    cane(root,high,r,phase)
-    if(broad||!limbs.length||name==='dryStems'||name==='rush'){
-      for(const bin of lobes(stems,broad||name==='rush'?6:4,h*.123)){
-        const end=bin.reduce((a,b)=>a.p.y>b.p.y?a:b).p
-        if(end.y>fork.y||profile.hanging)limbs.push(end)
-      }
-    }
-    const ends=[high]
-    for(const tip of limbs){
-      if(ends.length>=(broad||name==='rush'?9:5)||ends.some(p=>tip.distanceToSquared(p)<(h*.075)**2))continue
-      const base=hedge||name==='rush'||name==='dryStems'||name==='redClover'?root:fork
-      cane(base,tip,r*(name==='rush'?1.2:.69),phase+ends.length*2.4)
-      ends.push(tip)
-    }
-  }
+  }else ribbons(b,source,organs.filter(p=>p.kind===0),h,herbs.has(name)?56:scrub?230:hedge?name==='lavender'?124:64:broad||name==='rush'?44:28)
   const shape=b.finish(),a=shape.attributes
   // A negative detail marker selects the complementary transition in the
   // shared material. It costs no extra vertex channel or shader variant.

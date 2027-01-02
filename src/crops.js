@@ -10,7 +10,7 @@ import {standShape,standDistance} from './distance.js'
 import {placedRoots,surfaceReader,fruitAmounts,fitCanopy} from './surface.js'
 import {inSeason,winterLeaves,winterFruit,undergroundEnabled} from './seasons.js'
 import {
-  viewportSize,cameraProjectionMatrix,texture,attribute,uniform,min,vec2,vec3,float,mix,sin,cos,smoothstep,dot,normalize,abs,length,max,
+  viewportSize,cameraProjectionMatrix,texture,attribute,uniform,min,vec2,vec3,float,mix,sin,cos,smoothstep,dot,normalize,abs,length,max,fract,step,
   fwidth,positionGeometry,normalGeometry,transformNormalToView
 } from 'three/tsl'
 import {cellSeed,tileKeyFor,finite,positive,unit,fieldState,gustNode,centroid,pigment,maps,LeafMaterial,groundDetail,releaseGroundDetail,uploadPrefix} from './foliage.js'
@@ -198,8 +198,15 @@ function cropMaterial(name,profile,u,detail,mid,close,wide,prefilter,onSlope,sta
       pos=mix(hinge.xyz,pos,width)
       motion=level.mul(width)
     }else{
-      const lateral=mix(hinge.xz,pos.xz,width)
-      pos=vec3(lateral.x,pos.y,lateral.y)
+      // Every leaf and flower changes at its own moment and about its own
+      // joint, so the plant keeps its outline. A leaf of the distant model
+      // shares the joint and the moment of the one it stands for.
+      const turn=blend.mul(1.6).sub(fract(dot(hinge.xyz,vec3(37.1,57.3,71.9))).mul(.6)).saturate()
+      const size=hinge.w.lessThan(0).select(smoothstep(0,.6,turn),float(1).sub(smoothstep(.4,1,turn)))
+      // Traced stems lie on top of each other. The new ones appear first and
+      // the old ones leave in one step, hidden behind them.
+      const stem=hinge.w.lessThan(0).select(step(.3,blend),step(blend,.7))
+      pos=mix(hinge.xyz,pos,profile.pads||profile.submerged?size:kind.lessThan(.5).select(stem,size))
     }
   }
   // A trailing shoot is exposed to the sky even below the soil line.

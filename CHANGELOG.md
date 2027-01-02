@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shrubs, herbs and flowers keep their outline, stems and gaps when they change to the distant model. The model is now taken from the real plant, and every leaf changes on its own instead of the whole plant drawing together. Hazel and blackthorn no longer look like a closed curtain from afar.
 - Plants in streamed fields keep their proportions. One that thins out with distance now shrinks into the ground as a whole instead of standing there as a narrow strip, and large plants do so farther away. Set `thinning: 0` to keep every plant of a small planting.
 - Walk through low boughs: pass `contacts` to the trees of `weedsjs/canopy` and their twigs bend round each body, keep their length and swing back. Use [`weedsjs/limbs`](docs/API.md#sprung-limbs) for your own trees and bushes, and see the [walk](lab/walk.html).
 - Grass, crops, ferns and bushes now swing back after a body has passed instead of standing upright at once. Set the time with `swing` in `createPlantContacts`, or 0 for the former behavior.
