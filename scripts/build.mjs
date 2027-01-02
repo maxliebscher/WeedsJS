@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { labBundle } from './lab-bundle.mjs'
 
@@ -38,6 +38,7 @@ const notice = await read('NOTICE')
 const notices = '\n<!-- WeedsJS\n' + license.trim() + '\n\nThree.js\n' + threeLicense.trim() + '\n\n' + notice.trim() + '\n-->\n'
 
 await mkdir('dist', { recursive: true })
+await copyFile('lab/share.jpg', 'dist/share.jpg') // link preview
 const style = await read('lab/bar.css')
 for (const [page, entry] of [['canopy', 'canopy'], ['oaks', 'oaks'], ['backlight', 'backlight'], ['broadleaves', 'broadleaves'], ['mature', 'mature'], ['willows', 'willows'], ['arches', 'arches'], ['index', 'main'], ['example', 'example'], ['plants', 'plants'], ['contact', 'contact'], ['climbers', 'climbers'], ['moss', 'moss'], ['trees', 'trees'], ['turf', 'turf'], ['rows', 'rows'], ['grove', 'grove'], ['cards', 'cards'], ['coat', 'coat'], ['shrubs', 'shrubs']]) {
   // Name pages to build just those.
