@@ -6,6 +6,7 @@
 - Grass, crops, ferns and bushes now swing back after a body has passed instead of standing upright at once. Set the time with `swing` in `createPlantContacts`, or 0 for the former behavior.
 - Short grass lies down along the way under a body, at its full length, and rises again.
 - Walk in first person without a leaf in front of the eye: `lens` fades fields and trees that come closer than a set distance.
+- Leaf shadows stay free of fine parallel lines from close by with `fine` in `treeLight`.
 - Wood ferns and reeds are leaf green. They turned turquoise under a blue sky.
 - See tapered shoots, petioles, buds and annual scars when you come close to a broadleaf. Leaves are folded, with raised veins and a waxy upper face. Open a shoot or limb with [the close cameras](docs/BROADLEAVES.md#close-views). `CanopyInfo.twigTriangles` reports the extra geometry.
 - Give foliage shadowed backlight in WebGL and WebGPU. Set `translucency` from 0 to 1, use the [host helpers](docs/API.md#leaf-transmission) or compare [ten plants](lab/backlight.html).

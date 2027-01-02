@@ -736,7 +736,7 @@ function draw(seconds) {
 | --- | --- |
 | `plantOaks`, `plantBeeches`, `plantLimes`, `plantHornbeams` `(places, options)` | promise of a canopy of one species |
 | `plantTrees(places, options)` | promise of a mixed canopy using `kind` and an exact seed per place |
-| `treeLight('day' or 'evening', { reach, shadow, towards })` | light group, sun, sky, background, exposure and a follow function |
+| `treeLight('day' or 'evening', { reach, shadow, towards, fine })` | light group, sun, sky, background, exposure and a follow function |
 | `bakeTrees(kind, seeds, { height, age, far })` | named results for build-time preparation |
 
 The `stage` option prepares materials while workers grow the trees and adds the

@@ -146,6 +146,8 @@ export function treeLight(name?: 'day' | 'evening', options?: {
   shadow?: number
   /** Direction to the sun, instead of the one that comes with the name. */
   towards?: readonly [number, number, number] | null
+  /** Takes 25 shadow samples instead of 9, for leaf shadows seen from close by. */
+  fine?: boolean
 }): {
   group: Group
   sun: DirectionalLight

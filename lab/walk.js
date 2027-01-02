@@ -1,6 +1,6 @@
 import {bar,drawn,piece,pictureHeight} from './bar.js'
 import * as T from 'three/webgpu'
-import {bumpMap,cameraPosition,float,fog,mix,mx_noise_float,normalize,positionWorld,positionWorldDirection,uniform,vec3} from 'three/tsl'
+import {Fn,bumpMap,cameraPosition,float,fog,mix,mx_noise_float,normalize,positionWorld,positionWorldDirection,uniform,vec3} from 'three/tsl'
 import {bindQuality,labRatio} from './quality.js'
 import {plantTrees,treeLight} from '../src/canopy/index.js'
 import {createGrass,createTallGrass,createWildPlant,createPlantContacts} from '../src/field.js'
@@ -24,10 +24,10 @@ const from=new T.Vector3(-.56,.50,-.66).normalize(),toSun=uniform(from)
 const air=vec3(.34,.36,.36),glow=vec3(1.0,.80,.54)
 const veil=dir=>mix(air,glow,normalize(dir).dot(toSun).max(0).pow(4).mul(.85))
 scene.backgroundNode=veil(positionWorldDirection)
-scene.fogNode=fog(veil(positionWorld.sub(cameraPosition)),positionWorld.distance(cameraPosition).sub(6).max(0).div(27).negate().exp().oneMinus().mul(.97))
-const light=treeLight('day',{reach:21,shadow:4096,towards:from.toArray()}),{sun,sky}=light
-sun.color.setRGB(1,.86,.66);sun.intensity=7.6;sun.shadow.normalBias=.03;sun.shadow.radius=1.7
-sky.color.setRGB(.86,.90,.90);sky.groundColor.setRGB(.42,.42,.36);sky.intensity=1.7
+scene.fogNode=fog(veil(positionWorld.sub(cameraPosition)),positionWorld.distance(cameraPosition).sub(6).max(0).div(27).negate().exp().oneMinus())
+const light=treeLight('day',{reach:21,shadow:4096,towards:from.toArray(),fine:true}),{sun,sky}=light
+sun.color.setRGB(1,.86,.66);sun.intensity=7.6;sun.shadow.normalBias=.03;
+sky.color.setRGB(1,.92,.80);sky.groundColor.setRGB(.46,.43,.36);sky.intensity=2.1
 // Gentle swells on both sides of a level path.
 const edge=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
 const rise=(x,z)=>edge(.7,3.4,Math.abs(x))*(1-.9*edge(9,26,Math.hypot(x,z)))*(.10+.07*Math.sin(x*.61+z*.27)+.045*Math.sin(z*.52-x*.33)+(1-edge(9,17,Math.hypot(x,z)))*.022*Math.sin(2.1*x+1.3*z+Math.sin(.8*z)))
@@ -43,20 +43,21 @@ const grit=new T.MeshStandardNodeMaterial({roughness:1}),spot=positionWorld.xz
 const feet=Array.from({length:4},()=>uniform(new T.Vector3(0,0,1)))
 const grain=mx_noise_float(spot.mul(1.3)).mul(.5).add(mx_noise_float(spot.mul(6)).mul(.3)).add(mx_noise_float(spot.mul(31)).mul(.22))
 grit.colorNode=vec3(.165,.167,.165).mul(grain.mul(.24).add(1)).mul(spot.y.smoothstep(10.2,11).mul(spot.x.abs().smoothstep(3,3.7).oneMinus()).mul(.55).oneMinus()).mul(feet.reduce((k,f)=>k.mul(spot.distance(f.xy).div(f.z).pow(2).negate().exp().mul(.8).oneMinus()),float(1)))
+// Far away the shadows of the stems would draw thin lines across the haze.
+grit.receivedShadowNode=Fn(([shadow])=>mix(shadow,1,positionWorld.distance(cameraPosition).smoothstep(8,13.5)))
 grit.normalNode=bumpMap(grain.mul(.022))
 const ground=new T.Mesh(soil,grit)
 ground.receiveShadow=true
 scene.add(light.group,ground)
 
 // Tall stems with a high crown and one low bough that hangs across the path x = 0.
-// bough is the heading and the reach of that bough in the tree itself.
-const grown=plan=>({girth:.0165,taper:.2,full:.35,sag:.04,lonely:.12,clearance:.05,forms:[null],
-  plan:{lower:1,lowerRange:[.15,.16],bole:.30,forkSpan:.25,limbs:[9,11],leader:[.6,.7],middle:.62,rim:-.75,reach:.34,clumps:24,inner:5,cloud:.11,spread:.3,flat:.85,long:1.15,gap:.2,lean:.25,kink:.5,...plan}})
+const grown=bough=>({girth:.0165,taper:.2,full:.35,sag:.04,lonely:.12,clearance:.05,forms:[null],bough,
+  plan:{lower:0,bole:.30,forkSpan:.25,limbs:[9,11],leader:[.6,.7],middle:.62,rim:-.75,reach:.34,clumps:24,inner:5,cloud:.11,spread:.3,flat:.85,long:1.15,gap:.2,lean:.25,kink:.5}})
 const sides=[
-  {kind:'beech',seed:1,bough:[-.74,2.47],low:[.10,.105],side:1,z:3.4},
-  {kind:'hornbeam',seed:3,bough:[-2.92,2.25],low:[.115,.12],side:-1,z:-3.2},
-  {kind:'lime',seed:3,bough:[-2.87,2.29],low:[.115,.12],side:1,z:8.9}]
-const places=sides.map(({bough:[a,r],low,side,z,...tree})=>({...tree,scale:.6,habit:grown({lowerRange:low}),at:[side*r,rise(side*r,z)-.03,z],turn:-side*Math.PI/2-a}))
+  {kind:'beech',seed:1,bough:{at:.15},side:1,z:3.4},
+  {kind:'hornbeam',seed:3,bough:{at:.172},side:-1,z:-3.2},
+  {kind:'lime',seed:2,bough:{at:.152},side:1,z:8.9}]
+const places=sides.map(({bough,side,z,...tree})=>({...tree,scale:.6,habit:grown(bough),at:[side*2.3,rise(side*2.3,z)-.03,z],turn:side>0?Math.PI:0}))
 // The wood behind them: straight beeches that close high above.
 for(const [x,z,k,scale] of [[-6.4,-8.2,0,.72],[5.2,-7.4,1,.70],[-9.5,-15.5,1,.8],[3.4,-16.8,0,.78],[9.6,-13,0,.74],[-3.6,-20.5,1,.82],[8.2,-23,1,.8],[-13,-23,0,.85],[-14,9.5,1,.74],[8,1.5,0,.7],[6.6,10.5,1,.72],[-9,17,0,.76],[-15.5,-7.5,1,.8],[15,-5,0,.8],[1,-28,0,.9],[14.5,-19,1,.85],[3.6,18.5,1,.74],[-3.9,20,0,.72]])
   places.push({kind:'beech',seed:1+k,scale,habit:stand[k],at:[x,rise(x,z)-.03,z],turn:x*1.7+z})
@@ -179,7 +180,7 @@ canvas.addEventListener('pointermove',e=>{
 })
 document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Resume':'Pause'}
 resize()
-trees=await plantTrees(places,{contacts:given,limbs:{trees:3,reach:2.3},far:false,lens,castShadow:true,grass:0,soil:0,litter:0})
+trees=await plantTrees(places,{contacts:given,limbs:{trees:3,reach:2.3},far:false,near:9,lens,castShadow:true,grass:0,soil:0,litter:0})
 scene.add(trees.group)
 await trees.complete
 document.querySelector('#status').hidden=true

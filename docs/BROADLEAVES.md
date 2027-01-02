@@ -193,8 +193,8 @@ resting axes. It excludes wind motion and individual leaf blades.
 
 ## Light and shadows
 
-`treeLight` takes `'day'` or `'evening'`, plus optional `reach`, `shadow` and
-`towards` settings. It returns a `group`, `sun`, `sky`, `background`,
+`treeLight` takes `'day'` or `'evening'`, plus optional `reach`, `shadow`,
+`towards` and `fine` settings. It returns a `group`, `sun`, `sky`, `background`,
 `exposure` and `follow` function. Call `light.follow(x, y, z)` to move the
 shadow area around the place that should remain lit as the camera travels.
 Supply your own scene lights if you prefer. The tree material reads ground
@@ -207,6 +207,7 @@ canopy options when neither source represents the surface beneath the tree.
 | `reach` | Half-width in metres of the sun shadow area | 60 |
 | `shadow` | Width and height of the sun shadow map in pixels | 2048 |
 | `towards` | Direction vector towards the sun | profile direction |
+| `fine` | Take 25 shadow samples instead of 9, so that leaf shadows stay free of fine lines from close by | `false` |
 
 For a separate coarse shadow pass, set `shadowLayer` to a layer from 1 to 31,
 enable that layer on the sun shadow camera and pass its shadow to `update`.

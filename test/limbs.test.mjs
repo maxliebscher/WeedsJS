@@ -5,6 +5,7 @@ import {growLimbs,bindLimbs,createLimbMotion} from 'weedsjs/limbs'
 import {limbNodes,bodyNodes} from 'weedsjs/limbs-node'
 import {createPlantContacts,contactSlots} from '../src/contacts.js'
 import {growCanopy} from '../src/canopy/tree.js'
+import {buffersOf} from '../src/canopy/prepare.js'
 
 // A stem with one level bough at 1.3 m and a twig on it.
 function bush(){
@@ -127,4 +128,27 @@ test('limbs sleep while the body stands still and wake when it moves on',()=>{
   assert.equal(slot.version,version);assert.equal(motion.state.bent,bent)
   motion.update(1/60,[walker(1,.02)],[plant])
   assert.ok(slot.version>version)
+})
+
+test('wood that a worker finishes after it handed over the tree still finds its limbs',()=>{
+  const later=[],habit={bough:{at:.15}}
+  const sent=growCanopy('beech',{seed:1,habit,limbs:{reach:3.4,solid:.05},later:f=>later.push(f)})
+  const tree=structuredClone(sent,{transfer:buffersOf(sent)})
+  assert.ok(tree.limbs.segments.length>0&&sent.limbs.segments.length===0)
+  for(const f of later){const {limb}=f();assert.ok(limb.some(v=>v>0))}
+})
+
+test('a low bough leaves the stem upwards, sinks gently and carries leaves along its length',()=>{
+  const plain=growCanopy('beech',{seed:1}),tree=growCanopy('beech',{seed:1,habit:{bough:{at:.15,reach:.3}}})
+  const own=tree.nodes.filter(n=>n.girth),main=own.filter(n=>n.order===1)
+  assert.ok(plain.nodes.every(n=>!n.girth)&&main.length>10)
+  const high=Math.max(...main.map(n=>n.y)),first=main[0],last=main.at(-1)
+  assert.ok(high>first.y&&high>last.y&&high-last.y<.09*18)
+  assert.ok(main.every((n,i)=>!i||n.radius<=main[i-1].radius+1e-9))
+  const near=[0,0,0]
+  for(let i=0;i<tree.count;i++){
+    const [x,y,z]=tree.packets.subarray(12*i,12*i+3),r=Math.hypot(x,z)
+    if(y<.2*18&&r<.45*18)near[Math.min(2,Math.floor(r/(.12*18)))]++
+  }
+  assert.ok(near[1]>10&&near[2]>10,near.join())
 })
