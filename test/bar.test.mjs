@@ -135,7 +135,7 @@ test('every HTML entry has one rail and no dependency on another entry',()=>{
 
 test('main route skips studies; previous exactly reverses next',()=>{
   assert.equal(Object.keys(groups).at(-1),'Studies')
-  assert.equal(groups.Studies.length,13)
+  assert.equal(groups.Studies.length,14)
   const expected='index0 index1 broadleaves0 broadleaves1 broadleaves2 willows0 plants1 plants0 moss0 climbers0 index4'
   assert.equal(route.map(([page,i])=>page+i).join(' '),expected)
   for(const [page,i] of route){

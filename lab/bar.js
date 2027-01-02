@@ -2,7 +2,7 @@
 export const groups={
   Tour:['index','broadleaves','willows','plants','moss','climbers'],
   Trees:['oaks'],
-  Studies:['contact','coat','cards','arches','canopy','backlight','turf','example','rows','mature','trees','shrubs','grove']
+  Studies:['contact','coat','cards','arches','canopy','backlight','turf','example','rows','mature','trees','shrubs','grove','walk']
 }
 // Page, local choice and the existing deep link for entering that choice.
 export const route=[
@@ -60,6 +60,7 @@ const catalogue={
   example:piece('Meadow light','Move the sun across the grass.','summer'),
   rows:piece('Planted rows','Look along the rows as the wind passes.'),
   contact:piece('Walking through grass','Compare how the plants bend on each side.'),
+  walk:piece('Through the branches','Watch twigs give way and swing back.'),
   turf:piece('Short grass','Look for changes in the turf up close.'),
   plants:piece('Plant collection','Explore a habitat or study a single plant.','summer'),
   shrubs:piece('Garden shrubs','Compare leaves and flowers up close.'),
@@ -164,7 +165,7 @@ export const previews={
   plants:[12,13,3,29],moss:[15,25,24],climbers:[18,16,17,28],
   oaks:[6,6,22],contact:[12,21,11,8],coat:[18],cards:[7],arches:[17,2,28],
   canopy:[6],backlight:[19,19,19],turf:[12],example:[12,27,8,28],rows:[10],
-  mature:[5,16,1,26,6],trees:[5,6,7,23],shrubs:[14],grove:[5,6,2]
+  mature:[5,16,1,26,6],trees:[5,6,7,23],shrubs:[14],grove:[5,6,2],walk:[5,6,13,11,12]
 }
 export const slots=Object.keys(previews).flatMap(page=>previews[page].map((_,i)=>page+':'+i))
 export function tile(page,i,captured){

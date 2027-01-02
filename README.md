@@ -23,7 +23,7 @@
 <p align="center">
   <a href="https://github.com/maxliebscher/WeedsJS/blob/main/lab/backlight.html">Backlight lab</a> · <a href="https://github.com/maxliebscher/WeedsJS/blob/main/docs/API.md#leaf-transmission">Leaf transmission</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/plants.html">Plant library</a> ·
-  <a href="https://maxliebscher.github.io/WeedsJS/contact.html">Contact lab</a> ·
+  <a href="https://maxliebscher.github.io/WeedsJS/contact.html">Contact lab</a> · <a href="https://github.com/maxliebscher/WeedsJS/blob/main/lab/walk.html">Forest walk</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/climbers.html">Climber lab</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/arches.html">Arches and pergolas</a> ·
   <a href="https://maxliebscher.github.io/WeedsJS/willows.html">Willows by the river</a> ·
@@ -333,7 +333,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the broadleaf tree demo at `/broadleaves.html`, the contact lab at `/contact.html`, the climber lab at `/climbers.html`, the moss lab at `/moss.html` and the light study at `/example.html`.
+Open the URL Vite prints. The comparison lives at `/`, the plant library at `/plants.html`, the broadleaf tree demo at `/broadleaves.html`, the contact lab at `/contact.html`, the forest walk at `/walk.html`, the climber lab at `/climbers.html`, the moss lab at `/moss.html` and the light study at `/example.html`.
 
 The tree demo chooses detail from projected size and caps animation at 60 FPS. The main labs have a **Quality** selector. Hardware WebGPU starts on **Ultra** and WebGL 2 starts on **High**. Ultra keeps finer geometry in view for longer and supersamples up to a 4K pixel budget. **Eco** reduces detail and caps animation at 30 FPS. High and Ultra cap it at 60 FPS, with 30 FPS for the moss and climber studies.
 
