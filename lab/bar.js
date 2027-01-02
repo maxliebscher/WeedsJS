@@ -165,7 +165,7 @@ export const previews={
   plants:[12,13,3,29],moss:[15,25,24],climbers:[18,16,17,28],
   oaks:[6,6,22],contact:[12,21,11,8],coat:[18],cards:[7],arches:[17,2,28],
   canopy:[6],backlight:[19,19,19],turf:[12],example:[12,27,8,28],rows:[10],
-  mature:[5,16,1,26,6],trees:[5,6,7,23],shrubs:[14],grove:[5,6,2],walk:[5,6,13,11,12]
+  mature:[5,16,1,26,6],trees:[5,6,7,23],shrubs:[14],grove:[5,6,2],walk:[5,6,23,13,11,12]
 }
 export const slots=Object.keys(previews).flatMap(page=>previews[page].map((_,i)=>page+':'+i))
 export function tile(page,i,captured){

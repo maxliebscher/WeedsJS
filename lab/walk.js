@@ -1,8 +1,11 @@
 import {bar,drawn,piece,pictureHeight} from './bar.js'
 import * as T from 'three/webgpu'
+import {bumpMap,cameraPosition,float,fog,mix,mx_noise_float,normalize,positionWorld,positionWorldDirection,uniform,vec3} from 'three/tsl'
 import {bindQuality,labRatio} from './quality.js'
-import {plantTrees} from '../src/canopy/index.js'
+import {plantTrees,treeLight} from '../src/canopy/index.js'
 import {createGrass,createTallGrass,createWildPlant,createPlantContacts} from '../src/field.js'
+import {stand} from './stands.js'
+import {walkingDeer} from './deer.js'
 
 const query=new URLSearchParams(location.search),form=document.querySelector('form'),value=name=>form.elements[name]
 for(const el of form.elements)if(el.name&&query.has(el.name))el.type==='checkbox'?el.checked=query.get(el.name)!=='0':el.value=query.get(el.name)
@@ -12,51 +15,79 @@ await renderer.init()
 document.body.prepend(renderer.domElement)
 const canvas=renderer.domElement
 canvas.dataset.backend=renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2'
-renderer.toneMapping=T.AgXToneMapping;renderer.toneMappingExposure=1.25
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
 let quality=bindQuality(renderer,query,level=>{quality=level;resize()})
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.04,120)
-// A calm grey room. Only the plants have colour.
-scene.background=new T.Color(0xc4c8c6);scene.fog=new T.Fog(0xc4c8c6,14,46)
-const sun=new T.DirectionalLight(0xfff0d8,6.5),sky=new T.HemisphereLight(0xeef3ff,0xb4b0a2,4.2)
-sun.position.set(-9,15,7);sun.castShadow=true
-Object.assign(sun.shadow.camera,{left:-17,right:17,top:20,bottom:-20,near:1,far:45});sun.shadow.mapSize.set(4096,4096);sun.shadow.normalBias=.03;sun.shadow.radius=2
-const floor=new T.Mesh(new T.PlaneGeometry(160,160).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x9b9a94,roughness:1}))
-floor.receiveShadow=true
-scene.add(sun,sky,floor)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.04,160)
+// A calm grey wood in low sun. Only the plants and the deer have colour.
+const from=new T.Vector3(-.56,.50,-.66).normalize(),toSun=uniform(from)
+const air=vec3(.34,.36,.36),glow=vec3(1.0,.80,.54)
+const veil=dir=>mix(air,glow,normalize(dir).dot(toSun).max(0).pow(4).mul(.85))
+scene.backgroundNode=veil(positionWorldDirection)
+scene.fogNode=fog(veil(positionWorld.sub(cameraPosition)),positionWorld.distance(cameraPosition).sub(6).max(0).div(27).negate().exp().oneMinus().mul(.97))
+const light=treeLight('day',{reach:21,shadow:4096,towards:from.toArray()}),{sun,sky}=light
+sun.color.setRGB(1,.86,.66);sun.intensity=7.6;sun.shadow.normalBias=.03;sun.shadow.radius=1.7
+sky.color.setRGB(.86,.90,.90);sky.groundColor.setRGB(.42,.42,.36);sky.intensity=1.7
+// Gentle swells on both sides of a level path.
+const edge=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+const rise=(x,z)=>edge(.7,3.4,Math.abs(x))*(1-.9*edge(9,26,Math.hypot(x,z)))*(.10+.07*Math.sin(x*.61+z*.27)+.045*Math.sin(z*.52-x*.33)+(1-edge(9,17,Math.hypot(x,z)))*.022*Math.sin(2.1*x+1.3*z+Math.sin(.8*z)))
+const soil=new T.PlaneGeometry(120,120,400,400).rotateX(-Math.PI/2)
+{
+  const p=soil.attributes.position
+  // Close rows near the path, wide ones far away.
+  for(let i=0;i<p.count;i++){const x=p.getX(i)/60,z=p.getZ(i)/60,u=60*x*(.28+.72*x*x),v=60*z*(.45+.55*z*z);p.setXYZ(i,u,rise(u,v),v)}
+  soil.computeVertexNormals()
+}
+const grit=new T.MeshStandardNodeMaterial({roughness:1}),spot=positionWorld.xz
+// Bodies and stems darken the ground at their feet.
+const feet=Array.from({length:4},()=>uniform(new T.Vector3(0,0,1)))
+const grain=mx_noise_float(spot.mul(1.3)).mul(.5).add(mx_noise_float(spot.mul(6)).mul(.3)).add(mx_noise_float(spot.mul(31)).mul(.22))
+grit.colorNode=vec3(.165,.167,.165).mul(grain.mul(.24).add(1)).mul(spot.y.smoothstep(10.2,11).mul(spot.x.abs().smoothstep(3,3.7).oneMinus()).mul(.55).oneMinus()).mul(feet.reduce((k,f)=>k.mul(spot.distance(f.xy).div(f.z).pow(2).negate().exp().mul(.8).oneMinus()),float(1)))
+grit.normalNode=bumpMap(grain.mul(.022))
+const ground=new T.Mesh(soil,grit)
+ground.receiveShadow=true
+scene.add(light.group,ground)
 
-// Each tree stands where one of its low boughs hangs across the path x = 0.
+// Tall stems with a high crown and one low bough that hangs across the path x = 0.
 // bough is the heading and the reach of that bough in the tree itself.
+const grown=plan=>({girth:.0165,taper:.2,full:.35,sag:.04,lonely:.12,clearance:.05,forms:[null],
+  plan:{lower:1,lowerRange:[.15,.16],bole:.30,forkSpan:.25,limbs:[9,11],leader:[.6,.7],middle:.62,rim:-.75,reach:.34,clumps:24,inner:5,cloud:.11,spread:.3,flat:.85,long:1.15,gap:.2,lean:.25,kink:.5,...plan}})
 const sides=[
-  {kind:'beech',seed:1,scale:.55,bough:[2.08,3.1],side:1,z:3.2},
-  {kind:'hornbeam',seed:3,scale:.55,bough:[.95,4.8],side:-1,z:-.6},
-  {kind:'lime',seed:3,scale:.6,bough:[2.5,3.6],side:1,z:-4.6},
-  {kind:'oak',seed:1,scale:.6,bough:[.62,5.1],side:-1,z:6.8}]
-const places=sides.map(({bough:[a,r],side,z,...tree})=>({...tree,at:[side*r,0,z],turn:-side*Math.PI/2-a}))
+  {kind:'beech',seed:1,bough:[-.74,2.47],low:[.10,.105],side:1,z:3.4},
+  {kind:'hornbeam',seed:3,bough:[-2.92,2.25],low:[.115,.12],side:-1,z:-3.2},
+  {kind:'lime',seed:3,bough:[-2.87,2.29],low:[.115,.12],side:1,z:8.9}]
+const places=sides.map(({bough:[a,r],low,side,z,...tree})=>({...tree,scale:.6,habit:grown({lowerRange:low}),at:[side*r,rise(side*r,z)-.03,z],turn:-side*Math.PI/2-a}))
+// The wood behind them: straight beeches that close high above.
+for(const [x,z,k,scale] of [[-6.4,-8.2,0,.72],[5.2,-7.4,1,.70],[-9.5,-15.5,1,.8],[3.4,-16.8,0,.78],[9.6,-13,0,.74],[-3.6,-20.5,1,.82],[8.2,-23,1,.8],[-13,-23,0,.85],[-14,9.5,1,.74],[8,1.5,0,.7],[6.6,10.5,1,.72],[-9,17,0,.76],[-15.5,-7.5,1,.8],[15,-5,0,.8],[1,-28,0,.9],[14.5,-19,1,.85],[3.6,18.5,1,.74],[-3.9,20,0,.72]])
+  places.push({kind:'beech',seed:1+k,scale,habit:stand[k],at:[x,rise(x,z)-.03,z],turn:x*1.7+z})
 const contacts=createPlantContacts({capacity:4,...query.has('swing')&&{swing:Number(query.get('swing'))}})
 // ?plain builds the same wood without contact, to compare the cost.
-const given=query.has('plain')?null:contacts
-const common={extent:17,contacts:given,seed:11,quality:1,receiveShadow:true}
+const given=query.has('plain')?null:contacts,lens=.38
+const common={extent:17,contacts:given,seed:11,quality:1,receiveShadow:true,castShadow:true,heightAt:rise,lens}
 const within=(x,z,w,a,b)=>Math.abs(x)<w&&z>a&&z<b?1:0
 // The same plants from every side of the path, and a thinner line on it.
 const field=(make,options)=>{const f=make({...common,...options});scene.add(f.group);return f}
 const fields=[
-  field(createGrass,{style:'meadow',densityAt:(x,z)=>within(x,z,4,8.4,15)}),
-  field(createWildPlant,{species:'woodFern',densityAt:(x,z)=>within(x,z,2.6,.6,5.6)*.55}),
-  field(createWildPlant,{species:'bracken',seed:5,densityAt:(x,z)=>within(x,z,2.6,-3.4,.2)*.5}),
-  field(createWildPlant,{species:'hazel',seed:7,roots:[{x:.36,z:-6.5},{x:-.44,z:-7.2},{x:1.7,z:-7.4},{x:-1.8,z:-6.3}]}),
-  field(createTallGrass,{species:'reeds',seed:3,densityAt:(x,z)=>within(x,z,3,-14,-9.2)})]
+  field(createGrass,{style:'meadow',height:.36,fresh:0x6f9440,dry:0xb0ac62,densityAt:(x,z)=>within(x,z,3.4,10.6,16)}),
+  field(createWildPlant,{species:'woodFern',densityAt:(x,z)=>within(x,z,2.9,-2.3,1.9)*(Math.abs(x)<.35?.30:.62)}),
+  field(createWildPlant,{species:'woodFern',seed:5,densityAt:(x,z)=>(within(x,z,4.6,-1.5,7)*edge(1.6,2.6,Math.abs(x)))*.34}),
+  field(createWildPlant,{species:'hazel',seed:7,roots:[{x:.42,z:-6.9},{x:-.5,z:-7.5},{x:1.8,z:-7.6},{x:-1.9,z:-6.6}]}),
+  field(createTallGrass,{species:'reeds',seed:3,densityAt:(x,z)=>within(x,z,2.1,-14,-9.6)*(Math.abs(x)<.45?.16:.40)})]
 
-// The deer is three capsules: the trunk and the two pairs of legs.
+// Four capsules follow the stag: trunk, shoulders, hind legs, and the head with its antlers.
 const capsules={
   walker:[{id:'walker',along:0,radius:.28,height:1.76}],
-  deer:[{id:'trunk',along:-.6,radius:.21,height:1.3,rise:.98,level:true},{id:'fore',along:.5,radius:.15,height:1.5},{id:'hind',along:-.45,radius:.15,height:.95}]}
-const grey=new T.MeshStandardMaterial({color:0xa9abaa,roughness:.85}),shapes=new Map()
-for(const c of [...capsules.walker,...capsules.deer]){
-  const m=new T.Mesh(new T.CapsuleGeometry(c.radius,c.height-2*c.radius,10,28),grey)
-  m.castShadow=m.receiveShadow=true;scene.add(m);shapes.set(c.id,m)
+  deer:[{id:'trunk',along:-.62,radius:.25,height:1.3,rise:1.03,level:true},{id:'fore',along:.42,radius:.17,height:1.42},
+    {id:'hind',along:-.5,radius:.15,height:1.05},{id:'head',along:.95,radius:.27,height:1.22,rise:1.38,lean:-.25}]}
+const grey=new T.MeshStandardMaterial({color:0x8d8f8e,roughness:.8,shadowSide:T.DoubleSide}),person=new T.Mesh(new T.CapsuleGeometry(.28,1.2,12,32),grey)
+{
+  // Flatten the lower end a little. A round one seems to float.
+  const p=person.geometry.attributes.position
+  for(let i=0;i<p.count;i++){const y=p.getY(i);if(y<-.6)p.setY(i,Math.max(-.88,-.6+(y+.6)*2.4))}
 }
-const actors=[],actor=new Map([...shapes.keys(),'visitor'].map(id=>[id,{id,x:0,y:0,z:0,radius:.28,height:1.76,up:[0,1,0]}]))
+person.castShadow=person.receiveShadow=true;scene.add(person)
+const stag=await walkingDeer();scene.add(stag.mesh)
+const actors=[],actor=new Map([...capsules.walker,...capsules.deer,{id:'visitor',radius:.3,height:1.8}].map(c=>[c.id,{id:c.id,x:0,y:0,z:0,radius:c.radius,height:c.height,up:[0,1,0]}]))
 
 // A walker goes to the end of the path and comes back.
 const reach=14.5
@@ -70,23 +101,20 @@ function advance(dt){
   const pace=Number(value('pace').value),who=value('who').value
   clock+=dt;way+=pace*dt
   actors.length=0
-  const put=(list,from,lane)=>{
-    const {z,heading}=station(from)
+  const put=(list,start,lane)=>{
+    const {z,heading}=station(start),x=lane+.08*Math.sin(start*.9)
     for(const c of list){
-      const a=actor.get(c.id),m=shapes.get(c.id)
-      a.radius=c.radius;a.height=c.height
-      const x=lane+.08*Math.sin(from*.9)
-      if(c.level){a.up[0]=0;a.up[1]=0;a.up[2]=heading;a.x=x;a.y=c.rise;a.z=z+heading*c.along}
-      else{a.x=x;a.y=0;a.z=z+heading*c.along}
-      m.position.set(a.x,a.y+(c.level?0:a.height/2),a.z+(c.level?heading*a.height/2:0))
-      m.rotation.x=c.level?Math.PI/2:0
+      const a=actor.get(c.id)
+      a.x=x;a.y=c.rise??0;a.z=z+heading*c.along
+      a.up[1]=c.level?0:1;a.up[2]=c.level?heading:heading*(c.lean??0)
       actors.push(a)
     }
+    return {x,z,heading}
   }
-  const person=who==='person'||who==='both',deer=who==='deer'||who==='both'
-  if(person&&!visitor.riding)put(capsules.walker,way,0)
-  if(deer)put(capsules.deer,way+(person?6:0),person?-.1:0)
-  for(const [id,m] of shapes)m.visible=value('bodies').checked&&actors.some(a=>a.id===id)
+  const walks=who==='person'&&!visitor.riding,deer=who==='deer'
+  person.visible=walks&&value('bodies').checked;stag.mesh.visible=deer
+  if(walks){const {x,z}=put(capsules.walker,way,0);person.position.set(x,.88,z)}
+  if(deer){const {x,z,heading}=put(capsules.deer,way,0);stag.walk(way,x,z,heading)}
   // Your own body pushes as well, once you have started to walk.
   if(visitor.riding){const s=station(way);visitor.x=.08*Math.sin(way*.9);visitor.z=s.z;visitor.yaw+=Math.atan2(Math.sin((s.heading<0?0:Math.PI)-visitor.yaw),Math.cos((s.heading<0?0:Math.PI)-visitor.yaw))*(1-Math.exp(-dt*6));visitor.pitch+=(-.06-visitor.pitch)*(1-Math.exp(-dt*6))}
   const on=(a,b)=>Number(keys.has(a)||keys.has(b)),x=on('KeyD','')-on('KeyA',''),z=on('KeyS','ArrowDown')-on('KeyW','ArrowUp')
@@ -99,11 +127,16 @@ function advance(dt){
       if(d<r){visitor.x+=dx/d*(r-d);visitor.z+=dz/d*(r-d)}
     }
   }
-  if((visitor.walking||visitor.riding)&&actors.length<contacts.capacity){const a=actor.get('visitor');a.x=visitor.x;a.z=visitor.z;actors.push(a)}
+  if(visitor.walking||visitor.riding){
+    // The hind legs walk in the wake of the trunk. Their capsule goes to the visitor.
+    const a=actor.get('visitor');a.x=visitor.x;a.y=rise(visitor.x,visitor.z);a.z=visitor.z
+    if(deer)actors[2]=a;else actors.push(a)
+  }
+  feet.forEach((f,i)=>{const a=actors[i];if(a&&a.y<.3&&a.id!=='visitor'&&(deer||person.visible))f.value.set(a.x,a.z,a.radius*1.25);else f.value.set(0,1e3,1)})
   contacts.advance(dt,value('limbs').checked?actors:[])
 }
 function place(){
-  camera.position.set(visitor.x,1.62,visitor.z)
+  camera.position.set(visitor.x,1.62+rise(visitor.x,visitor.z),visitor.z)
   camera.rotation.set(visitor.pitch,visitor.yaw,0,'YXZ');camera.updateMatrixWorld()
 }
 const size=new T.Vector2()
@@ -119,14 +152,16 @@ function resize(){
 }
 const look=(x,z,aimX,aimY,aimZ,riding=false)=>{
   visitor.x=x;visitor.z=z;visitor.walking=false;visitor.riding=riding
-  visitor.yaw=Math.atan2(x-aimX,z-aimZ);visitor.pitch=Math.atan2(aimY-1.62,Math.hypot(x-aimX,z-aimZ))
+  visitor.yaw=Math.atan2(x-aimX,z-aimZ);visitor.pitch=Math.atan2(aimY-1.62-rise(x,z),Math.hypot(x-aimX,z-aimZ))
 }
+const go=who=>{value('who').value=who}
 const views=[
-  [piece('Under the beech','Twigs slide round the walker and swing back.'),()=>{look(-1.9,5.3,.3,1.25,3.2);way=8.6}],
-  [piece('Your own way','Take this path through the boughs yourself.','summer'),()=>{look(0,reach,0,1.5,0,true);way=5.6}],
-  [piece('Ferns and hazel','Fronds part at the knee and lean back.','gold'),()=>{look(-2.3,-4.2,.2,.8,-1.6);way=13.4}],
-  [piece('Through the reeds','Stems close again behind a passing body.','copper'),()=>{look(1.15,-8.7,-.1,.95,-11.6);way=22.6}],
-  [piece('Across the meadow','Blades bend low and rise again.','spring'),()=>{look(-1.9,9.1,.1,.4,11.2);way=1}]]
+  [piece('One low bough','It slides round the walker and swings back.'),()=>{go('person');look(-3.5,4.7,.15,1.28,3.1);way=8.6}],
+  [piece('Your own way','Take this path through the boughs yourself.','summer'),()=>{go('nobody');look(0,reach,0,1.5,0,true);way=8}],
+  [piece('The stag','His antlers lift the twigs out of the way.','gold'),()=>{go('deer');look(3.5,-1.9,-.2,1.42,-3.3);way=14.9}],
+  [piece('Ferns and hazel','Fronds part at the knee and lean back.','copper'),()=>{go('person');look(-2.5,2.2,.1,.5,-.3);way=13}],
+  [piece('Through the reeds','Stems close again behind a passing body.','spring'),()=>{go('person');look(3.0,-9.3,-.4,1.0,-11.7);way=22.6}],
+  [piece('Across the meadow','Blades lie down and rise again.'),()=>{go('person');look(1.15,14.3,-.15,.1,12.3);way=.6}]]
 const initial=Math.min(views.length-1,Math.max(0,Number(query.get('view')??0)))
 const tour=bar('walk',{settings:'form,#status',counts:'#counts',initial,views:views.map(v=>v[0]),show(i){views[i][1]()}})
 views[initial][1]()
@@ -144,7 +179,7 @@ canvas.addEventListener('pointermove',e=>{
 })
 document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Resume':'Pause'}
 resize()
-trees=await plantTrees(places,{contacts:given,limbs:{trees:4,reach:2.3},far:false,castShadow:true,grass:0,soil:0,litter:0})
+trees=await plantTrees(places,{contacts:given,limbs:{trees:3,reach:2.3},far:false,lens,castShadow:true,grass:0,soil:0,litter:0})
 scene.add(trees.group)
 await trees.complete
 document.querySelector('#status').hidden=true
