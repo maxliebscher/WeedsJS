@@ -40,7 +40,7 @@ const notices = '\n<!-- WeedsJS\n' + license.trim() + '\n\nThree.js\n' + threeLi
 await mkdir('dist', { recursive: true })
 await copyFile('lab/share.jpg', 'dist/share.jpg') // link preview
 const style = await read('lab/bar.css')
-for (const [page, entry] of [['canopy', 'canopy'], ['oaks', 'oaks'], ['backlight', 'backlight'], ['broadleaves', 'broadleaves'], ['mature', 'mature'], ['willows', 'willows'], ['arches', 'arches'], ['index', 'main'], ['example', 'example'], ['plants', 'plants'], ['contact', 'contact'], ['climbers', 'climbers'], ['moss', 'moss'], ['trees', 'trees'], ['turf', 'turf'], ['rows', 'rows'], ['grove', 'grove'], ['cards', 'cards'], ['coat', 'coat'], ['shrubs', 'shrubs']]) {
+for (const [page, entry] of [['canopy', 'canopy'], ['walk', 'walk'], ['oaks', 'oaks'], ['backlight', 'backlight'], ['broadleaves', 'broadleaves'], ['mature', 'mature'], ['willows', 'willows'], ['arches', 'arches'], ['index', 'main'], ['example', 'example'], ['plants', 'plants'], ['contact', 'contact'], ['climbers', 'climbers'], ['moss', 'moss'], ['trees', 'trees'], ['turf', 'turf'], ['rows', 'rows'], ['grove', 'grove'], ['cards', 'cards'], ['coat', 'coat'], ['shrubs', 'shrubs']]) {
   // Name pages to build just those.
   if (process.argv.length > 2 && !process.argv.includes(page)) continue
   const html = (await read('lab/' + page + '.html')).replace('<link rel="stylesheet" href="./bar.css">', () => '<style>' + style + '</style>')

@@ -70,7 +70,9 @@ export function sharedNodes(tables){
     }
     return depth.mul(step).mul(box1.x).mul(1.25).mul(mix(flat.y,flat.x,L.y.mul(L.y))).negate().exp()
   })
-  return {air,eye,treeAt,boxAt,sway,field,sunlight}
+  const sprung=tables.sprung&&{...tables.sprung,first:slot=>int(textureLoad(tables.sprung.rows,ivec2(0,slot)).x).toVar(),
+    packet:(tree,pack)=>{const j=int(tree).mul(packetCount).add(pack);return textureLoad(tables.sprung.packets,ivec2(j.mod(512),j.div(512))).x}}
+  return {air,eye,treeAt,boxAt,sway,field,sunlight,sprung}
 }
 
 // Seen edge on, a rough surface mirrors far more light than leaves do, which
@@ -180,6 +182,18 @@ function closePacket(tables,tree,pack){
   return [a,get(1),get(2),fit.y,pack.lessThan(0).select(a.xyz,original.xyz)]
 }
 
+// A spray hangs on one joint, with its foot and its heading.
+function bendPacket(sprung,first,limb,anchor,rotation){
+  const position=anchor.xyz.toVar()
+  sprung.bend(first,limb,{position,rotation})
+  anchor.assign(vec4(position,anchor.w))
+}
+// A blade moves as a whole first. Only then its edges follow the surface.
+function pushed(bodies,middle,point){
+  const p=point.add(bodies.clearance(middle,.02)).toVar()
+  return p.add(bodies.clearance(p,.004))
+}
+
 // Same bend as shootPoint. The positive Z side of the spray faces the sky.
 const shootPoint=(p,cut)=>vec3(p.x.mul(cut.mul(-.55).add(1)),p.y.mul(cut.oneMinus()),
   p.z.mul(cut.mul(-.32).add(1)).add(cut.mul(p.y.mul(.36).mul(p.y.sub(.66)).sub(p.x.mul(p.x).mul(.22)))))
@@ -187,7 +201,7 @@ const shootPoint=(p,cut)=>vec3(p.x.mul(cut.mul(-.55).add(1)),p.y.mul(cut.oneMinu
 // Support wood uses the actual endpoint weights. Sharing the wind field
 // keeps the last ring on the first internode of the shoot as the tree sways.
 export function twigMaterial(tables,shared){
-  const {treeAt,boxAt,sway,field,air,sunlight}=shared
+  const {treeAt,boxAt,sway,field,air,sunlight,sprung,eye}=shared
   const m=new MeshStandardNodeMaterial({roughness:.72})
   const base=attribute('baseEnd','vec4'),tip=attribute('tipEnd','vec4'),wind=attribute('growth','vec4')
   const link=attribute('link','vec4'),corner=attribute('position','vec3')
@@ -198,11 +212,14 @@ export function twigMaterial(tables,shared){
     const place=int(link.x),root=treeAt(place,0).toVar(),pose=treeAt(place,1).toVar()
     const b0=boxAt(0,pose.w).toVar(),b1=boxAt(1,pose.w).toVar(),h=tables.height.element(int(pose.w))
     const u=base.xyz.toVar(),v=tip.xyz.toVar(),a=vec3().toVar(),b=vec3().toVar(),size=link.z.toVar()
+    const first=sprung?.first(place),joint=sprung&&attribute('joint','vec2')
     If(wind.w.lessThanEqual(0),()=>{
+      if(sprung){sprung.bend(first,joint.x,{position:u});sprung.bend(first,joint.y,{position:v})}
       a.assign(u.add(sway(u,wind.x,wind.y,h,root.xyz)))
       b.assign(v.add(sway(v,wind.x,wind.z,h,root.xyz)))
     }).Else(()=>{
       const pack=int(link.y),[anchor,q,shoot,cut]=closePacket(tables,pose.w,pack)
+      if(sprung)bendPacket(sprung,first,joint.x,anchor,q)
       const seed=hash(vec2(float(pack.mod(61)),float(pack.div(61))))
       const stalk=wind.w.equal(2),drop=stalk.and(fallen(tables,link.w,seed))
       size.mulAssign(drop.select(0,anchor.w))
@@ -215,6 +232,10 @@ export function twigMaterial(tables,shared){
       const bend=p=>p.add(offset).add(vec3(0,1,0).mul(p.sub(anchor.xyz).length().mul(nod)))
       a.assign(bend(u));b.assign(bend(v))
     })
+    if(shared.lens>0){
+      const from=spin(mix(a,b,corner.y).mul(vec3(1,pose.z,1)),pose.x,pose.y).mul(root.w).add(root.xyz).sub(eye).length()
+      size.mulAssign(from.smoothstep(shared.lens*.6,shared.lens))
+    }
     const axis=b.sub(a).normalize().toVar()
     const x=cross(axis.y.abs().greaterThan(.9).select(vec3(0,0,1),vec3(0,1,0)),axis).normalize().toVar()
     const radial=x.mul(corner.x).add(cross(x,axis).mul(corner.z)).toVar()
@@ -233,7 +254,9 @@ export function twigMaterial(tables,shared){
     colour.assign(type.equal(2).select(paint(10).rgb,
       type.equal(3).select(bud,type.equal(4).select(bud.mul(vec3(1.34,1.58,1.35)),
       type.equal(5).select(mix(bud,aged,.54).mul(.73),tone)))))
-    return spin(p.mul(vec3(1,pose.z,1)),pose.x,pose.y).mul(root.w).add(root.xyz)
+    const put=p=>spin(p.mul(vec3(1,pose.z,1)),pose.x,pose.y).mul(root.w).add(root.xyz)
+    const world=put(p)
+    return sprung?first.greaterThanEqual(0).select(world.add(sprung.bodies.clearance(put(mix(a,b,corner.y)),.012)),world):world
   })()
   m.normalNode=transformNormalToView(normal).normalize()
   // Small pale lenticels, fixed to the resting shoot. Fade before a dot
@@ -265,14 +288,15 @@ export function twigMaterial(tables,shared){
 }
 
 export function leafMaterial(tables,shared,{detail=false}={}){
-  const {eye,air,treeAt,boxAt,sway,field}=shared
+  const {eye,air,treeAt,boxAt,sway,field,sprung}=shared
   const corner=attribute('position','vec3'),slot=attribute('slot','float'),link=attribute('link','vec4')
   const pack=int(link.y),place=int(link.x),v=leafVaryings()
   const across=varying(vec3(),'v_across')
   const m=cutOut(new MeshStandardNodeMaterial({side:DoubleSide,roughness:.5,metalness:0}))
   m.positionNode=Fn(()=>{
     const root=treeAt(place,0).toVar(),pose=treeAt(place,1).toVar(),look=treeAt(place,2).toVar()
-    const [a,q,b,cut,origin]=closePacket(tables,pose.w,pack)
+    const [a,q,b,cut,foot]=closePacket(tables,pose.w,pack),origin=foot.toVar(),first=sprung?.first(place)
+    if(sprung)bendPacket(sprung,first,attribute('joint','float'),a,q)
     const box0=boxAt(0,pose.w).toVar(),box1=boxAt(1,pose.w).toVar(),kind=box1.z
     const element=int(kind).mul(variantCount+1).add(int(b.x)).mul(slots).add(int(slot))
     const e=record(tables.shoots,element,0).toVar(),r=record(tables.shoots,element,1).toVar(),s=record(tables.shoots,element,2).toVar()
@@ -291,6 +315,8 @@ export function leafMaterial(tables,shared,{detail=false}={}){
     const near=distance.smoothstep(2.4,4).oneMinus().mul(stem.select(0,1)).toVar()
     const flavour=s.w.add(seed).fract().toVar()
     const growth=near.mul(flavour.sub(.5)).mul(.18).add(1).toVar()
+    // A blade right in front of the camera draws back to its stalk.
+    if(shared.lens>0)growth.mulAssign(distance.smoothstep(shared.lens*.6,shared.lens))
     const L=s.x.mul(size).mul(growth).toVar()
     // Multisampling catches its share of twigs thinner than a pixel. A small
     // floor only keeps them from flickering.
@@ -336,7 +362,12 @@ export function leafMaterial(tables,shared,{detail=false}={}){
     v.out.assign(vec4(spin(out.add(vec3(0,.02,0)),c,d),sky))
     // Place within the shoot, seen as a ball of leaves.
     v.ball.assign(vec4(centre.sub(a.xyz).sub(rotate(q,vec3(0,.36,0).mul(a.w))).div(a.w.mul(.5)),0))
-    const world=spin(moved.mul(vec3(1,pose.z,1)),c,d).mul(root.w).add(root.xyz)
+    const world=spin(moved.mul(vec3(1,pose.z,1)),c,d).mul(root.w).add(root.xyz).toVar()
+    if(sprung){
+      // What the limbs leave inside a body slides out, blade by blade.
+      const middle=spin(centre.add(moved.sub(centre.add(turned))).mul(vec3(1,pose.z,1)),c,d).mul(root.w).add(root.xyz).toVar()
+      world.assign(first.greaterThanEqual(0).select(pushed(sprung.bodies,middle,world),world))
+    }
     return size.greaterThan(0).select(world,vec3(0,-1e5,0))
   })()
   const face=transformNormalToView(v.N).normalize().toVar(),stem=v.meta.x.greaterThan(.5)
@@ -423,7 +454,7 @@ function leafVaryings(){
 
 /** Shoots as pictures: one quad each, in the plane its picture was taken in. */
 export function shootMaterial(tables,shared,quick=null){
-  const {eye,air,treeAt,boxAt,sway,field}=shared,v=leafVaryings()
+  const {eye,air,treeAt,boxAt,sway,field,sprung}=shared,v=leafVaryings()
   const m=cutOut(quick?.material??new MeshStandardNodeMaterial({side:DoubleSide,roughness:.5,metalness:0}))
   const corner=attribute('position','vec3'),{first:offset,per}=ownRows(),pack=int(instanceIndex).mod(per),place=int(instanceIndex).div(per).add(offset)
   const sheet=varying(vec4(),'v_sheet'),turn=varying(vec4(),'v_turn'),facing=varying(vec3(),'v_facing')
@@ -431,7 +462,8 @@ export function shootMaterial(tables,shared,quick=null){
     const root=treeAt(place,0).toVar(),pose=treeAt(place,1).toVar(),look=treeAt(place,2).toVar()
     const first=int(pose.w).mul(packetCount).add(pack)
     const a=record(tables.packets,first,0).toVar(),q=record(tables.packets,first,1).toVar(),b=record(tables.packets,first,2).toVar()
-    const box0=boxAt(0,pose.w).toVar(),box1=boxAt(1,pose.w).toVar(),c=pose.x,d=pose.y
+    const box0=boxAt(0,pose.w).toVar(),box1=boxAt(1,pose.w).toVar(),c=pose.x,d=pose.y,foot=a.xyz.toVar()
+    if(sprung&&!quick)bendPacket(sprung,sprung.first(place),sprung.packet(pose.w,pack),a,q)
     const seed=hash(vec2(float(pack.mod(61)),float(pack.div(61))))
     // Continuous thinning. The shoots a tree keeps grow by the factor that was
     // measured to hold its coverage, the others shrink away.
@@ -456,7 +488,7 @@ export function shootMaterial(tables,shared,quick=null){
     const nod=sin(air.w.mul(2.7).add(seed.mul(6.28)).add(b.y)).mul(air.xyz.length().min(2)).mul(.05)
     const moved=spot.add(vec3(0,1,0).mul(spot.sub(a.xyz).length().mul(nod))).add(sway(a.xyz,b.y,b.z,tables.height.element(int(pose.w)),root.xyz))
     const st=corner.xy.mul(.5).add(.5).add(vec2(float(number.mod(columns)),float(number.div(columns)))).div(vec2(float(columns),tables.rows))
-    sheet.assign(vec4(st,box1.z,shadow||quick?float(1):handover(spin(a.xyz.mul(vec3(1,pose.z,1)),c,d).mul(root.w).add(root.xyz).sub(eye).length(),tables.near,root.w)))
+    sheet.assign(vec4(st,box1.z,shadow||quick?float(1):handover(spin(foot.mul(vec3(1,pose.z,1)),c,d).mul(root.w).add(root.xyz).sub(eye).length(),tables.near,root.w)))
     v.meta.assign(vec4(0,0,b.w,seed))
     if(!shadow&&quick){
       // In a packed first view the last component carries signed skylight.
@@ -664,21 +696,22 @@ function dressLeaf(m,tables,shared,v,{upper,twig,h:number,ball,relief,far,fringe
 }
 
 export function barkMaterial(tables,shared,{charts,colour:paint,grain=1,leaf}){
-  const {treeAt,boxAt,sway,field,sunlight}=shared
+  const {treeAt,boxAt,sway,field,sunlight,sprung}=shared
   const m=new MeshStandardNodeMaterial({roughness:.9,metalness:0})
   const bough=attribute('bough','vec4'),place=int(instanceIndex).add(ownRows().first)
   const p0=varying(vec3(),'w_p'),crown=varying(vec4(),'w_crown'),box0=varying(vec4(),'w_b0'),box1=varying(vec4(),'w_b1')
   const graftIn=attribute('graft','vec3'),graft=varying(graftIn,'w_graft'),wood=varying(vec4(),'w_wood'),N=varying(vec3(),'w_N'),sky=varying(float(),'w_sky'),shift=varying(vec2(),'w_shift')
   const put=shadow=>Fn(()=>{
-    const root=treeAt(place,0).toVar(),pose=treeAt(place,1).toVar(),p=attribute('position','vec3').toVar()
+    const root=treeAt(place,0).toVar(),pose=treeAt(place,1).toVar(),p=attribute('position','vec3').toVar(),n=attribute('normal','vec3').toVar(),rest=p.toVar()
+    if(sprung)sprung.bend(sprung.first(place),attribute('limb','float'),{position:p,normal:n})
     if(!shadow){
-      const look=treeAt(place,2).toVar(),n=attribute('normal','vec3')
+      const look=treeAt(place,2).toVar()
       const outside=p.add(n.mul(.12)).toVar(),b0=boxAt(0,pose.w).toVar(),b1=boxAt(1,pose.w).toVar()
       p0.assign(outside);crown.assign(vec4(pose.xy,look.xy));box0.assign(b0);box1.assign(b1)
       sky.assign(field(b0,b1,outside).g)
       // No two trees show the same stretch of bark.
       shift.assign(hash(root.xz.mul(.37)).mul(vec2(7,11)).fract().mul(graftIn.z.lessThan(-.5).select(0,1)))
-      wood.assign(vec4(bough.z,bough.w,root.w,p.y));N.assign(spin(n,pose.x,pose.y))
+      wood.assign(vec4(bough.z,bough.w,root.w,rest.y));N.assign(spin(n,pose.x,pose.y))
       // Blades that are not wanted stay under the ground.
       p.y.subAssign(graftIn.z.lessThan(-.5).select(graftIn.z.lessThan(-2.5).select(graftIn.x.lessThan(tables.litter).select(1,0),graftIn.z.lessThan(-1.5).select(tables.soil,tables.grass)).oneMinus().mul(.6),0))
     }

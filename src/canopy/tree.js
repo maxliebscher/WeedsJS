@@ -6,6 +6,7 @@ import {flexNodes,woodMesh,finishTwigs} from './wood.js'
 import {lightVolume} from './volume.js'
 import {shootRadius} from './buds.js'
 import {fitSprays} from './sprays.js'
+import {rigTree,limbWood} from './sprung.js'
 
 export const packetCount=10240
 // Thinnest wood in metres, and shares of the full number of sides and rings.
@@ -27,7 +28,7 @@ function younger(habit,age){
 }
 
 /** Grow one tree. Returns plain arrays, so the call can move to a worker. */
-export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habit:own,later=null}={}){
+export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habit:own,limbs=null,later=null}={}){
   if(!Object.hasOwn(habits,kind))throw new RangeError('Unknown species '+kind)
   if(!(height>0&&Number.isFinite(height)&&Number.isFinite(seed)&&age>0&&age<=1))throw new RangeError('Check seed, height and age')
   // Keep the established juvenile and planted forms. The wider dome,
@@ -78,17 +79,24 @@ export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habi
     if(!n.dead)n.radius=Math.min(n.radius,habit.tip+.0115*reach[i]**1.5)
     reach[n.parent]=Math.max(reach[n.parent],reach[i]+Math.hypot(n.x-p.x,n.y-p.y,n.z-p.z))
   }
+  // The low bough stands out in the open and keeps the girth it was given.
+  for(const n of nodes)if(n.girth)n.radius=n.girth
   // A twig ends where its last shoot begins, or a bare wire sticks out.
   for(const n of nodes)if(n.cut&&!n.kids.length&&n.parent>=0){
     const p=nodes[n.parent],t=Math.min(1,n.cut+.03)
     n.x=p.x+(n.x-p.x)*t;n.y=p.y+(n.y-p.y)*t;n.z=p.z+(n.z-p.z)*t
   }
   const tree={kind,seed,height:frame.height,size:height,diameter:2*nodes[0].radius,nodes,packets,count,shoots,volume:lightVolume(packets,count,shoots.area,height,leaf)}
+  // Before the finest twigs move, all levels share one set of limbs.
+  if(limbs)tree.limbs=rigTree(nodes,packets,count,shoots,limbs)
+  // A worker hands the rig over before the finer wood is done. Keep what that
+  // wood needs to find its limbs.
+  const rig=tree.limbs&&{segments:tree.limbs.segments.slice()}
   // The two finer levels of the wood take longer than all the rest. They can
   // come later, the coarser one first. Until then their places stay empty.
   const wood=level=>{
     const shape={nodes,seed,flute:habit.flute,burls:habit.burls}
-    if(level!==woodLevels[3])return woodMesh(shape,level)
+    if(level!==woodLevels[3])return limbWood(rig,woodMesh(shape,level))
     // Keep an unusually tall or vigorous tree within the same 100 m
     // envelope as the standard 18 m tree. Leave room for 1,280 cards.
     let factor=Math.max(1,height/18),mesh
@@ -96,7 +104,7 @@ export function growCanopy(kind='oak',{seed=1,height=18,age=1,neighbours=[],habi
       mesh=woodMesh(shape,{...level,least:level.least*factor,sides:level.sides/factor})
       factor*=1.25
     }while(mesh.index.length>3*3400&&factor<64)
-    return mesh
+    return limbWood(rig,mesh)
   }
   tree.wood=[null,null,wood(woodLevels[2]),wood(woodLevels[3])]
   // Refine in order, even if a loader asks for level zero first. No close
@@ -140,6 +148,47 @@ function sprout(nodes,count,seed){
       x+=Math.cos(a)*out+r.range(-.03,.03);z+=Math.sin(a)*out+r.range(-.03,.03);y+=high/parts
     }
   }
+  return list
+}
+
+// One low bough below the crown: it leaves the stem a little upwards, sinks
+// gently under its own load and carries side twigs along most of its length.
+// Lengths in tree heights, turn is its heading in radians.
+function lowBough(nodes,{at=.17,reach=.31,turn=0,rise=.24,sink=.05,twigs=15}={},seed,height){
+  const r=stream(seed+67),H=height,run=reach*H,step=.012*H,list=[]
+  let foot=0
+  nodes.forEach((n,i)=>{if(!n.order&&Math.abs(n.y-at*H)<Math.abs(nodes[foot].y-at*H))foot=i})
+  const phase=r()*tau,put=(parent,p,order,radius)=>{
+    const last=nodes[parent],d=[p[0]-last.x,p[1]-last.y,p[2]-last.z],l=Math.hypot(...d)||1,id=nodes.length
+    nodes.push({x:p[0],y:p[1],z:p[2],dx:d[0]/l,dy:d[1]/l,dz:d[2]/l,parent,order,age:2,light:.5,dead:false,thick:0,frame:false,kids:[],radius,girth:radius,flex:last.flex+l/H*Math.min(3.2,.05/Math.max(.004,radius)),phase})
+    last.kids.push(id)
+    return id
+  }
+  // A branch of its own length. Wood tapers towards the tip.
+  const grow=(from,a,long,thick,order,climb,fall,bend,y0=nodes[from].y)=>{
+    const n=Math.max(3,Math.round(long/step)),ids=[],o=nodes[from],wave=r()*tau,p=[o.x,o.y,o.z]
+    let id=from
+    for(let i=1;i<=n;i++){
+      const t=i/n,b=a+bend*t+.10*Math.sin(5*t+wave)
+      p[0]+=Math.cos(b)*long/n;p[2]+=Math.sin(b)*long/n
+      const y=y0+long*(climb*t-(climb+fall)*t*t+.010*Math.sin(9*t+wave))
+      id=put(id,[p[0],y,p[2]],order,thick*(1-t)**.8+.0036);ids.push(id)
+    }
+    return ids
+  }
+  const main=grow(foot,turn,run,.0038*H,1,rise,sink,r.range(-.12,.12),at*H)
+  // The tip carries leaves of its own, or it would end as a bare stick.
+  list.push(...main.slice(-5))
+  for(let k=0;k<twigs;k++){
+    const t=.24+.70*(k+.3*r())/twigs,from=main[Math.min(main.length-2,Math.round(t*main.length))],side=k%2?1:-1
+    const long=run*(.13+.30*(1-t))*r.range(.8,1.15),twig=grow(from,turn+side*r.range(.75,1.05),long,.0010*H*(1.2-t),2,r.range(.02,.16),r.range(.10,.24),-side*.35)
+    list.push(twig.at(-1),twig[twig.length*.45|0])
+    for(let j=2,turned=1;j<twig.length-1;j+=2,turned=-turned){
+      const u=j/twig.length,small=grow(twig[j],turn+side*.8+turned*r.range(.6,.95),long*(.16+.26*(1-u)),.0026,3,.1,.16,0)
+      list.push(small.at(-1),small[small.length>>1])
+    }
+  }
+  nodes[foot].phase=nodes[foot].phase||phase
   return list
 }
 
@@ -288,7 +337,7 @@ function dress(nodes,habit,seed,height,age,kind){
     const pool=turn%2?tips:sides,stride=Math.max(1,pool.length/(most-list.length))
     for(let k=0;k<pool.length&&list.length<most;k+=stride)list.push([pool[Math.floor(k)],1+turn])
   }
-  const foot=habit.sprouts?sprout(nodes,habit.sprouts,seed):[],room=most-foot.length
+  const foot=[...habit.sprouts?sprout(nodes,habit.sprouts,seed):[],...habit.bough?lowBough(nodes,habit.bough,seed,height):[]],room=most-foot.length
   const stride=Math.max(1,list.length/room),chosen=foot.map(i=>[i,0]),packets=new Float32Array(packetCount*12)
   for(let k=0;k<list.length&&chosen.length<most;k+=stride)chosen.push(list[Math.floor(k)])
   const binding=new Uint32Array(chosen.length),alongBranch=new Float64Array(chosen.length)

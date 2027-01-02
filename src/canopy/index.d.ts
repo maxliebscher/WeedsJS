@@ -1,4 +1,6 @@
 import type {PerspectiveCamera, Color, DirectionalLight, Group, HemisphereLight, LightShadow, Scene, WebGPURenderer} from 'three/webgpu'
+import type {PlantContacts} from '../field.js'
+import type {LimbState} from '../limbs.js'
 
 export type BroadleafSpecies = 'oak' | 'beech' | 'lime' | 'hornbeam'
 
@@ -54,6 +56,20 @@ export interface CanopyOptions {
   shadowLayer?: number
   /** Maximum worker count. Fully prepared stands need none with the default factory. */
   threads?: number
+  /** Bodies that push low boughs aside. Without them no limb data is made. */
+  contacts?: PlantContacts | null
+  /** Leaves and twigs closer to the camera than this, in metres, draw back. Default 0 */
+  lens?: number
+  limbs?: {
+    /** Trees that can move at once. Defaults to 4. */
+    trees?: number
+    /** Height in metres up to which limbs bend. Defaults to 2.6. */
+    reach?: number
+    /** Thicker wood stays rigid. Radius in metres, defaults to 0.05. */
+    solid?: number
+    /** Seconds of its own way that a body pushes ahead. Defaults to 0.14. */
+    recovery?: number
+  }
   /** Makes a worker, for bundlers that need their own way. */
   worker?: () => Worker
   /** Builds the shaders while the trees grow, then adds the group to the scene, ready to draw. */
@@ -88,6 +104,8 @@ export interface Canopy {
   group: Group
   season: number
   readonly info: CanopyInfo
+  /** Only with `contacts`: what moves in this frame. */
+  readonly limbs?: Readonly<LimbState>
   /** Distance in metres at which leaves of a tree of scale 1 become pictures in this frame. */
   readonly near: number
   /** Resolves once the finest wood and the far pictures are in. */
@@ -128,6 +146,8 @@ export function treeLight(name?: 'day' | 'evening', options?: {
   shadow?: number
   /** Direction to the sun, instead of the one that comes with the name. */
   towards?: readonly [number, number, number] | null
+  /** Takes 25 shadow samples instead of 9, for leaf shadows seen from close by. */
+  fine?: boolean
 }): {
   group: Group
   sun: DirectionalLight

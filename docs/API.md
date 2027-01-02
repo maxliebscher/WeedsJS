@@ -736,7 +736,7 @@ function draw(seconds) {
 | --- | --- |
 | `plantOaks`, `plantBeeches`, `plantLimes`, `plantHornbeams` `(places, options)` | promise of a canopy of one species |
 | `plantTrees(places, options)` | promise of a mixed canopy using `kind` and an exact seed per place |
-| `treeLight('day' or 'evening', { reach, shadow, towards })` | light group, sun, sky, background, exposure and a follow function |
+| `treeLight('day' or 'evening', { reach, shadow, towards, fine })` | light group, sun, sky, background, exposure and a follow function |
 | `bakeTrees(kind, seeds, { height, age, far })` | named results for build-time preparation |
 
 The `stage` option prepares materials while workers grow the trees and adds the
@@ -1929,10 +1929,84 @@ const centerY = foot.y + foot.up[1] * foot.radius  // -900.28
 | `recovery` | 0.13 | Trail decay time in seconds. Zero keeps only the last step. |
 | `maxTrail` | 1.05 | Limit in meters. A longer single step is retained. Zero disables sweeping. |
 | `teleportDistance` | 1.65 | Reset the trail on a larger step. |
+| `swing` | 1.5 | Seconds a plant needs to swing back once a body has passed. Zero lets it stand up at once. |
+| `maxWake` | 3.4 | Limit in meters for the plants that still swing behind a body. |
 
-Pass a unique string or integer `id` per actor when capacity exceeds one. Enumeration order may change. Removing an actor removes its trail. Use `teleport: true` for one step after a warp. A gap above 0.16 s also resets motion. Use `advance(0, actors)` with unchanged positions to freeze the trail, or `clear()` to remove all actors. `count` and `sample(index, out)` expose the current body in ID order, including its trailing foot at `fromX, fromY, fromZ`. A sample reports the corrected foot and a copy of the current unit `up` axis as an XYZ array. Pass the same `out` object each time to reuse the array, or provide a `THREE.Vector3` in `out.up`. The trail follows the lower cap centers and uses the current axis at both ends.
+Pass a unique string or integer `id` per actor when capacity exceeds one. Enumeration order may change. Removing an actor removes its trail. Its plants still swing back as long as a slot is free. Use `teleport: true` for one step after a warp. A gap above 0.16 s also resets motion. Use `advance(0, actors)` with unchanged positions to freeze the trail, or `clear()` to remove all actors. `count` and `sample(index, out)` expose the current body in ID order, including its trailing foot at `fromX, fromY, fromZ`. A sample reports the corrected foot and a copy of the current unit `up` axis as an XYZ array. Pass the same `out` object each time to reuse the array, or provide a `THREE.Vector3` in `out.up`. The trail follows the lower cap centers and uses the current axis at both ends.
+
+Short grass that a body steps on lies down along the way at its full length and rises again. `swing` also sets how long that takes.
+
+In first person, pass `lens: 0.38` to fields and to `plantTrees`. Leaves closer to the camera than this distance in meters fade out instead of filling the picture. They still cast their shadow. The default 0 switches it off.
 
 The vertex shader applies a common supporting plane to the vertices of each rooted plant after wind. Overlapping bodies can compress a stem toward its root. The trail is a straight segment. A supporting plane can bend leaves above a small body as well. Rigid supports, tied crops, windrows, floating plants and underground cutaways keep their existing behavior. The host still owns movement, blocking collisions and terrain. Baked geometry and CPU raycasts do not see these deformations.
+
+### Your own plant materials
+
+`weedsjs/contact-node` applies the same contact to any node material. Each vertex needs the root it hangs on and the height of its plant.
+
+```js
+import { plantContactNodes } from 'weedsjs/contact-node'
+
+const touch = plantContactNodes(contacts)
+material.positionNode = material.castShadowPositionNode = touch.bend(pointAfterWind, root, height)
+
+contacts.advance(dt, actors)
+touch.update() // pass the world matrix if the mesh is not at the origin
+```
+
+### Sprung limbs
+
+Trees from `weedsjs/canopy` take the same controller. Low twigs then bend round each body, keep their length and swing a little past their rest. Advance the controller before the trees.
+
+```js
+import { createPlantContacts } from 'weedsjs'
+import { plantTrees } from 'weedsjs/canopy'
+
+const contacts = createPlantContacts({ capacity: 2 })
+const trees = await plantTrees([{ kind: 'beech', at: [0, 0, 0] }], {
+  contacts, limbs: { trees: 4, reach: 2.6 }
+})
+
+function step(dt, seconds) {
+  contacts.advance(dt, actors)
+  trees.update(camera, seconds, wind)
+}
+```
+
+`limbs.trees` sets how many trees can move at once. The nearest trees get a place and keep it until they hang still, so a limb never jumps. Nothing is computed while nobody stands under a tree, or while body and limbs are still. Wood thicker than `limbs.solid` stays rigid: block the body there in the host. Trees from `prepared` without limb data grow again in the worker.
+
+For your own trees and bushes, `weedsjs/limbs` grows the joints from centreline nodes and `weedsjs/limbs-node` reads them in a node material.
+
+```js
+import { growLimbs, bindLimbs, createLimbMotion } from 'weedsjs/limbs'
+import { limbNodes } from 'weedsjs/limbs-node'
+import { Fn, attribute, normalLocal, positionLocal, uniform } from 'three/tsl'
+
+// nodes: [{ x, y, z, radius, parent }], the first with parent -1, a parent before its children
+const rig = growLimbs(nodes, { reach: 2.4, solid: 0.03 })
+geometry.setAttribute('limb', new THREE.BufferAttribute(
+  bindLimbs(rig, geometry.attributes.position.array), 1))
+
+const motion = createLimbMotion([rig], { capacity: 1, bodies: 2 })
+const limbs = limbNodes(motion), first = uniform(-1)
+const plant = { rig, inverse: mesh.matrixWorld.clone().invert().elements, slot: -1 }
+
+material.positionNode = Fn(() => {
+  const position = positionLocal.toVar(), normal = normalLocal.toVar()
+  limbs.bend(first, attribute('limb', 'float'), { position, normal })
+  normalLocal.assign(normal)
+  return position // add wind here
+})()
+
+function step(dt) {
+  if (motion.update(dt, actors, [plant])) limbs.upload()
+  first.value = plant.slot < 0 ? -1 : motion.slots[plant.slot].first
+}
+```
+
+`limbs.map` has one layer per moving plant. `upload()` sends only the layers that changed.
+
+Give leaves the number of the twig they hang on: pass `group` as the number of points per leaf. An instanced plant stores `first` per instance. The box of a moving plant grows by up to the length of its twigs, so enlarge the culling bounds.
 
 ### Fixed obstacles
 

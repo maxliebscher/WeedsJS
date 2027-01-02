@@ -41,6 +41,8 @@ export interface FieldOptions extends LeafOptions,Conditions {
   density?: number
   distance?: number
   contacts?: PlantContacts
+  /** Plants closer to the camera than this, in metres, dissolve. Default 0 */
+  lens?: number
   castShadow?: boolean
   receiveShadow?: boolean
   heightAt?: Sample
@@ -74,7 +76,7 @@ export interface Stand extends GroundField {
 export const grassProfiles:Profiles, cropProfiles:Profiles, tallGrassProfiles:Profiles, understoryProfiles:Profiles, wildPlantProfiles:Profiles
 export const arableProfiles:Profiles, biomeProfiles:Profiles, vineyardProfile:Readonly<Settings>
 export function random(seed:number): Random
-export function createPlantContacts(options?:{capacity?:number,recovery?:number,maxTrail?:number,teleportDistance?:number}): PlantContacts
+export function createPlantContacts(options?:{capacity?:number,recovery?:number,maxTrail?:number,teleportDistance?:number,swing?:number,maxWake?:number}): PlantContacts
 export function createGrassWind(x?:number,z?:number): GrassWind
 export function createGrass(options?:FieldOptions & {style?:string|number,growthNode?:Growth|null}): Grass
 export function createCrop(options?:FieldOptions): Stand

@@ -115,6 +115,7 @@ The species helpers accept `CanopyOptions`.
 | `budget` | Target shoot count before batch rounding | 900000 |
 | `castShadow` | Let the trees cast shadows | `true` |
 | `shadowLayer` | Separate shadow caster layer from 1 to 31, or 0 for shared geometry | 0 |
+| `lens` | Fade leaves and twigs closer to the camera than this distance in metres | 0 |
 | `threads` | Number of workers | chosen from available hardware |
 | `worker` | Worker factory for a bundler that needs its own worker setup | package default |
 | `stage` | `{ renderer, scene, camera }` for shader preparation during growth | omitted |
@@ -192,8 +193,8 @@ resting axes. It excludes wind motion and individual leaf blades.
 
 ## Light and shadows
 
-`treeLight` takes `'day'` or `'evening'`, plus optional `reach`, `shadow` and
-`towards` settings. It returns a `group`, `sun`, `sky`, `background`,
+`treeLight` takes `'day'` or `'evening'`, plus optional `reach`, `shadow`,
+`towards` and `fine` settings. It returns a `group`, `sun`, `sky`, `background`,
 `exposure` and `follow` function. Call `light.follow(x, y, z)` to move the
 shadow area around the place that should remain lit as the camera travels.
 Supply your own scene lights if you prefer. The tree material reads ground
@@ -206,6 +207,7 @@ canopy options when neither source represents the surface beneath the tree.
 | `reach` | Half-width in metres of the sun shadow area | 60 |
 | `shadow` | Width and height of the sun shadow map in pixels | 2048 |
 | `towards` | Direction vector towards the sun | profile direction |
+| `fine` | Take 25 shadow samples instead of 9, so that leaf shadows stay free of fine lines from close by | `false` |
 
 For a separate coarse shadow pass, set `shadowLayer` to a layer from 1 to 31,
 enable that layer on the sun shadow camera and pass its shadow to `update`.
