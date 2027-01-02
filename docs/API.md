@@ -1934,6 +1934,10 @@ const centerY = foot.y + foot.up[1] * foot.radius  // -900.28
 
 Pass a unique string or integer `id` per actor when capacity exceeds one. Enumeration order may change. Removing an actor removes its trail. Its plants still swing back as long as a slot is free. Use `teleport: true` for one step after a warp. A gap above 0.16 s also resets motion. Use `advance(0, actors)` with unchanged positions to freeze the trail, or `clear()` to remove all actors. `count` and `sample(index, out)` expose the current body in ID order, including its trailing foot at `fromX, fromY, fromZ`. A sample reports the corrected foot and a copy of the current unit `up` axis as an XYZ array. Pass the same `out` object each time to reuse the array, or provide a `THREE.Vector3` in `out.up`. The trail follows the lower cap centers and uses the current axis at both ends.
 
+Short grass that a body steps on lies down along the way at its full length and rises again. `swing` also sets how long that takes.
+
+In first person, pass `lens: 0.38` to fields and to `plantTrees`. Leaves closer to the camera than this distance in meters fade out instead of filling the picture. They still cast their shadow. The default 0 switches it off.
+
 The vertex shader applies a common supporting plane to the vertices of each rooted plant after wind. Overlapping bodies can compress a stem toward its root. The trail is a straight segment. A supporting plane can bend leaves above a small body as well. Rigid supports, tied crops, windrows, floating plants and underground cutaways keep their existing behavior. The host still owns movement, blocking collisions and terrain. Baked geometry and CPU raycasts do not see these deformations.
 
 ### Your own plant materials
@@ -1969,7 +1973,7 @@ function step(dt, seconds) {
 }
 ```
 
-`limbs.trees` sets how many trees can move at once. The nearest trees get a place and keep it until they hang still, so a limb never jumps. Nothing is computed while nobody stands under a tree. Wood thicker than `limbs.solid` stays rigid: block the body there in the host. Trees from `prepared` without limb data grow again in the worker.
+`limbs.trees` sets how many trees can move at once. The nearest trees get a place and keep it until they hang still, so a limb never jumps. Nothing is computed while nobody stands under a tree, or while body and limbs are still. Wood thicker than `limbs.solid` stays rigid: block the body there in the host. Trees from `prepared` without limb data grow again in the worker.
 
 For your own trees and bushes, `weedsjs/limbs` grows the joints from centreline nodes and `weedsjs/limbs-node` reads them in a node material.
 
@@ -1999,6 +2003,8 @@ function step(dt) {
   first.value = plant.slot < 0 ? -1 : motion.slots[plant.slot].first
 }
 ```
+
+`limbs.map` has one layer per moving plant. `upload()` sends only the layers that changed.
 
 Give leaves the number of the twig they hang on: pass `group` as the number of points per leaf. An instanced plant stores `first` per instance. The box of a moving plant grows by up to the length of its twigs, so enlarge the culling bounds.
 

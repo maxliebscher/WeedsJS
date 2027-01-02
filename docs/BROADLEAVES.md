@@ -115,6 +115,7 @@ The species helpers accept `CanopyOptions`.
 | `budget` | Target shoot count before batch rounding | 900000 |
 | `castShadow` | Let the trees cast shadows | `true` |
 | `shadowLayer` | Separate shadow caster layer from 1 to 31, or 0 for shared geometry | 0 |
+| `lens` | Fade leaves and twigs closer to the camera than this distance in metres | 0 |
 | `threads` | Number of workers | chosen from available hardware |
 | `worker` | Worker factory for a bundler that needs its own worker setup | package default |
 | `stage` | `{ renderer, scene, camera }` for shader preparation during growth | omitted |
