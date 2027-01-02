@@ -1,7 +1,7 @@
 // Bundle this entry exactly like a lab page. The renderer must use the
 // very same TSL stack as the plants. Native module tests alone miss this.
 import * as T from 'three/webgpu'
-import {float,positionLocal,roughness,specularColorBlended,instanceColor,referenceAttribute,VarNode} from 'three/tsl'
+import {Fn,attribute,float,normalLocal,positionLocal,uniform,vec3,roughness,specularColorBlended,instanceColor,referenceAttribute,VarNode} from 'three/tsl'
 import {createGrass,createCrop,createWildPlant,createVineyard,createHedge,createWallPlant,createHopYard,
   createUnderstory,createTallGrass,createWildflowers,createPlantContacts,createSurfaceCover,plantCatalog} from 'weedsjs'
 import {createWindrows} from 'weedsjs/crops'
@@ -11,6 +11,9 @@ import {growShrub} from 'weedsjs/shrubs'
 import {growNeedleTree} from 'weedsjs/conifers'
 import {growSwordPlant} from 'weedsjs/swords'
 import {createCoat} from 'weedsjs/coat'
+import {growLimbs,bindLimbs,createLimbMotion} from 'weedsjs/limbs'
+import {limbNodes} from 'weedsjs/limbs-node'
+import {plantContactNodes} from 'weedsjs/contact-node'
 import {matureMaterial} from 'weedsjs/grove-nodes'
 import {oakFans,oakSprays} from '../src/oak-shoot.js'
 import {earlySteps} from '../src/canopy/early.js'
@@ -118,6 +121,32 @@ function fields(run,scene,camera){
   plot('underground',()=>field('carrot',{underground:true}))
   plot('off',()=>field('meadow',{translucency:0}))
   plot('plants/pasture',()=>buildHabitat('pasture',{...settings,quality:1,age:.5,growth:1}))
+  // Materials of the host itself, with the public helpers only.
+  function own(name,build){
+    run('own/'+name,()=>{
+      const geometry=new T.PlaneGeometry(1,1,1,4).translate(0,.5,0),material=new T.MeshLambertNodeMaterial({side:T.DoubleSide})
+      const free=build(geometry,material),mesh=new T.Mesh(geometry,material)
+      mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh)
+      return {dispose(){mesh.removeFromParent();geometry.dispose();material.dispose();free?.()}}
+    })
+  }
+  own('contact',(geometry,material)=>{
+    const touch=plantContactNodes(contacts)
+    touch.update()
+    material.positionNode=touch.bend(positionLocal,vec3(0),float(1))
+  })
+  own('limbs',(geometry,material)=>{
+    const rig=growLimbs([0,.25,.5,.75,1].map((y,i)=>({x:0,y,z:0,radius:.01,parent:i-1})))
+    geometry.setAttribute('limb',new T.BufferAttribute(bindLimbs(rig,geometry.attributes.position.array),1))
+    const limbs=limbNodes(createLimbMotion([rig],{capacity:1})),first=uniform(0)
+    material.positionNode=Fn(()=>{
+      const position=positionLocal.toVar(),normal=normalLocal.toVar()
+      limbs.bend(first,attribute('limb','float'),{position,normal})
+      normalLocal.assign(normal)
+      return position
+    })()
+    return limbs.dispose
+  })
   for(const [name,Material] of [['meadow',T.MeshStandardNodeMaterial],['maize',T.MeshLambertNodeMaterial]]){
     run('ground/'+name,()=>{
       const plot=field(name),material=new Material()

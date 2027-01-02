@@ -62,10 +62,10 @@ export function createSprung({trees,contacts,rows,packetCount,active=4,recovery}
   trees.forEach((t,i)=>t.limbs&&packets.image.data.set(t.limbs.shootLimb,i*packetCount))
   const plants=[],sample=Array.from({length:contacts.capacity},()=>({})),pose=new Matrix4(),inverse=new Matrix4(),lastGroup=new Matrix4().makeScale(0,0,0)
   const foot=new Vector3(),axis=new Vector3()
-  let last=null,moved=false
+  let last=null
   return {nodes:{...limbs,bodies,rows:firsts,packets},state:motion.state,
     plant(row){
-      const p={rig:trees[row.tree].limbs??null,inverse:new Float64Array(16),slot:-1,row}
+      const p={rig:trees[row.tree].limbs??null,inverse:new Float64Array(16),slot:-1,held:-1,row}
       row.plant=p;if(p.rig)plants.push(p)
     },
     update(seconds,world){
@@ -83,9 +83,9 @@ export function createSprung({trees,contacts,rows,packetCount,active=4,recovery}
         bodies.set(i,foot.x,foot.y,foot.z,axis.x,axis.y,axis.z,(s.height-2*r)*scale,r*scale)
       }
       const dt=last===null?0:Math.max(0,seconds-last);last=seconds
-      const now=motion.update(dt,sample,plants,n),changed=now||moved
-      moved=now
-      if(changed){for(const p of plants)p.row.loose=p.slot<0?0:.7;limbs.upload()}
+      if(motion.update(dt,sample,plants,n))limbs.upload()
+      let changed=false
+      for(const p of plants)if(p.held!==p.slot){p.held=p.slot;p.row.loose=p.slot<0?0:.7;changed=true}
       return changed
     },
     write(at,row){firsts.image.data[at]=row.plant.slot<0?-1:motion.slots[row.plant.slot].first},

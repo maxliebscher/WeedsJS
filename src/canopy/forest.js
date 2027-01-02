@@ -401,7 +401,8 @@ export function* canopySteps(trees,places,{shootPixels=15,near:closest=0,moss=.8
       const gust=Math.ceil(2*Math.hypot(tables.air.x,tables.air.z))*.5
       const pixel=2*Math.tan(camera.fov*Math.PI/360)/frame/(camera.zoom||1)
       tables.pixel.value=pixel
-      // Limbs that move ask for a new list of what is in view.
+      // A tree that starts or stops to move asks for a new list of what is in
+      // view. In between only the poses change, and the margin covers them.
       if(sprung?.update(seconds,group.matrixWorld))stable=false
       // Leaves become pictures once a texel of the picture fits into a pixel.
       const reach=closest||Math.min(6,Math.max(3,.0039/pixel))

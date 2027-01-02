@@ -45,6 +45,10 @@
     "./coat": "./src/coat.js",
     "./arches": "./src/arches.js",
     "./cards": "./src/cards.js",
+    "./contact-node": {
+      "types": "./src/contact-node.d.ts",
+      "default": "./src/contact-node.js"
+    },
     "./limbs": {
       "types": "./src/limbs.d.ts",
       "default": "./src/limbs.js"

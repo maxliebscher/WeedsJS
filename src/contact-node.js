@@ -1,4 +1,4 @@
-import {Vector3} from 'three'
+import {Matrix4,Vector3} from 'three'
 import {Fn,If,cos,exp,sqrt,uniform,vec3,vec4,mat3,float,dot,cross,smoothstep,max,min,normalize,clamp,modelWorldMatrix} from 'three/tsl'
 import {contactSlots} from './contacts.js'
 
@@ -183,3 +183,16 @@ export function contactPose(contacts,pose,root,slope,size,bounds){
     return point
   })()
 }
+
+/**
+ * The same contact for a material of your own. Every vertex gives its point,
+ * the root it hangs on and the height of its plant, in the space of the mesh.
+ */
+export function plantContactNodes(controller){
+  const inverse=new Matrix4(),contacts=contactUniforms(controller,inverse)
+  return {
+    bend:(point,root,height,slope=null)=>contactPose(contacts,point,root,slope,height),
+    update(world=identity){inverse.copy(world).invert();contacts.update(world)}
+  }
+}
+const identity=new Matrix4()

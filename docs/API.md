@@ -1936,6 +1936,20 @@ Pass a unique string or integer `id` per actor when capacity exceeds one. Enumer
 
 The vertex shader applies a common supporting plane to the vertices of each rooted plant after wind. Overlapping bodies can compress a stem toward its root. The trail is a straight segment. A supporting plane can bend leaves above a small body as well. Rigid supports, tied crops, windrows, floating plants and underground cutaways keep their existing behavior. The host still owns movement, blocking collisions and terrain. Baked geometry and CPU raycasts do not see these deformations.
 
+### Your own plant materials
+
+`weedsjs/contact-node` applies the same contact to any node material. Each vertex needs the root it hangs on and the height of its plant.
+
+```js
+import { plantContactNodes } from 'weedsjs/contact-node'
+
+const touch = plantContactNodes(contacts)
+material.positionNode = material.castShadowPositionNode = touch.bend(pointAfterWind, root, height)
+
+contacts.advance(dt, actors)
+touch.update() // pass the world matrix if the mesh is not at the origin
+```
+
 ### Sprung limbs
 
 Trees from `weedsjs/canopy` take the same controller. Low twigs then bend round each body, keep their length and swing a little past their rest. Advance the controller before the trees.
@@ -1946,7 +1960,7 @@ import { plantTrees } from 'weedsjs/canopy'
 
 const contacts = createPlantContacts({ capacity: 2 })
 const trees = await plantTrees([{ kind: 'beech', at: [0, 0, 0] }], {
-  contacts, limbs: { trees: 4, reach: 2.8 }
+  contacts, limbs: { trees: 4, reach: 2.6 }
 })
 
 function step(dt, seconds) {

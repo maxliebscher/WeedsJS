@@ -141,7 +141,7 @@ export function growLimbs(nodes,{reach=2.8,solid=.05,shortest=.16,shoots=[]}={})
   })
   // Sprays hang on whatever wood is closest to their foot.
   const bind=binder({segments:new Float32Array(segments)})
-  const tips=[],tipPoints=[],ofShoot=new Float32Array(shoots.length)
+  const tips=[],tipPoints=[],tipReach=[],ofShoot=new Float32Array(shoots.length)
   const owners=new Map(moving.map(q=>[q,[]]))
   const ownerOf=c=>{
     if(!(c>0))return null
@@ -157,16 +157,17 @@ export function growLimbs(nodes,{reach=2.8,solid=.05,shortest=.16,shoots=[]}={})
       ofShoot[i]=joints++
       tips.push(...s.at,c,host?host.index:-1,i)
       for(let k=0;k<tipCount;k++)tipPoints.push(...(s.points[min(k,s.points.length-1)]))
+      tipReach.push(max(...s.points.map(p=>Math.hypot(p[0]-s.at[0],p[1]-s.at[1],p[2]-s.at[2]))))
     }
     if(host)owners.get(host).push({at:s.at,points:s.points,c})
   })
   const samples=[],poses=[],turns=new Float32Array(moving.length*sectors*4)
   const pose=new Float32Array(joints*8);for(let i=0;i<joints;i++)pose[8*i+3]=1
-  const rig={reach,solid,joints,paths,bounds,rings,segments:new Float32Array(segments),shoots:new Float32Array(tips),tipPoints:new Float32Array(tipPoints),shootLimb:ofShoot,turns}
+  const rig={reach,solid,joints,paths,bounds,rings,segments:new Float32Array(segments),shoots:new Float32Array(tips),tipPoints:new Float32Array(tipPoints),tipReach:new Float32Array(tipReach),shootLimb:ofShoot,turns}
   const identity=new Float64Array([0,0,0,1,0,0,0,0]),base=new Float64Array(8)
   const low=reach+.35
   for(const q of moving){
-    const first=samples.length/S,cloud=new Map(),span=.072+.058*min(1,q.total)
+    const first=samples.length/S,cloud=new Map(),span=(.072+.058*min(1,q.total))*max(1,solid/.05)
     const add=(x,y,z,r,weight,c)=>{
       if(y>low)return
       const key=Math.round(x/span)+','+Math.round(y/span)+','+Math.round(z/span),prev=cloud.get(key)
@@ -292,7 +293,7 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
   const slots=Array.from({length:capacity},(_,i)=>({index:i,first:i*joints,plant:null,rig:null,live:false,near:false,
     turn:new Float32Array(pathCount*3),velocity:new Float32Array(pathCount*3),target:new Float32Array(pathCount*3),choice:new Int8Array(pathCount),
     awake:new Uint8Array(pathCount),process:new Uint8Array(pathCount),tip:new Float32Array(shootCount*3),tipVelocity:new Float32Array(shootCount*3)}))
-  const world=Array.from({length:most},body),last=Array.from({length:most},body),local=Array.from({length:most},body)
+  const world=Array.from({length:most},body),last=Array.from({length:most},body),local=Array.from({length:most},body),close=new Array(most).fill(null)
   const wanted=Array.from({length:most*4},()=>({plant:null,distance:0}))
   const state={contacts:0,bent:0,angle:0}
   let count=0,before=0,remainder=0,started=false
@@ -354,17 +355,24 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
       }
     }
     if(!contacts)return 0
+    // Only bodies that the limb can meet in any of its poses take part below.
+    const wide=bounds[b0+7]+2*bounds[b0+3]*sin(min(PI,1.5*limit)/2)+.085
+    let m=0
+    for(let j=0;j<n;j++){const b=local[j],r=wide+b.radius;if(swept(b,mx,my,mz,b.route)<r*r||swept(b,mx,my,mz,b.lead)<r*r)close[m++]=b}
     const tx=s.turn[t],ty=s.turn[t+1],tz=s.turn[t+2],bent=tx*tx+ty*ty+tz*tz
     const locked=paths[p+3]<0&&s.choice[k]>=0&&bent>.012*limit*limit
     let best=Infinity,win=locked?s.choice[k]:0
-    if(!locked)for(let w=0;w<sectors;w++){
+    // The side of the last step first: it mostly wins and ends the others early.
+    const start=max(0,s.choice[k])
+    if(!locked)for(let v=0;v<sectors;v++){
+      const w=(start+v)%sectors
       const o=4*(k*sectors+w)
       // Hold on to the side once taken, or a central hit would dither.
       let loss=turns[o+3]*many*.00012+(bent>.0004?max(0,-(turns[o]*tx+turns[o+1]*ty+turns[o+2]*tz))*.026/(limit*limit):0)
       for(let i=0;i<many&&loss<best;i++){
         const e=own+3*(w*many+i),q=S*(first+i);carry(base,0,ready[e],ready[e+1],ready[e+2],at)
-        for(let j=0;j<n;j++){
-          const b=local[j],r=b.radius+samples[q+3]+.085,d=swept(b,at[0],at[1],at[2],b.route)
+        for(let j=0;j<m;j++){
+          const b=close[j],r=b.radius+samples[q+3]+.085,d=swept(b,at[0],at[1],at[2],b.route)
           if(d<r*r)loss+=(r-sqrt(d))**2*samples[q+4]
         }
       }
@@ -378,15 +386,15 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
       carry(base,0,samples[o],samples[o+1],samples[o+2],at);const x=at[0],y=at[1],z=at[2]
       carry(base,0,ready[e],ready[e+1],ready[e+2],at);const a=at[0]-x,g=at[1]-y,c=at[2]-z
       if(a*a+g*g+c*c<1e-6)continue
-      for(let j=0;j<n;j++){
-        const b=local[j],r=b.radius+samples[o+3]+.055,d2=swept(b,x,y,z,b.lead)
+      for(let j=0;j<m;j++){
+        const b=close[j],r=b.radius+samples[o+3]+.055,d2=swept(b,x,y,z,b.lead)
         if(d2>=r*r)continue
         const envelope=ease(r-sqrt(d2),0,.155)
         if(envelope<=amount)continue
         let lo=amount/envelope,hi=1
         if(swept(b,x+a,y+g,z+c,b.lead)>r*r){
           if(swept(b,x+lo*a,y+lo*g,z+lo*c,b.lead)>=r*r)continue
-          for(let q=0;q<5;q++){const m=(lo+hi)/2;if(swept(b,x+m*a,y+m*g,z+m*c,b.lead)<r*r)lo=m;else hi=m}
+          for(let q=0;q<5;q++){const f=(lo+hi)/2;if(swept(b,x+f*a,y+f*g,z+f*c,b.lead)<r*r)lo=f;else hi=f}
         }
         amount=max(amount,hi*envelope)
       }
@@ -397,9 +405,22 @@ export function createLimbMotion(rigs,{capacity=4,bodies:most=4,recovery=.14,tic
   }
   function tipStep(s,k,n,pace){
     const {rig,tip,tipVelocity}=s,{shoots,tipPoints}=rig,o=H*k,rx=shoots[o],ry=shoots[o+1],rz=shoots[o+2],t=3*k
-    between(poses,s.first,shoots[o+3],rx,ry,rz,base)
+    const host=shoots[o+4],resting=!tip[t]&&!tip[t+1]&&!tip[t+2]&&!tipVelocity[t]&&!tipVelocity[t+1]&&!tipVelocity[t+2]
+    const still=resting&&!(host>=0&&s.process[host])
+    if(still){at[0]=rx;at[1]=ry;at[2]=rz}
+    else{between(poses,s.first,shoots[o+3],rx,ry,rz,base);carry(base,0,rx,ry,rz,at)}
+    let near=false
+    const fx=at[0],fy=at[1],fz=at[2],reach=rig.tipReach[k]+.045
+    for(let j=0;j<n&&!near;j++){
+      const b=local[j],r=reach+b.radius,a=fx-b.x,d=fy-b.y,c=fz-b.z,h=clamp(a*b.ux+d*b.uy+c*b.uz,0,b.length)
+      near=(a-h*b.ux)**2+(d-h*b.uy)**2+(c-h*b.uz)**2<r*r
+    }
+    if(still){
+      if(!near)return 0
+      between(poses,s.first,shoots[o+3],rx,ry,rz,base)
+    }
     let deep=0,wx=0,wy=0,wz=0
-    for(let i=0;i<tipCount;i++){
+    if(near)for(let i=0;i<tipCount;i++){
       const e=3*(tipCount*k+i),x=tipPoints[e],y=tipPoints[e+1],z=tipPoints[e+2]
       carry(base,0,x,y,z,at);const px=at[0],py=at[1],pz=at[2]
       for(let j=0;j<n;j++){

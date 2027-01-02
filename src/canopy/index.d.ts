@@ -61,7 +61,7 @@ export interface CanopyOptions {
   limbs?: {
     /** Trees that can move at once. Defaults to 4. */
     trees?: number
-    /** Height in metres up to which limbs bend, for a tree of scale 1. Defaults to 2.8. */
+    /** Height in metres up to which limbs bend. Defaults to 2.6. */
     reach?: number
     /** Thicker wood stays rigid. Radius in metres, defaults to 0.05. */
     solid?: number
