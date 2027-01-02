@@ -157,7 +157,7 @@ const look=(x,z,aimX,aimY,aimZ,riding=false)=>{
 }
 const go=who=>{value('who').value=who}
 const views=[
-  [piece('One low bough','It slides round the walker and swings back.'),()=>{go('person');look(-3.5,4.7,.15,1.28,3.1);way=8.6}],
+  [piece('One low bough','It bends out of the way and swings back.'),()=>{go('person');look(-3.5,4.7,.15,1.28,3.1);way=8.6}],
   [piece('Your own way','Take this path through the boughs yourself.','summer'),()=>{go('nobody');look(0,reach,0,1.5,0,true);way=8}],
   [piece('The stag','His antlers lift the twigs out of the way.','gold'),()=>{go('deer');look(3.5,-1.9,-.2,1.42,-3.3);way=14.9}],
   [piece('Ferns and hazel','Fronds part at the knee and lean back.','copper'),()=>{go('person');look(-2.5,2.2,.1,.5,-.3);way=13}],
