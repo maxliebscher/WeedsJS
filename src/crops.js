@@ -619,8 +619,10 @@ function createStand(species,profile,options){
   const floor=sparse+(1-sparse)*(1-thinning)
   const thin=profile.thin??(maize||sunflower?.060:reeds?.084:flowers?.046:hay?.13:rape?.146:.173)
   // Tall plants and open stands show each plant on its own. They start to
-  // thin farther away and change size over a longer walk.
-  const near=2.3+T.MathUtils.clamp(Math.max(12*(Math.sqrt(row*pitch)-.3),3*(profile.height-1)),0,6.7)
+  // thin farther away and change size over a longer walk. Close stands of
+  // grain hide the change and keep the shorter range.
+  const gap=Math.sqrt(row*pitch)
+  const near=2.3+T.MathUtils.clamp(Math.max(12*(gap-.3),gap>.2?3*(profile.height-1):0),0,6.7)
   const taper=Math.min(1.35+.25*(near-2.3),Math.max(1.35,distance*.25))
   const scatter=new Float32Array(area*stride),order=[]
   const colors=species==='hollyhock'
