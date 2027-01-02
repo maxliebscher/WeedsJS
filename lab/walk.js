@@ -39,10 +39,10 @@ const soil=new T.PlaneGeometry(120,120,400,400).rotateX(-Math.PI/2)
   soil.computeVertexNormals()
 }
 const grit=new T.MeshStandardNodeMaterial({roughness:1}),spot=positionWorld.xz
-// Bodies and stems darken the ground at their feet.
-const feet=Array.from({length:4},()=>uniform(new T.Vector3(0,0,1)))
+// Bodies darken the ground at their feet.
+const feet=Array.from({length:4},()=>uniform(new T.Vector4(0,0,1,0)))
 const grain=mx_noise_float(spot.mul(1.3)).mul(.5).add(mx_noise_float(spot.mul(6)).mul(.3)).add(mx_noise_float(spot.mul(31)).mul(.22))
-grit.colorNode=vec3(.165,.167,.165).mul(grain.mul(.24).add(1)).mul(spot.y.smoothstep(10.2,11).mul(spot.x.abs().smoothstep(3,3.7).oneMinus()).mul(.55).oneMinus()).mul(feet.reduce((k,f)=>k.mul(spot.distance(f.xy).div(f.z).pow(2).negate().exp().mul(.8).oneMinus()),float(1)))
+grit.colorNode=vec3(.165,.167,.165).mul(grain.mul(.24).add(1)).mul(spot.y.smoothstep(10.2,11).mul(spot.x.abs().smoothstep(3,3.7).oneMinus()).mul(.55).oneMinus()).mul(feet.reduce((k,f)=>k.mul(spot.distance(f.xy).div(f.z).pow(2).negate().exp().mul(f.w).oneMinus()),float(1)))
 // Far away the shadows of the stems would draw thin lines across the haze.
 grit.receivedShadowNode=Fn(([shadow])=>mix(shadow,1,positionWorld.distance(cameraPosition).smoothstep(8,13.5)))
 grit.normalNode=bumpMap(grain.mul(.022))
@@ -67,13 +67,15 @@ const given=query.has('plain')?null:contacts,lens=.38
 const common={extent:17,contacts:given,seed:11,quality:1,receiveShadow:true,castShadow:true,heightAt:rise,lens}
 const within=(x,z,w,a,b)=>Math.abs(x)<w&&z>a&&z<b?1:0
 // The same plants from every side of the path, and a thinner line on it.
+// The stands are small, so every plant stays until the haze takes it.
+const open={thinning:0,distance:26}
 const field=(make,options)=>{const f=make({...common,...options});scene.add(f.group);return f}
 const fields=[
   field(createGrass,{style:'meadow',height:.36,fresh:0x6f9440,dry:0xb0ac62,densityAt:(x,z)=>within(x,z,3.4,10.6,16)}),
-  field(createWildPlant,{species:'woodFern',densityAt:(x,z)=>within(x,z,2.9,-2.3,1.9)*(Math.abs(x)<.35?.30:.62)}),
-  field(createWildPlant,{species:'woodFern',seed:5,densityAt:(x,z)=>(within(x,z,4.6,-1.5,7)*edge(1.6,2.6,Math.abs(x)))*.34}),
-  field(createWildPlant,{species:'hazel',seed:7,roots:[{x:.42,z:-6.9},{x:-.5,z:-7.5},{x:1.8,z:-7.6},{x:-1.9,z:-6.6}]}),
-  field(createTallGrass,{species:'reeds',seed:3,densityAt:(x,z)=>within(x,z,2.1,-14,-9.6)*(Math.abs(x)<.45?.16:.40)})]
+  field(createWildPlant,{species:'woodFern',...open,densityAt:(x,z)=>within(x,z,2.9,-2.3,1.9)*(Math.abs(x)<.35?.30:.62)}),
+  field(createWildPlant,{species:'woodFern',seed:5,...open,densityAt:(x,z)=>(within(x,z,4.6,-1.5,7)*edge(1.6,2.6,Math.abs(x)))*.34}),
+  field(createWildPlant,{species:'hazel',seed:7,distance:34,roots:[{x:.42,z:-6.9},{x:-.5,z:-7.5},{x:1.8,z:-7.6},{x:-1.9,z:-6.6}]}),
+  field(createTallGrass,{species:'reeds',seed:3,...open,densityAt:(x,z)=>within(x,z,2.1,-14,-9.6)*(Math.abs(x)<.45?.16:.40)})]
 
 // Four capsules follow the stag: trunk, shoulders, hind legs, and the head with its antlers.
 const capsules={
@@ -98,6 +100,7 @@ function station(way){
 }
 const visitor={x:2.1,z:5.6,yaw:0,pitch:0,walking:false,riding:false},keys=new Set()
 let way=Number(query.get('way')??9),clock=0,trees=null,paused=false
+const hoofShadow=(i,x,y,z)=>{const up=Math.max(0,y-rise(x,z));feet[i].value.set(x,z,.105+up*.7,.82*Math.max(0,1-up/.13)**2)}
 function advance(dt){
   const pace=Number(value('pace').value),who=value('who').value
   clock+=dt;way+=pace*dt
@@ -133,7 +136,10 @@ function advance(dt){
     const a=actor.get('visitor');a.x=visitor.x;a.y=rise(visitor.x,visitor.z);a.z=visitor.z
     if(deer)actors[2]=a;else actors.push(a)
   }
-  feet.forEach((f,i)=>{const a=actors[i];if(a&&a.y<.3&&a.id!=='visitor'&&(deer||person.visible))f.value.set(a.x,a.z,a.radius*1.25);else f.value.set(0,1e3,1)})
+  // Each hoof has its own soft shadow. It spreads and fades as the hoof rises.
+  for(const f of feet)f.value.set(0,1e3,1,0)
+  if(deer)stag.hooves(hoofShadow)
+  else if(person.visible)feet[0].value.set(actors[0].x,actors[0].z,actors[0].radius*1.25,.8)
   contacts.advance(dt,value('limbs').checked?actors:[])
 }
 function place(){

@@ -3,6 +3,9 @@ import * as T from 'three/webgpu'
 import {mx_noise_float,positionGeometry,vec3} from 'three/tsl'
 import {unzip} from './packed.js'
 
+// The middle of each sole at rest: joint, x, y, z.
+const soles=[[21,.398,-.985,-.124],[25,.398,-.985,.125],[29,-.52,-.985,-.133],[33,-.52,-.985,.134]]
+
 // The red deer stag of animaJS with one stride of his walk, see scripts/bake-deer.mjs.
 // The stride runs with the way he has gone, so the hooves stay where they stand.
 export async function walkingDeer(){
@@ -31,6 +34,8 @@ export async function walkingDeer(){
       }
       mesh.position.set(x,0,z);mesh.rotation.y=heading<0?Math.PI/2:-Math.PI/2;mesh.updateMatrixWorld(true)
     },
+    /** Call visit(i, x, y, z) for the four hooves, with their places in the world. */
+    hooves(visit){for(let i=0;i<4;i++){const [joint,x,y,z]=soles[i],p=this.at(joint,x,y,z);visit(i,p.x,p.y,p.z)}},
     /** A resting point of one joint, in the world. */
     at:(joint,x,y,z)=>point.set(x,y,z).applyMatrix4(bones[joint].matrixWorld)}
 }
