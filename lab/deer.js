@@ -1,3 +1,4 @@
+// Stag and stride are baked from animaJS, MIT License, by scripts/bake-deer.mjs.
 import * as T from 'three/webgpu'
 import {mx_noise_float,positionGeometry,vec3} from 'three/tsl'
 import {unzip} from './packed.js'
