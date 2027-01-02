@@ -125,7 +125,7 @@ const views=[
   [piece('Under the beech','Twigs slide round the walker and swing back.'),()=>{look(-1.9,5.3,.3,1.25,3.2);way=8.6}],
   [piece('Your own way','Take this path through the boughs yourself.','summer'),()=>{look(0,reach,0,1.5,0,true);way=5.6}],
   [piece('Ferns and hazel','Fronds part at the knee and lean back.','gold'),()=>{look(-2.3,-4.2,.2,.8,-1.6);way=13.4}],
-  [piece('Through the reeds','Stems close again behind a passing body.','copper'),()=>{look(2.1,-8.1,0,.95,-11);way=21.6}],
+  [piece('Through the reeds','Stems close again behind a passing body.','copper'),()=>{look(1.15,-8.7,-.1,.95,-11.6);way=22.6}],
   [piece('Across the meadow','Blades bend low and rise again.','spring'),()=>{look(-1.9,9.1,.1,.4,11.2);way=1}]]
 const initial=Math.min(views.length-1,Math.max(0,Number(query.get('view')??0)))
 const tour=bar('walk',{settings:'form,#status',counts:'#counts',initial,views:views.map(v=>v[0]),show(i){views[i][1]()}})
