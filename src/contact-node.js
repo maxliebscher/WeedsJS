@@ -1,5 +1,5 @@
 import {Matrix4,Vector3} from 'three'
-import {Fn,If,cos,exp,sqrt,uniform,vec3,vec4,mat3,float,dot,cross,smoothstep,max,min,normalize,clamp,modelWorldMatrix} from 'three/tsl'
+import {Fn,If,cos,exp,sin,sqrt,uniform,vec3,vec4,mat3,float,dot,cross,smoothstep,max,min,mix,normalize,clamp,modelWorldMatrix} from 'three/tsl'
 import {contactSlots} from './contacts.js'
 
 // Keep the controller in world metres. The field already computes this inverse
@@ -97,6 +97,37 @@ function resolvePlanes(offset,planes,ground,floor){
   }
 }
 
+// A short blade that a body has stepped on lies along the way at its full
+// length, stays down for a moment and rises again. Under the round foot of the
+// body it goes flat. Returns that pose and its share.
+function lieDown(offset,d,wake,radius,ground,span){
+  const way=wake.xyz.sub(ground.mul(dot(wake.xyz,ground))),long=sqrt(max(.000001,dot(way,way)))
+  const on=dot(d,way).div(long),high=dot(d,ground).negate(),back=clamp(on.negate().div(long),0,1)
+  const flat=d.sub(ground.mul(dot(d,ground))),across=flat.add(way.mul(back)).toVar(),gap=sqrt(dot(across,across))
+  // The root is under the body or behind it, and the body walks on this ground.
+  const share=smoothstep(radius.mul(.55),radius.mul(1.05),on).oneMinus()
+    .mul(smoothstep(radius.mul(.8),radius.mul(1.45),gap).oneMinus())
+    .mul(smoothstep(radius.mul(1.05),radius.mul(1.5),high).oneMinus())
+    .mul(smoothstep(.9,1.4,span).oneMinus()).mul(smoothstep(.7,.98,back).oneMinus())
+  const down=smoothstep(.42,.97,back).oneMinus().mul(1.47).toVar()
+  // Only the upright part turns. Both edges of a blade move alike, so a blade
+  // that leans against the way cannot fan out.
+  const towards=way.div(long).add(across.div(max(gap,radius)).mul(.45)).toVar(),heading=towards.div(max(.001,sqrt(dot(towards,towards)))).toVar()
+  const tall=dot(offset,ground).toVar(),rise=tall.mul(cos(down)).toVar()
+  const side=offset.sub(ground.mul(tall)).add(heading.mul(max(0,tall).mul(sin(down)))).toVar()
+  for(let i=0;i<2;i++){
+    const from=flat.add(side),inside=radius.mul(radius).sub(dot(from,from))
+    // Headroom under the lower cap of the body at this place.
+    const room=high.sub(sqrt(max(0,inside))).sub(.008).max(.006)
+    const low=inside.greaterThan(0).select(min(rise,room),rise).toVar()
+    side.addAssign(heading.mul(rise.sub(low).mul(.8)))
+    rise.assign(low)
+  }
+  const fit=min(1,sqrt(dot(offset,offset).div(max(1e-9,dot(side,side).add(rise.mul(rise)))))).toVar()
+  side.mulAssign(fit);rise.mulAssign(fit)
+  return vec4(side.add(ground.mul(rise)),share.mul(clamp(wake.w,0,1)))
+}
+
 // Size is the local envelope radius for grass, or an instance scale for
 // crops. Reuse the culling cylinder to reject jumps over low vegetation.
 export function contactPose(contacts,pose,root,slope,size,bounds){
@@ -114,13 +145,17 @@ export function contactPose(contacts,pose,root,slope,size,bounds){
     const rise=dot(original,ground),floor=min(0,rise)
     const pad=clamp(rise.mul(.17),0,.042)
     const touched=float(0).toVar()
-    const planes=[]
+    const planes=[],flat=offset.toVar(),lying=float(0).toVar()
     for(const {base,wake,size:girth} of actors){
       const d=anchor.sub(base.xyz),far=span.add(girth.x).add(.4)
       const foot=d.add(wake.xyz.mul(clamp(dot(d,wake.xyz).negate().div(max(.000001,dot(wake.xyz,wake.xyz))),0,1)))
       If(wake.w.greaterThan(0).and(dot(foot,foot).lessThan(far.mul(far))),()=>{
         const bent=swingBack(offset,d,wake,girth.x,ground,span,rise,bounds?1.1:2.4)
         offset.assign(bent.xyz);touched.addAssign(bent.w)
+        if(!bounds){
+          const down=lieDown(original,d,wake,girth.x,ground,span).toVar(),share=down.w
+          If(share.greaterThan(lying),()=>{flat.assign(down.xyz);lying.assign(share)})
+        }
       })
     }
     for(const {base,path,shape,up,projection} of actors){
@@ -178,7 +213,8 @@ export function contactPose(contacts,pose,root,slope,size,bounds){
         const into=dot(offset,p.xyz).negate()
         fraction=min(fraction,into.greaterThan(p.w.add(.00001)).select(p.w.div(max(into,.00001)),1))
       }
-      point.assign(root.xyz.add(local.mul(fraction)))
+      const stood=local.mul(fraction)
+      point.assign(root.xyz.add(bounds?stood:mix(stood,toLocal.mul(flat),lying)))
     })
     return point
   })()
