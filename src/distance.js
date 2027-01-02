@@ -137,7 +137,7 @@ function centreLine(source,piece,most,tolerance){
 
 // One folded quad stands for a leaf, at its place, with its area, turn and
 // pigment. When leaves have to go, the others spread over their share.
-function foldedLeaves(b,source,leaves,limit,fill=1,fold=0){
+function foldedLeaves(b,source,leaves,limit,{fill=1,fold=0,slender=3}={}){
   const {position}=source.attributes,total=leaves.reduce((sum,p)=>sum+p.area,0),n=Math.min(limit,leaves.length),share=total/n
   let sum=0,next=0
   for(const leaf of leaves){
@@ -153,7 +153,7 @@ function foldedLeaves(b,source,leaves,limit,fill=1,fold=0){
     side.normalize()
     const grow=Math.sqrt(fill)*(n<leaves.length?Math.min(2.4,Math.sqrt(share/leaf.area)):1)
     // An arched blade keeps its bend and its length and only becomes wider.
-    const line=length*length>leaf.area*(leaves.length>200?9:leaves.length>12?3:2.2)&&centreLine(source,leaf,4,length*.05)
+    const line=length*length>leaf.area*(slender)&&centreLine(source,leaf,4,length*.05)
     if(line&&line.length>2){
       let area=0,k
       for(let j=1;j<line.length;j++)area+=line[j].p.distanceTo(line[j-1].p)*(line[j].r+line[j-1].r)
@@ -268,7 +268,7 @@ export function standShape(name,profile,source,variant,seed=0,underground=false)
   foldedLeaves(b,source,leaves,scrub?260:herbs.has(name)?84:hedge?52:broad||name==='duckweed'||profile.habitat==='bedding'?24:12,
     // Shrubs hold most leaves level. A cupped fold stays visible from the side.
     // The leaves of the blackthorn also stand for the twigs left out.
-    name==='blackthorn'?1.14:1,scrub?.35:0)
+    {fill:name==='blackthorn'?1.14:1,fold:scrub?.35:0,slender:scrub||name==='arrowhead'?9:name==='wildGarlic'?2.2:3})
   const stems=parts.get(0)
   const wood=stems&&measure(stems,0)
   const root=V(0,Math.min(0,wood?.box.min.y??0),0)
