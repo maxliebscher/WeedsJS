@@ -3,15 +3,18 @@
   "version": "0.24.1",
   "description": "Procedural grass, crops, vineyards, gardens and woodland for Three.js and WebGPU.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maxliebscher/WeedsJS.git"
+  },
+  "bugs": {
+    "url": "https://github.com/maxliebscher/WeedsJS/issues"
+  },
   "type": "module",
   "sideEffects": [
     "./src/canopy/worker.js"
   ],
   "homepage": "https://maxliebscher.github.io/WeedsJS/",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/maxliebscher/WeedsJS.git"
-  },
   "keywords": [
     "three",
     "threejs",
@@ -86,5 +89,8 @@
     "playwright": "1.60.0",
     "three": "0.187.0",
     "vite": "8.2.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
